@@ -8,37 +8,36 @@ song suggestions that the user can accept or refine through further requests.
 The current scope does not use personal listening history for recommendations.
 The first baseline milestone covers prompt-only generation and partial-playlist
 continuation using public **YouTube Music** playlists (reference dataset v2
-assembled for twenty prompts; evaluation decisions belong to the baseline owners).
+assembled for twenty prompts).
 The LLM also takes prompt + partial inputs; evaluation for that mode remains TBD.
 
-As of **2026-10-28**: the music proposal is documented; Spotify authentication,
-inventory, and metadata-enrichment code exists from earlier feasibility work.
-The **current stage is the initial ML solution**. Prompt-only FAISS retrieval
-is benchmarked; metadata/title-supervised models remain exploratory, with mood
-and combined constraints unresolved. Current results, ongoing experiments and
-milestone checklists are in `docs/STATUS.md`. Harsh's datasets/pipelines
-are ready. Spandan's evaluation pipeline, YouTube Music continuation, and
-co-occurrence baseline have results on all 40 partial inputs. Ayush's zero-shot
-LLM is scored on 20 prompts and all 40 partial inputs; prompt + partial generation
-remains pending.
-Public search/fetch, local seed/hidden splits, private seed-only creation, and
-continuation suggestions have passed live pilot checks. Twenty prompts now have
-three cached reference playlists each (60 playlists, 4,475 distinct video IDs),
-with tracks, provenance, selection caveats, and available displayed view metadata.
-Twenty source playlists have paired five- and twenty-song inputs (40 verified
-private copies), with hidden songs saved separately from model inputs. Larger
-inputs include the original five seeds; all other source songs are hidden for
-each size. Copies are owned by `mlip.team0@gmail.com`. The current partial dataset
-is under `data/youtube_music/partial_examples/v3/`; v2 is retained for compatibility.
-A credential-free dataset handoff ZIP and checksum manifest are committed under `datasets/`;
-extract the ZIP from the repository root as described in `README.md`.
-The reported split and primary constrained metric still need agreement;
-see `docs/STATUS.md` for artifacts and review caveats. Browser headers are the only
-supported account-auth method. Radio Pool is also scored on all 40 inputs; its
-399 cached public seed radios, frozen pools, and evaluation are shared in
-`datasets/radio-pool-v1.zip`. LLM reranking is a separate deferred experiment.
-CLAP audio embeddings exist for 2,391 eval songs and ~1.03M Spotify MPD tracks
-(Babel storage, not Git); seed-conditioned embedding evaluation remains pending.
+As of **2026-11-22** the **current stage is the final project: a temporal
+distribution shift study** (topic submitted 2026-11-20; amendment in
+`docs/SCOPE.md`, answers in `milestones/final_project_topic.md`). It slices the
+deployed retrieval arm, CLAP over the Spotify MPD catalog (playlists Jan 2010 to
+Nov 2017), by song release era to test whether quality drops for newer music
+and newer word usage, and whether losses come from missing catalog songs or
+weaker CLAP matches. Era labelling, per-era metrics, and the word-usage test have
+not started; no owner is assigned yet.
+
+The field evaluation milestone (due 2026-11-19) deployed Playlist Lab, a
+randomized paired study of retrieval against one baseline, on public AWS HTTPS
+(`evaluation_app/`, `deploy/aws/`, `docs/AWS_OPERATIONS.md`). Live participant
+sessions, results analysis, and the field evaluation writeup remain open.
+Earlier milestones scored co-occurrence, YouTube Music continuation, Radio Pool,
+playlist search, zero-shot LLM, prompt-only FAISS retrieval, seed-only CLAP, and
+prompt + playlist fusion on 20 prompts and 40 partial inputs (precision@5 and
+hit rate@5 primary, NDCG@5 also reported); initial-ML writeup items remain open.
+
+Durable data facts: twenty prompts have three cached reference playlists each
+(60 playlists, 4,475 video IDs); twenty source playlists have paired five- and
+twenty-song seed-only private copies (40 inputs) owned by `mlip.team0@gmail.com`,
+with hidden songs saved separately. The current partial dataset is
+`data/youtube_music/partial_examples/v3/` (v2 kept for compatibility).
+Credential-free dataset and Radio Pool ZIPs with checksum manifests are in
+`datasets/`; extract from the repository root as described in `README.md`.
+Browser headers are the only supported account-auth method. CLAP embeddings for
+2,391 eval songs and ~1.03M MPD tracks live on Babel storage, not Git.
 Read `docs/STATUS.md` for the latest results, remaining evaluation work, and open issues.
 
 ## Read Before Working
@@ -61,6 +60,8 @@ team changes direction. Do not treat historical docs as current requirements.
 - `evaluation/` — partial-playlist metrics, recording-identity metrics, and evaluation runners
 - `retrieval/` — shared CPU FAISS search, catalog preparation, persistence, and ANN benchmarks
 - `experiments/retrieval/` — run-specific prompt-retrieval diagnostics; ongoing learned-model code remains in the feature worktree
+- `evaluation_app/` — Playlist Lab paired-study web app and participant results analysis
+- `deploy/aws/` — EC2/CloudFront deployment for the app; operations in `docs/AWS_OPERATIONS.md` and `scripts/operations/`
 - `baselines/` — co-occurrence and Radio Pool baselines, candidate collection, and runners
 - `predictions/` — saved co-occurrence, YouTube Music, Radio Pool, and LLM predictions for all 40 inputs (plus LLM prompt-only)
 - `youtube_music/` — public playlist collection, seed-only copies, suggestions,
