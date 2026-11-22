@@ -1,0 +1,164 @@
+"""Deployable stack: one method composing the phase-2 winners for every mode.
+
+Seed side: warm seeds (catalog rows) run RP3beta + playlist-kNN (fuse2); cold seeds (no catalog row,
+only a CLAP vector, or simulated via `cold_frac`) become CLAP-neighbour proxies (cold.bridge_knn).
+Prompt side: title signal when the normalised title matches exactly or by TF-IDF >= `title_min_sim`,
+else CLAP + popularity rerank. Both: weighted `norm` fusion of the two lists (w5/w20 as fuse2).
+Nested cfg: `cf` (beta, rho, K, p, v), `bridge` (bridge_b, min_occ, q, alpha, gamma), `title`
+(title_clap options), `fallback` (pop_rerank options); top level: norm, cand_k, bridge_w, k_out.
+Branch counts are printed per call as `stack-branches {...}`.
+"""
+import numpy as np
+
+from experiments.autoresearch.methods import cold, pop, title as T
+from experiments.autoresearch.methods.baselines import K_OUT, distinct_rows, out_len, seed_rows
+from experiments.autoresearch.methods.cf import _ordered_seeds, pknn_scores, rp3_scores
+from experiments.autoresearch.methods.cooc import _top
+from experiments.autoresearch.methods.fuse import _weight
+from experiments.autoresearch.methods.fuse2 import _add
+
+
+def cold_key_vectors(ex, ctx, store) -> list[np.ndarray]:
+    """CLAP vectors of seed recording keys that have no catalog row, in `ex.seed_keys` order.
+
+    Same alignment as `RunContext.seed_vectors`: `seed_keys[i]` pairs positionally with
+    `meta["seed_video_ids"][i]`; a key's vector is its first video's direct vector. A key is warm
+    when some `seed_ids` row carries it (`store.keys`); keys without a direct vector are skipped.
+    """
+    vids = ex.meta.get("seed_video_ids") or []
+    if not vids:
+        return []
+    if len(vids) != len(ex.seed_keys):
+        raise ValueError(f"{ex.example_id}: seed_video_ids and seed_keys differ in length")
+    direct = ctx._direct()
+    warm = {store.keys[store.row_of[i]] for i in ex.seed_ids if i in store.row_of}
+    out, seen = [], set()
+    for key, vid in zip(ex.seed_keys, vids):
+        if key in warm or key in seen or vid not in direct:
+            continue
+        seen.add(key)
+        out.append(np.asarray(direct[vid], dtype="float32"))
+    return out
+
+
+def _seed_parts(examples, store, cfg, ctx):
+    """{example_id: (warm ordered rows, cold vectors, all seed rows)} with natural + simulated cold."""
+    parts = {}
+    for e in examples:
+        seeds, ordered = seed_rows(e, store), _ordered_seeds(e, store)
+        vecs = cold_key_vectors(e, ctx, store)
+        if cfg.get("cold_frac"):
+            cold_rows = set(cold.split_cold(seeds, cfg)[1])
+            vecs += list(store.vectors[sorted(cold_rows)])
+            ordered = np.asarray([r for r in ordered if r not in cold_rows], dtype=np.int64)
+        parts[e.example_id] = (ordered, vecs, seeds)
+    return parts
+
+
+def _seed_total(e, part, prox, store, cfg, how, total):
+    """Add the seed-side lists of one example into `total`; return the branch label."""
+    warm, vecs, _ = part
+    sc, ck, bc = cfg.get("cf", {}), cfg.get("cand_k", 500), cfg.get("bridge", {})
+    if len(warm):
+        for fn, w in ((lambda: rp3_scores(store, warm, sc.get("beta", 0.1), sc.get("rho", 0.0)), 1.0),
+                      (lambda: pknn_scores(store, warm, sc.get("K", 2000), sc.get("p", 2), sc.get("rho", 0.0)),
+                       sc.get("v", 0.5))):
+            s = fn()
+            if s is not None:
+                rows = _top(s, store, ck)
+                _add(total, rows, s[rows], w, how)
+    if len(vecs):
+        s = cold.bridged_scores(store, list(warm), prox, bc.get("alpha", 0.3), bc.get("gamma", 0.5))
+        if s is not None:
+            s[list(part[2])] = 0
+            if s.any():
+                rows = _top(s, store, ck)
+                _add(total, rows, s[rows], cfg.get("bridge_w", 1.0) if len(warm) else 1.0, how)
+    return ("cold+warm" if len(warm) else "cold") if len(vecs) else ("warm" if len(warm) else "none")
+
+
+def title_match_kind(examples, store, cfg) -> dict[str, str]:
+    """Per example with a prompt: 'exact', 'tfidf' (best char n-gram cosine >= title_min_sim) or 'none'."""
+    idx, thr, out = T._index(store), cfg.get("title_min_sim", 0.5), {}
+    miss = []
+    for e in examples:
+        if e.prompt is None:
+            continue
+        n = T.normalize(e.prompt)
+        if n in idx.tid:
+            out[e.example_id] = "exact"
+        else:
+            miss.append((e.example_id, n))
+    if miss:
+        vec, M = idx.tfidf()
+        best = (vec.transform([n for _, n in miss]) @ M.T).max(axis=1).toarray().ravel()
+        for (eid, _), b in zip(miss, best):
+            out[eid] = "tfidf" if b >= thr and b > 0 else "none"
+    return out
+
+
+def _fallback_cfg(cfg):
+    return {"query": "text", "candidate_k": 20000, "beta": 8.0, **cfg.get("fallback", {}),
+            "k_out": cfg.get("k_out", K_OUT)}
+
+
+def _title_cfg(cfg):
+    return {"lam": 0.95, "template": "raw", "m": 20, "p": 1.0, "alpha": 0.0, **cfg.get("title", {}),
+            "k_out": cfg.get("k_out", K_OUT)}
+
+
+def _prompt_lists(examples, store, cfg, ctx, kind):
+    """{example_id: (ranked rows, scores or None, branch)}. Matched titles: title-blend ranking
+    (scores None: rank list); unmatched: CLAP+popularity rerank."""
+    todo = [e for e in examples if e.prompt is not None]
+    hit = [e for e in todo if kind[e.example_id] != "none"]
+    miss = [e for e in todo if kind[e.example_id] == "none"]
+    out = {}
+    for group, fn, c, name in ((hit, T.title_clap, _title_cfg(cfg), "title"),
+                               (miss, pop.pop_rerank, _fallback_cfg(cfg), "clap_pop")):
+        if group:
+            for eid, rows in fn(group, store, c, ctx).items():
+                out[eid] = (rows, name)
+    return out
+
+
+def _rank_scores(n):
+    """Linear rank-decay scores (1 .. 1/n) for lists that carry no native score."""
+    return 1.0 - np.arange(n) / max(n, 1)
+
+
+def stack(examples, store, cfg, ctx):
+    k_out, how, ck = cfg.get("k_out", K_OUT), cfg.get("norm", "max"), cfg.get("cand_k", 500)
+    kind = title_match_kind(examples, store, cfg)
+    plists = _prompt_lists(examples, store, cfg, ctx, kind)
+    parts = _seed_parts(examples, store, cfg, ctx)
+    prox = cold.vector_proxies({eid: (p[1], p[2])
+                                for eid, p in parts.items()}, ctx, cfg.get("bridge", {}))
+    tsc = T.title_scores([e for e in examples if kind.get(e.example_id) in ("exact", "tfidf")], store,
+                         _title_cfg(cfg)) if cfg.get("both_raw_title", True) else {}
+    out, counts = {}, {}
+    for e in examples:
+        eid, total = e.example_id, {}
+        sbranch = _seed_total(e, parts[eid], prox[eid], store, cfg, how, total)
+        pl = plists.get(eid)
+        pbranch = pl[1] if pl else "none"
+        if pl and not total:
+            out[eid] = distinct_rows(pl[0], store, e, out_len(e, k_out))   # prompt-only: the list as is
+        elif pl:
+            w = _weight(e, cfg)
+            tr = tsc.get(eid)
+            if tr is not None and tr[2] is not None:                       # raw title scores, as fuse2
+                keep = [i for i, r in enumerate(tr[0]) if r not in parts[eid][2]][:ck]
+                _add(total, tr[0][keep], tr[1][keep], w, how)
+            else:
+                rows = np.asarray([r for r in pl[0] if r not in parts[eid][2]][:ck], dtype=np.int64)
+                _add(total, rows, _rank_scores(len(rows)), w, how)
+        if eid not in out:
+            order = sorted(total, key=lambda r: (-total[r], -store.occurrences[r], r))
+            out[eid] = distinct_rows(order, store, e, out_len(e, k_out))
+        if not out[eid]:
+            out[eid] = pop.popular([e], store, {"k_out": k_out}, ctx)[eid]
+            sbranch, pbranch = "popular", "popular"
+        counts[(sbranch, pbranch)] = counts.get((sbranch, pbranch), 0) + 1
+    print("stack-branches", {f"{a}/{b}": n for (a, b), n in sorted(counts.items())})
+    return out

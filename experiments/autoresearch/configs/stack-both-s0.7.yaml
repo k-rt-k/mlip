@@ -1,0 +1,17 @@
+# stack: seeds+prompt max fusion, title_min_sim 0.7 (expect ~ fuse2-rpt-max-0.25-0.1)
+name: stack-both-s0.7
+method: experiments.autoresearch.methods.stack:stack
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+norm: max
+cand_k: 500
+title_min_sim: 0.7
+w5: 0.25
+w20: 0.1
+cf: {beta: 0.1, rho: 0, K: 2000, p: 2, v: 0.5}
+bridge: {bridge_b: 20, min_occ: 100, q: 4, alpha: 0.3, gamma: 0.5}
+title: {lam: 0.95, template: raw, m: 20, p: 1.0, alpha: 0.0}
+fallback: {query: text, candidate_k: 20000, beta: 8.0}
