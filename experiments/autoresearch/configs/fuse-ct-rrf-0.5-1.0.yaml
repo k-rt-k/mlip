@@ -1,0 +1,13 @@
+# fuse: cooc+title, rrf, w20=0.5 w5=1.0
+name: fuse-ct-rrf-0.5-1.0
+method: experiments.autoresearch.methods.fuse:cooc_title
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.3
+gamma: 0.5
+norm: rrf
+w20: 0.5
+w5: 1.0
