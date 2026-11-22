@@ -8,11 +8,13 @@ import re
 
 from .metrics import calculate_all_metrics
 
+ISRC_RE = re.compile(r'[A-Z]{2}[A-Z0-9]{3}\d{7}')
+
 
 def recording_key(record, fallback):
     """Use a valid normalized ISRC; never conflate unknown cross-service IDs."""
     isrc = str(record.get('isrc') or '').replace('-', '').strip().upper()
-    if re.fullmatch(r'[A-Z]{2}[A-Z0-9]{3}\d{7}', isrc):
+    if ISRC_RE.fullmatch(isrc):
         return f'isrc:{isrc}'
     return fallback
 
