@@ -22,10 +22,10 @@ Harness per-example metrics (catalog full), 95% bootstrap CIs over playlists.
 
 | method | OLS slope per year [95% CI] | 2017 minus 2013 [95% CI] |
 |---|---|---|
-| clap_text | +0.0001 [+0.0000, +0.0002] | 0.0002 [0.0000, 0.0005] |
-| seed_centroid | -0.0028 [-0.0060, -0.0000] | -0.0107 [-0.0355, 0.0067] |
-| item_knn | +0.0140 [+0.0042, +0.0233] | 0.0574 [-0.0123, 0.1164] |
-| title_match | +0.0178 [+0.0088, +0.0262] | 0.0596 [-0.0198, 0.1202] |
+| clap_text | +0.00006 [+0.00000, +0.00018] | 0.0002 [0.0000, 0.0005] |
+| seed_centroid | -0.00278 [-0.00603, -0.00000] | -0.0107 [-0.0355, 0.0067] |
+| item_knn | +0.01397 [+0.00418, +0.02331] | 0.0574 [-0.0123, 0.1164] |
+| title_match | +0.01782 [+0.00876, +0.02623] | 0.0596 [-0.0198, 0.1202] |
 
 ## Era mix of each year's hidden songs (share of unique pid x song pairs; remaining share: other/unknown)
 

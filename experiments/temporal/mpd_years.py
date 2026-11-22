@@ -120,4 +120,4 @@ def run(sh) -> dict:
 
 
 def _sl(t) -> str:
-    return f"{t['slope']:+.4f} [{t['lo']:+.4f}, {t['hi']:+.4f}]"
+    return f"{t['slope']:+.5f} [{t['lo']:+.5f}, {t['hi']:+.5f}]"   # 5 decimals: clap_text CIs touch 0

@@ -166,14 +166,18 @@ def run(sh) -> dict:
                                            "(full+pool), 95% bootstrap CIs over pairs."}
     c = [t for t, _ in controls if freq[t]["substring"] > 0]
     d = comp["top10_sim"]["trend_minus_control"]
-    verdict = ("indistinguishable from" if d["lo"] <= 0 <= d["hi"] else "larger than" if d["diff"] < 0 else "smaller than")
+    if d["hi"] < 0:
+        clap = ("CLAP text embeddings of post-2017 terms match catalog audio less strongly than old genre names do, "
+                f"beyond the paraphrase gap (difference-in-differences of top-10 similarity {fmt(d)})")
+    else:
+        clap = ("CLAP text embeddings of post-2017 terms do not match catalog audio detectably less strongly than old "
+                f"genre names, beyond the paraphrase gap (difference-in-differences {fmt(d)})")
     answer = (f"Post-2017 vocabulary is absent from MPD titles ({len(zero)}/20 trend terms in 0 of {len(tm.titles):,} "
               f"titles, against {len(c)}/{len(controls)} control genres present), so title-based signals cannot cover it; "
               f"title_match reaches mpd-dev prompt P@5 {fmt(p5['title_match'], 3)} vs clap_text "
-              f"{fmt(p5['clap_text'], 4)}. CLAP's similarity drop for trend terms relative to their paraphrases is "
-              f"{verdict} the drop for control genres (difference-in-differences {fmt(d)}), so CLAP's handling of the "
-              "new terms is " + ("worse than for old genre names beyond query-form effects." if verdict == "larger than"
-                                 else "not shown to be worse than for old genre names."))
+              f"{fmt(p5['clap_text'], 4)}. {clap}. This is a similarity measure without relevance labels; the "
+              f"{len(controls)} controls were chosen after the trend results were seen (frozen before they were scored), "
+              "and n=10 is small.")
     return {"answer": answer, "figures": figs}
 
 

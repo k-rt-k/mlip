@@ -84,3 +84,12 @@ def test_worst_case_assigns_unknown_songs():
     from experiments.temporal.catalog_gap import worst_case
     recs = [{"era_isrc": "<=2009", "in_catalog": 1.0, "group": 1}, {"era_isrc": "unknown", "in_catalog": 0.0, "group": 2}]
     assert worst_case(recs, "isrc")["<=2009"]["mean"] == 0.5
+
+
+def test_pop_features_shapes():
+    from experiments.temporal.regression import pop_features
+    x = np.arange(100, dtype=float) % 37
+    assert pop_features(x, "none")[0].shape == (100, 0)
+    d, names = pop_features(x, "decile")
+    assert d.shape[1] == len(names) == 9 and set(np.unique(d)) <= {0.0, 1.0}
+    assert pop_features(x, "spline")[0].shape[0] == 100

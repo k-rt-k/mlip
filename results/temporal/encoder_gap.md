@@ -17,8 +17,8 @@ Regression: log-odds (odds ratio for era terms), era dummies vs <=2009, z-scored
 |---|---|---|
 | era=2010-13 | -0.013 [-0.420, 0.328] | 0.99 [0.66, 1.39] |
 | era=2014-17 | 0.097 [-0.134, 0.347] | 1.10 [0.87, 1.42] |
-| log1p_occ | -0.422 [-0.506, -0.318] |  |
 | seed_era_match | 1.039 [0.803, 1.249] |  |
+| log1p_occ | -0.422 [-0.506, -0.318] |  |
 
 ### deezer era
 
@@ -32,8 +32,8 @@ Regression: log-odds (odds ratio for era terms), era dummies vs <=2009, z-scored
 |---|---|---|
 | era=2010-13 | 0.186 [-1.205, 0.979] | 1.20 [0.30, 2.66] |
 | era=2014-17 | 0.283 [-0.337, 0.963] | 1.33 [0.71, 2.62] |
-| log1p_occ | -0.334 [-0.513, 0.010] |  |
 | seed_era_match | 0.555 [-0.004, 1.074] |  |
+| log1p_occ | -0.334 [-0.513, 0.010] |  |
 
 ## mpd-dev / clap_text (prompt mode), overall hit@50 0.0002 [0.0001, 0.0003] (38/184101)
 
@@ -71,8 +71,8 @@ Regression not fitted: an era cell has fewer than 10 hits (era hits: {'<=2009': 
 |---|---|---|
 | era=2010-13 | -0.099 [-0.197, -0.004] | 0.91 [0.82, 1.00] |
 | era=2014-17 | -0.392 [-0.467, -0.284] | 0.68 [0.63, 0.75] |
-| log1p_occ | 1.317 [1.180, 1.465] |  |
 | seed_era_match | 0.767 [0.691, 0.857] |  |
+| log1p_occ | 1.317 [1.180, 1.465] |  |
 
 ### deezer era
 
@@ -86,8 +86,8 @@ Regression not fitted: an era cell has fewer than 10 hits (era hits: {'<=2009': 
 |---|---|---|
 | era=2010-13 | -0.230 [-0.421, -0.048] | 0.79 [0.66, 0.95] |
 | era=2014-17 | -0.062 [-0.220, 0.092] | 0.94 [0.80, 1.10] |
-| log1p_occ | 1.537 [1.359, 1.762] |  |
 | seed_era_match | 0.686 [0.565, 0.786] |  |
+| log1p_occ | 1.537 [1.359, 1.762] |  |
 
 ## ytm-test / seed_centroid (seeds mode), overall hit@50 0.0627 [0.0333, 0.1102] (61/973)
 
@@ -178,3 +178,28 @@ Cross-tab (row source x era label):
 | pool row, unknown | 0.000 [0.000, 0.137] (0/195*) |
 
 Regression not fitted: an era cell has fewer than 10 hits (era hits: {'<=2009': 0, '2010-13': 1, '2014-17': 0, '2018-20': 0, '2021+': 1}).
+
+
+## Era-effect robustness (mpd-dev)
+
+### Robustness of the 2014-17 vs <=2009 odds ratio: seed_centroid
+
+| subset / era source | hit@50 <=2009 | hit@50 2014-17 | OR, popularity none | OR, popularity linear | OR, popularity decile | OR, popularity spline |
+|---|---|---|---|---|---|---|
+| all labelled / isrc | 0.0060 [0.0049, 0.0072] (358/59299) | 0.0064 [0.0056, 0.0073] (508/79212) | 1.08 [0.83, 1.38] | 1.10 [0.87, 1.42] | 1.17 [0.89, 1.46] | 1.18 [0.91, 1.48] |
+| all labelled / deezer | 0.0033 [0.0015, 0.0052] (15/4545) | 0.0042 [0.0026, 0.0058] (27/6416) | 1.28 [0.66, 2.63] | 1.33 [0.71, 2.62] | 0.95 [0.43, 2.37] | 1.03 [0.61, 2.26] |
+| both labels / isrc | 0.0031 [0.0014, 0.0048] (16/5095) | 0.0047 [0.0030, 0.0067] (27/5715) | not fitted | not fitted | not fitted | not fitted |
+| both labels / deezer | 0.0033 [0.0015, 0.0053] (15/4535) | 0.0042 [0.0026, 0.0058] (27/6416) | 1.28 [0.73, 2.59] | 1.32 [0.78, 2.59] | 0.95 [0.54, 2.25] | 1.02 [0.67, 2.21] |
+
+ISRC-2014-17 recordings with a Deezer date before 2014 (both-labels subset, unique keys): 6/398 (2%)
+
+### Robustness of the 2014-17 vs <=2009 odds ratio: item_knn
+
+| subset / era source | hit@50 <=2009 | hit@50 2014-17 | OR, popularity none | OR, popularity linear | OR, popularity decile | OR, popularity spline |
+|---|---|---|---|---|---|---|
+| all labelled / isrc | 0.1586 [0.1486, 0.1680] (9407/59299) | 0.1598 [0.1525, 0.1675] (12655/79212) | 1.01 [0.93, 1.11] | 0.68 [0.63, 0.75] | 0.59 [0.55, 0.66] | 0.55 [0.51, 0.62] |
+| all labelled / deezer | 0.2535 [0.2326, 0.2729] (1152/4545) | 0.3755 [0.3559, 0.3929] (2409/6416) | 1.77 [1.54, 2.04] | 0.94 [0.80, 1.10] | 0.76 [0.64, 0.88] | 0.76 [0.65, 0.88] |
+| both labels / isrc | 0.2622 [0.2422, 0.2826] (1336/5095) | 0.3867 [0.3659, 0.4081] (2210/5715) | 1.77 [1.54, 1.99] | 0.86 [0.73, 1.00] | 0.70 [0.59, 0.82] | 0.70 [0.59, 0.80] |
+| both labels / deezer | 0.2538 [0.2348, 0.2745] (1151/4535) | 0.3755 [0.3559, 0.3929] (2409/6416) | 1.77 [1.54, 2.00] | 0.94 [0.80, 1.09] | 0.76 [0.64, 0.89] | 0.76 [0.65, 0.87] |
+
+ISRC-2014-17 recordings with a Deezer date before 2014 (both-labels subset, unique keys): 6/398 (2%)

@@ -23,6 +23,7 @@ from evaluation.run import split_path
 from experiments.temporal.common import (ERA_ORDER, IN_WINDOW, METHODS, SOURCES, bar_figure, boot_stat, build_queries,
                                          by_era, era_label, era_table, fmt, hidden_records, knn_spec, load_split,
                                          md_table, temporal_dir, write_json, write_md)
+from experiments.temporal.era_robustness import md as robustness_md, robustness, verdict as robust_verdict
 from experiments.temporal.regression import MIN_ERA_HITS, REG_BOOT, REG_C, logit
 
 SLICES = {"mpd-dev": ("mpd-dev", "full", IN_WINDOW), "ytm-test": ("ytm-test", "full+pool", None)}
@@ -170,9 +171,17 @@ def run(sh) -> dict:
     res = {}
     for sl, (split, kind, eras) in SLICES.items():
         methods = list(MODES) if sl == "mpd-dev" else list(METHODS)
-        res[sl] = {m: analyse(records(sh, split, kind, m), eras, MODES[m] == "seeds", sl == "ytm-test") for m in methods}
+        res[sl] = {}
+        for m in methods:
+            recs = records(sh, split, kind, m)
+            res[sl][m] = analyse(recs, eras, MODES[m] == "seeds", sl == "ytm-test")
+            if sl == "mpd-dev" and m != "clap_text":   # clap_text has too few hits to fit
+                res[sl][m]["robustness"] = robustness([r for r in recs if r["era_isrc"] in eras or
+                                                       r["era_deezer"] in eras], MODES[m] == "seeds")
+                res[sl][m]["robustness"]["verdict"] = robust_verdict(res[sl][m]["robustness"])
     write_json("encoder_gap", res)
-    write_md("encoder_gap", _md(res))
+    write_md("encoder_gap", _md(res) + "\n\n## Era-effect robustness (mpd-dev)\n\n" + "\n".join(
+        robustness_md(res["mpd-dev"][m]["robustness"], m) for m in res["mpd-dev"] if "robustness" in res["mpd-dev"][m]))
     figs = {}
     for sl in SLICES:
         for s in SOURCES:
@@ -196,13 +205,29 @@ def run(sh) -> dict:
                 v = "lower" if o["hi"] < 1 else "higher" if o["lo"] > 1 else "no detectable difference"
                 parts.append(f"{src} {fmt(o, 2)} ({v})")
         return "; ".join(parts)
-    knn_lower = [src for src in SOURCES if (_or(d["item_knn"], src) or {}).get("hi", 2) < 1]
+    rk, rs = d["item_knn"]["robustness"], d["seed_centroid"]["robustness"]
+    hk = {src: rk["fits"][f"all labelled / {src}"]["hit50"] for src in SOURCES}
+    vk, reis = rk["verdict"], rk["reissue_share"]
+    unadj = "; ".join(f"{src} {fmt(hk[src].get('<=2009'), 3)} vs {fmt(hk[src].get('2014-17'), 3)}" for src in SOURCES)
+    if vk["flexible_direction"] in ("lower", "higher"):
+        lo, hi = vk["flexible_or_range"]
+        knn = (f"with flexible popularity control (deciles or spline) item_knn ranks 2014-17 songs {vk['flexible_direction']} "
+               f"than <=2009 songs of equal popularity under both era sources and on the both-labels subset (odds ratios "
+               f"{lo:.2f}-{hi:.2f}); the single linear popularity term under-adjusts (ISRC {fmt(_or(d['item_knn'], 'isrc'), 2)}, "
+               f"Deezer {fmt(_or(d['item_knn'], 'deezer'), 2)}), which together with the more popular Deezer subsample "
+               "explains the earlier source divergence. Popularity is partly a mediator (MPD playlists are mostly from "
+               "2017), so this is a conditional association of the co-occurrence ranker, not a causal era effect")
+    else:
+        knn = ("the popularity-adjusted odds ratio is not robust across era sources or popularity models; not evidence "
+               "of an era effect")
+    seed = "" if rs["verdict"]["flexible_direction"] != "none" else "; the null holds under decile and spline popularity too"
     answer = ("No evidence that CLAP ranks newer in-window songs worse: on mpd-dev the 2014-17 vs <=2009 odds ratio of "
-              f"seed_centroid hit@50 at equal popularity is {verdict('seed_centroid')}{ruled}. Co-occurrence "
-              f"(item_knn, ~25x the hits): {verdict('item_knn')}"
-              + (f"; co-occurrence under-ranks 2014-17 songs at equal popularity by the {' and '.join(knn_lower)} era"
-                 + ("" if len(knn_lower) == len(SOURCES) else " only") if knn_lower else "")
-              + ". The post-2017 encoder question stays unresolved for lack of power (ytm-test seed_centroid "
+              f"seed_centroid hit@50 at equal popularity is {verdict('seed_centroid')}{ruled}{seed}. Co-occurrence "
+              f"(item_knn, ~25x the hits): unadjusted hit@50 for <=2009 vs 2014-17 is {unadj}; {knn}. Visible reasons the "
+              "sources diverge: Deezer dates cover a 2% random catalog subsample whose hidden songs are more popular "
+              "(higher hit rates), and ISRC 2014-17 can include re-registered reissues, though only "
+              f"{reis['deezer_before_2014']}/{reis['n_keys']} both-labelled ISRC-2014-17 recordings are Deezer-dated "
+              "before 2014. The post-2017 encoder question stays unresolved for lack of power (ytm-test seed_centroid "
               "post-2017 hits: " + ", ".join(f"{v['hits']}/{v['n']}" for v in new if v) + "). Unlabelled "
               f"pool songs are retrieved far more often ({fmt(ct.get('pool row, unknown'), 2)}) than labelled pool songs "
               f"({fmt(ct.get('pool row, labelled'), 2)}) or MPD rows ({fmt(ct.get('mpd row, labelled'), 2)}); this is "

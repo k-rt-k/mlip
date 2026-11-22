@@ -30,7 +30,7 @@ def summary(results: dict) -> str:
           "era sources (ISRC registration year and Deezer release date) are reported. Era labels are missing for most "
           "YTM songs that are not in MPD (`unknown`).", "",
           "Methods: seed_centroid (seeds) and clap_text (prompt) are the CLAP components of the deployed retrieval arm; "
-          "deployed_fusion (= evaluation_app Catalog.shortlist) blends them. item_knn (MPD co-occurrence) is a "
+          "deployed_fusion (= evaluation_app Catalog.shortlist) blends them and is not evaluated separately here. item_knn (MPD co-occurrence) is a "
           "non-CLAP contrast with ~25x the hit rate, used for power on mpd-dev. Post hoc analysis choices (made after "
           "seeing ytm-test results): the MPD-rows-only slice, regression guards, label bounds, exact intervals and "
           "the control genres.", ""]
@@ -48,8 +48,8 @@ def summary(results: dict) -> str:
             md += [f"- **{q}** {results[name]['answer']} (details: `{name}.md`)"]
     md += ["", "Mapping to the submitted topic answers: (1) era labelling of catalog and evaluation songs is done with "
            "two sources, and word-usage shift is tested via MPD title vocabulary and CLAP text retrieval; (2) "
-           "catalog-vs-encoder attribution: catalog gap demonstrated (Q1a, Q2), encoder effect within 2009-17 ruled out "
-           "at the stated odds-ratio bound (Q1b), post-2017 encoder effect unresolved; (3) hit rate, recall and catalog "
+           "catalog-vs-encoder attribution: catalog gap demonstrated (Q1a, Q2), CLAP declines larger than 13% in odds "
+           "ruled out within 2009-17 (Q1b), post-2017 encoder effect unresolved; (3) hit rate, recall and catalog "
            "coverage per era are in catalog_gap.md, encoder_gap.md and intervention.md.", "", "## Figures", ""]
     rows = [[f"![{f}](figures/{f}.png)", cap] for name in QUESTIONS if name in results
             for f, cap in results[name]["figures"].items()]
