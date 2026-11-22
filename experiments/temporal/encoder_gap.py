@@ -1,10 +1,14 @@
-"""Q1b encoder gap: for hidden songs that ARE in the scored catalog, how well does CLAP rank them, by era?
+"""Q1b encoder gap: for hidden songs that ARE in the scored catalog, how well are they ranked, by era?
 
-Methods seed_centroid (seeds) and clap_text (prompt), queries from mode-masked inputs via the baseline
-helpers; ranks from `evaluation.hidden_ranks` (rank <= 50 agrees with the scorer's hit@50).
+CLAP methods seed_centroid (seeds) and clap_text (prompt) are components of the deployed retrieval arm
+(deployed_fusion = evaluation_app Catalog.shortlist blends them); queries from mode-masked inputs via the
+baseline helpers, ranks from `evaluation.hidden_ranks` (rank <= 50 agrees with the scorer's hit@50).
+item_knn (co-occurrence, committed cooc-knn-seeds-a0.3-g0.5 config) is a non-CLAP contrast with ~25x the
+hit rate, scored by the harness on mpd-dev (top-50 membership; no ranks beyond 50).
 Slices: (a) mpd-dev on `full`, eras inside the catalog window; (b) ytm-test on `full+pool`, all eras.
-Control: L2-light logistic regression of hit@50 on era dummies (ref <=2009), log1p(train occurrences),
-in_mpd_catalog and seed-era match (seeds mode), with group-bootstrap CIs on the coefficients.
+Control: `regression.logit` of hit@50 on era + z-scored log1p(train occurrences) (+ seed-era match in seeds
+mode); ytm-test is fitted on era-labelled songs only, without in_mpd_catalog (collinear with the unlabelled
+pool rows and with zero occurrences).
 """
 import hashlib
 import json
@@ -16,14 +20,13 @@ from autoresearch.gpu_lock import gpu_slot
 from autoresearch.provenance import file_hash
 from evaluation.hidden_ranks import hidden_ranks
 from evaluation.run import split_path
-from experiments.temporal.common import (IN_WINDOW, METHODS, SOURCES, bar_figure, boot_stat, build_queries, by_era,
-                                         era_label, era_table, fmt, hidden_records, load_split, md_table,
-                                         temporal_dir, write_json, write_md)
+from experiments.temporal.common import (ERA_ORDER, IN_WINDOW, METHODS, SOURCES, bar_figure, boot_stat, build_queries,
+                                         by_era, era_label, era_table, fmt, hidden_records, knn_spec, load_split,
+                                         md_table, temporal_dir, write_json, write_md)
+from experiments.temporal.regression import MIN_ERA_HITS, REG_BOOT, REG_C, logit
 
 SLICES = {"mpd-dev": ("mpd-dev", "full", IN_WINDOW), "ytm-test": ("ytm-test", "full+pool", None)}
-REG_BOOT = 200
-REG_C = 10.0
-MIN_POS = 20      # fewer hits than this: the regression is not fitted (separation, meaningless CIs)
+MODES = {**METHODS, "item_knn": "seeds"}
 
 
 def _cache_path(split, kind, method, store):
@@ -61,10 +64,24 @@ def _modal(labels) -> str | None:
     return min(c, key=lambda x: (-c[x], x)) if c else None   # ties -> alphabetically first label
 
 
+def knn_ranks(sh) -> dict[str, dict[str, int | None]]:
+    """item_knn on mpd-dev: rank within the harness top 50, 51 for an in-catalog song outside it, None if absent."""
+    spec, mode, extra = knn_spec()
+    _, preds = sh.harness("item_knn", spec, mode, extra)
+    present = set(sh.store("full").keys)
+    out = {}
+    for e in load_split("mpd-dev", mode):
+        pos = {k: i + 1 for i, k in enumerate(preds[e.example_id])}
+        out[e.example_id] = {k: pos.get(k, 51) if k in present else None for k in e.hidden_keys}
+    return out
+
+
 def records(sh, split, kind, method) -> list[dict]:
-    """Hidden-song records with rank, hit50, rr, log_occ, in_mpd_catalog and seed-era match per source."""
-    ranks = ranks_for(sh, split, kind, method)
-    examples = [e for e in load_split(split, METHODS[method]) if e.example_id in ranks]
+    """Hidden-song records with rank, hit50, rr, log_occ, in_mpd_catalog and seed-era match per source.
+    item_knn ranks are known only inside the top 50, so its rank / rr fields are None."""
+    knn = method == "item_knn"
+    ranks = knn_ranks(sh) if knn else ranks_for(sh, split, kind, method)
+    examples = [e for e in load_split(split, MODES[method]) if e.example_id in ranks]
     store, maps = sh.store(kind), sh.maps
     occ, full = key_occurrences(store), set(sh.store("full").keys)
     out = []
@@ -72,8 +89,9 @@ def records(sh, split, kind, method) -> list[dict]:
         rank = ranks[r["example_id"]].get(r["key"])
         if rank is None:            # not in the scored catalog: catalog gap, not encoder gap
             continue
-        r.update(rank=rank, hit50=float(rank <= 50), rr=1.0 / rank, log_occ=float(np.log1p(occ.get(r["key"], 0))),
-                 in_mpd_catalog=float(r["key"] in full))
+        r.update(rank=None if knn else rank, hit50=float(rank <= 50), rr=None if knn else 1.0 / rank,
+                 log_occ=float(np.log1p(occ.get(r["key"], 0))), in_mpd_catalog=float(r["key"] in full),
+                 labelled={s: r[c] != "unknown" for s, c in SOURCES.items()})
         out.append(r)
     seeds = {e.example_id: e.seed_keys for e in examples}
     for s, col in SOURCES.items():
@@ -83,90 +101,110 @@ def records(sh, split, kind, method) -> list[dict]:
     return out
 
 
-def logit(recs, source, eras, seeds_mode, *, n_boot=REG_BOOT, seed=0) -> dict:
-    """Coefficients (log-odds) with group-bootstrap 95% CIs; constant features are dropped."""
-    from sklearn.linear_model import LogisticRegression
-    col = SOURCES[source]
-    levels = [e for e in eras if e != "<=2009"]
-    names = [f"era={e}" for e in levels] + ["log1p_occ", "in_mpd_catalog"] + (["seed_era_match"] if seeds_mode else [])
-    X = np.array([[float(r[col] == e) for e in levels] + [r["log_occ"], r["in_mpd_catalog"]]
-                  + ([r[f"seed_match_{source}"]] if seeds_mode else []) for r in recs])
-    y = np.array([r["hit50"] for r in recs])
-    keep = [j for j in range(X.shape[1]) if X[:, j].std() > 0]
-    X, names = X[:, keep], [names[j] for j in keep]
-    if y.sum() < MIN_POS:
-        return {"n": len(y), "hits": int(y.sum()), "note": f"fewer than {MIN_POS} hits; not fitted"}
-    fit = lambda Xs, ys: LogisticRegression(C=REG_C, max_iter=2000).fit(Xs, ys).coef_[0]
-    coef = fit(X, y)
-    groups = np.array([r["group"] for r in recs])
-    labels = np.unique(groups)
-    idx = {g: np.flatnonzero(groups == g) for g in labels}
-    rng, boots = np.random.default_rng(seed), []
-    for _ in range(n_boot):
-        rows = np.concatenate([idx[g] for g in rng.choice(labels, len(labels))])
-        if len(set(y[rows])) == 2:
-            boots.append(fit(X[rows], y[rows]))
-    lo, hi = np.percentile(boots, [2.5, 97.5], axis=0)
-    return {"n": len(y), "n_groups": len(labels), "n_boot": len(boots), "C": REG_C,
-            "coef": {n: {"mean": float(c), "lo": float(a), "hi": float(b)} for n, c, a, b in zip(names, coef, lo, hi)}}
-
-
-def analyse(recs, eras, seeds_mode) -> dict:
+def crosstab(recs, s) -> dict:
+    """hit@50 by (MPD row vs pool row) x (era-labelled vs unlabelled) for one era source."""
     out = {}
+    for row in ("mpd", "pool"):
+        for lab in ("labelled", "unknown"):
+            sub = [r for r in recs if bool(r["in_mpd_catalog"]) == (row == "mpd") and r["labelled"][s] == (lab == "labelled")]
+            if sub:
+                out[f"{row} row, {lab}"] = boot_stat([r["hit50"] for r in sub], [r["group"] for r in sub], binary=True)
+    return out
+
+
+def analyse(recs, eras, seeds_mode, ytm) -> dict:
+    out = {}
+    extra = {"log1p_occ": "log_occ"}
     for s in SOURCES:
-        sub = [r for r in recs if eras is None or r[SOURCES[s]] in eras]
-        mpd_rows = [r for r in sub if r["in_mpd_catalog"]]   # MPD preview audio only (no YTM-clip pool rows)
-        out[s] = {"hit50": by_era(sub, "hit50", s), "hit50_in_mpd": by_era(mpd_rows, "hit50", s),
-                  "mrr": by_era(sub, "rr", s),
-                  "median_rank": by_era(sub, "rank", s, fn=np.median),
-                  "logit": logit(sub, s, sorted({r[SOURCES[s]] for r in sub}), seeds_mode)}
-    out["overall"] = {"hit50": boot_stat([r["hit50"] for r in recs], [r["group"] for r in recs]),
+        col = SOURCES[s]
+        sub = [r for r in recs if eras is None or r[col] in eras]
+        mpd_rows = [r for r in sub if r["in_mpd_catalog"]]
+        fit_eras = [e for e in ERA_ORDER if e != "unknown" and (eras is None or e in eras)]
+        out[s] = {"hit50": by_era(sub, "hit50", s, binary=True), "hit50_in_mpd": by_era(mpd_rows, "hit50", s, binary=True),
+                  "mrr": by_era(sub, "rr", s), "median_rank": by_era(sub, "rank", s, fn=np.median),
+                  "logit": logit(sub, col, fit_eras, {**extra, **({"seed_era_match": f"seed_match_{s}"} if seeds_mode else {})})}
+        if ytm:
+            out[s]["crosstab"] = crosstab(recs, s)
+    out["overall"] = {"hit50": boot_stat([r["hit50"] for r in recs], [r["group"] for r in recs], binary=True),
                       "n": len(recs)}
     return out
 
 
 def _md(res) -> str:
-    md = ["# Encoder gap: CLAP ranking quality of in-catalog hidden songs, by release era", "",
-          "hit@50 / MRR / median key-level rank with 95% group-bootstrap CIs (mpd-dev: pid; ytm-test: source "
-          f"playlist or prompt). Logistic regression: log-odds, L2 C={REG_C}, {REG_BOOT} group-bootstrap refits.", ""]
+    md = ["# Encoder gap: ranking quality of in-catalog hidden songs, by release era", "",
+          "Song-level hit@50 (hits/n; n = hidden-song instances, example x song, in the scored catalog), MRR and median "
+          "key-level rank with 95% group-bootstrap CIs (mpd-dev: pid; ytm-test: source playlist or prompt); `*` = "
+          "Clopper-Pearson on the effective n (groups) for 0/n, n/n or n<30 cells. item_knn: hit@50 only.",
+          f"Regression: log-odds (odds ratio for era terms), era dummies vs <=2009, z-scored log1p(occurrences), L2 "
+          f"C={REG_C}, {REG_BOOT} group-bootstrap refits; not fitted unless every era cell has >= {MIN_ERA_HITS} hits. "
+          "A negative log1p_occ coefficient means popular hidden songs are less often in the top 50 at equal era "
+          "(plausible causes: broader playlist contexts of popular songs, hubness; key occurrences are the max over "
+          "rows; unverified).", ""]
     for sl, by_m in res.items():
         for m, a in by_m.items():
-            md += [f"## {sl} / {m} ({METHODS[m]} mode), overall hit@50 {fmt(a['overall']['hit50'])} "
-                   f"(n={a['overall']['n']})", ""]
+            md += [f"## {sl} / {m} ({MODES[m]} mode), overall hit@50 {fmt(a['overall']['hit50'], 4)}", ""]
             for s in SOURCES:
-                md += [f"### {s} era", "", era_table({"hit@50": a[s]["hit50"], "hit@50 (MPD rows only)": a[s]["hit50_in_mpd"],
-                                                     "MRR": a[s]["mrr"],
-                                                     "median rank": a[s]["median_rank"]}, "", 3), ""]
+                cols = {"hit@50": a[s]["hit50"], "hit@50 (MPD rows only)": a[s]["hit50_in_mpd"]}
+                if m != "item_knn":
+                    cols.update({"MRR": a[s]["mrr"], "median rank": a[s]["median_rank"]})
+                md += [f"### {s} era", "", era_table(cols, "", 4), ""]
+                if "crosstab" in a[s]:
+                    md += ["Cross-tab (row source x era label):", "",
+                           md_table(["cell", "hit@50"], [[k, fmt(v)] for k, v in a[s]["crosstab"].items()]), ""]
                 lg = a[s]["logit"]
                 if "coef" in lg:
-                    md += [md_table(["feature", "log-odds [95% CI]"], [[k, fmt(v)] for k, v in lg["coef"].items()]), ""]
+                    md += [md_table(["feature", "log-odds [95% CI]", "odds ratio [95% CI]"],
+                                    [[k, fmt(v), fmt(lg["odds_ratio"].get(k), 2) if k in lg["odds_ratio"] else ""]
+                                     for k, v in lg["coef"].items()]), ""]
                 else:
-                    md += [f"Regression: {lg['note']} (hits={lg['hits']}).", ""]
+                    md += [f"Regression {lg['note']} (era hits: {lg['era_hits']}).", ""]
     return "\n".join(md)
+
+
+def _or(a, s, era="2014-17"):
+    lg = a[s]["logit"]
+    return lg.get("odds_ratio", {}).get(f"era={era}")
 
 
 def run(sh) -> dict:
     res = {}
     for sl, (split, kind, eras) in SLICES.items():
-        res[sl] = {m: analyse(records(sh, split, kind, m), eras, METHODS[m] == "seeds") for m in METHODS}
+        methods = list(MODES) if sl == "mpd-dev" else list(METHODS)
+        res[sl] = {m: analyse(records(sh, split, kind, m), eras, MODES[m] == "seeds", sl == "ytm-test") for m in methods}
     write_json("encoder_gap", res)
     write_md("encoder_gap", _md(res))
     figs = {}
     for sl in SLICES:
         for s in SOURCES:
             f = f"encoder_gap_{sl}_{s}"
-            series = {m: res[sl][m][s]["hit50"] for m in METHODS}
+            series = {m: res[sl][m][s]["hit50"] for m in res[sl]}
             if sl == "ytm-test":
                 series["seed_centroid, MPD rows only"] = res[sl]["seed_centroid"][s]["hit50_in_mpd"]
-            bar_figure(f, series,
-                       f"hit@50 of in-catalog hidden songs, {sl} ({s} era)", "hit@50")
-            figs[f] = (f"hit@50 of hidden songs present in the scored catalog ({SLICES[sl][1]}), {sl}, by {s} era, "
-                       "seed_centroid (seeds) vs clap_text (prompt)" + (", plus seed_centroid on songs in the MPD catalog only"
-                       if sl == "ytm-test" else "") + ", 95% group-bootstrap CIs.")
-    y, d = res["ytm-test"]["seed_centroid"], res["mpd-dev"]["seed_centroid"]
-    era_list = lambda t: ", ".join(f"{e} {fmt(v, 3)}" for e, v in t.items())
-    answer = ("No in-window decline: mpd-dev seed_centroid hit@50 by ISRC era " + era_list(d["isrc"]["hit50"])
-              + "; on ytm-test, songs in the MPD catalog (ISRC era) " + era_list(y["isrc"]["hit50_in_mpd"])
-              + ". Hit rates are too low (clap_text ~0) to resolve an era effect for post-2017 songs; pool-only "
-              "(YTM-clip) songs score far higher than MPD rows, an audio-source effect, not an era effect.")
+            bar_figure(f, series, f"hit@50 of in-catalog hidden songs, {sl} ({s} era)", "hit@50")
+            figs[f] = (f"Song-level hit@50 of hidden songs present in the scored catalog ({SLICES[sl][1]}), {sl}, by {s} "
+                       "era: " + ", ".join(series) + "; 95% group-bootstrap or exact CIs.")
+    d, y = res["mpd-dev"], res["ytm-test"]["seed_centroid"]
+    sc_or = _or(d["seed_centroid"], "isrc")
+    ruled = f" (odds declines larger than {1 - sc_or['lo']:.0%} ruled out)" if sc_or and sc_or["lo"] < 1 else ""
+    ct = y["isrc"]["crosstab"]
+    new = [y["isrc"]["hit50"].get(e) for e in ("2018-20", "2021+")]
+    def verdict(m):
+        parts = []
+        for src in SOURCES:
+            o = _or(d[m], src)
+            if o:
+                v = "lower" if o["hi"] < 1 else "higher" if o["lo"] > 1 else "no detectable difference"
+                parts.append(f"{src} {fmt(o, 2)} ({v})")
+        return "; ".join(parts)
+    knn_lower = [src for src in SOURCES if (_or(d["item_knn"], src) or {}).get("hi", 2) < 1]
+    answer = ("No evidence that CLAP ranks newer in-window songs worse: on mpd-dev the 2014-17 vs <=2009 odds ratio of "
+              f"seed_centroid hit@50 at equal popularity is {verdict('seed_centroid')}{ruled}. Co-occurrence "
+              f"(item_knn, ~25x the hits): {verdict('item_knn')}"
+              + (f"; co-occurrence under-ranks 2014-17 songs at equal popularity by the {' and '.join(knn_lower)} era"
+                 + ("" if len(knn_lower) == len(SOURCES) else " only") if knn_lower else "")
+              + ". The post-2017 encoder question stays unresolved for lack of power (ytm-test seed_centroid "
+              "post-2017 hits: " + ", ".join(f"{v['hits']}/{v['n']}" for v in new if v) + "). Unlabelled "
+              f"pool songs are retrieved far more often ({fmt(ct.get('pool row, unknown'), 2)}) than labelled pool songs "
+              f"({fmt(ct.get('pool row, labelled'), 2)}) or MPD rows ({fmt(ct.get('mpd row, labelled'), 2)}); this is "
+              "unexplained.")
     return {"answer": answer, "figures": figs}

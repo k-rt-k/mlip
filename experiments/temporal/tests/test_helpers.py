@@ -54,3 +54,33 @@ def test_mpd_test_refused():
     import pytest
     with pytest.raises(PermissionError):
         load_split("mpd-test")
+
+
+def test_exact_interval_for_zero_cells():
+    from experiments.temporal.common import exact_ci
+    lo, hi = exact_ci(0, 23)
+    assert lo == 0.0 and abs(hi - 0.148) < 0.002          # Clopper-Pearson 0/23
+    s = boot_stat([0.0] * 40, [f"g{i % 4}" for i in range(40)], binary=True)
+    assert s["ci"] == "exact" and s["hits"] == 0 and s["hi"] > 0.4   # effective n = 4 groups
+
+
+def test_boot_diff_and_slope():
+    from experiments.temporal.common import boot_diff, boot_slope
+    d = boot_diff([1, 1, 0, 0], ["a", "b", "c", "d"], [1, 1, 0, 0], [0, 0, 1, 1])
+    assert d["diff"] == 1.0 and d["lo"] <= 1.0 <= d["hi"]
+    s = boot_slope([2013, 2014, 2015, 2016], [0.0, 1.0, 2.0, 3.0], ["a", "b", "c", "d"])
+    assert abs(s["slope"] - 1.0) < 1e-9
+
+
+def test_logit_needs_hits_in_every_era():
+    from experiments.temporal.regression import logit
+    recs = [{"era_isrc": e, "hit50": float(i % 3 == 0), "log_occ": float(i % 7), "group": i}
+            for i, e in enumerate(["<=2009"] * 300 + ["2014-17"] * 20)]
+    out = logit(recs, "era_isrc", ["<=2009", "2014-17"], {"log1p_occ": "log_occ"}, n_boot=5)
+    assert "note" in out and out["era_hits"]["2014-17"] < 10
+
+
+def test_worst_case_assigns_unknown_songs():
+    from experiments.temporal.catalog_gap import worst_case
+    recs = [{"era_isrc": "<=2009", "in_catalog": 1.0, "group": 1}, {"era_isrc": "unknown", "in_catalog": 0.0, "group": 2}]
+    assert worst_case(recs, "isrc")["<=2009"]["mean"] == 0.5

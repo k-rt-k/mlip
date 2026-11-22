@@ -76,33 +76,85 @@ def era_label(m: dict, key: str) -> str:
     return m.get(key) or "unknown"
 
 
-def boot_stat(values, groups, fn=np.mean, *, n_boot=N_BOOT, seed=SEED) -> dict:
-    """{n, n_groups, mean(fn), lo, hi}: 95% percentile CI resampling whole groups. Means use the
-    scorer's `_boot_ci`; other statistics (e.g. median) resample groups the same way."""
+SMALL_N = 30      # binary cells below this n (or with 0 / n hits) get an exact interval instead of the bootstrap
+TINY_N = 10       # cells below this n are flagged and kept out of summary sentences
+
+
+def exact_ci(k: float, n: float, alpha=0.05) -> tuple[float, float]:
+    """Clopper-Pearson interval for k successes of n (real-valued k, n allowed: effective counts)."""
+    from scipy.stats import beta
+    if n <= 0:
+        return (float("nan"), float("nan"))
+    lo = 0.0 if k <= 0 else float(beta.ppf(alpha / 2, k, n - k + 1))
+    hi = 1.0 if k >= n else float(beta.ppf(1 - alpha / 2, k + 1, n - k))
+    return lo, hi
+
+
+def _group_draws(groups, n_boot, seed):
+    labels = sorted(set(groups))
+    idx = {g: np.flatnonzero(np.asarray(groups) == g) for g in labels}
+    draw = np.random.default_rng(seed).integers(0, len(labels), size=(n_boot, len(labels)))
+    return [np.concatenate([idx[labels[j]] for j in d]) for d in draw]
+
+
+def boot_stat(values, groups, fn=np.mean, *, binary=False, n_boot=N_BOOT, seed=SEED) -> dict:
+    """{n, n_groups, mean(fn), lo, hi, ci}: 95% percentile CI resampling whole groups (`ci`="bootstrap").
+    Means use the scorer's `_boot_ci`. With `binary`, also `hits`; cells with 0 or n hits or n < SMALL_N
+    use a Clopper-Pearson interval on the effective sample (n_eff = number of groups, hits scaled to it:
+    conservative for clustered songs; `ci`="exact"). `tiny` marks n < TINY_N."""
     v = np.asarray(values, dtype="float64")
     groups = [str(g) for g in groups]
-    out = {"n": int(len(v)), "n_groups": len(set(groups))}
+    out = {"n": int(len(v)), "n_groups": len(set(groups)), "tiny": len(v) < TINY_N}
     if not len(v):
-        return {**out, "mean": None, "lo": None, "hi": None}
+        return {**out, "mean": None, "lo": None, "hi": None, "ci": None}
+    if binary:
+        out["hits"] = int(v.sum())
+        if out["hits"] in (0, len(v)) or len(v) < SMALL_N:
+            n_eff = min(len(v), out["n_groups"])
+            lo, hi = exact_ci(out["hits"] * n_eff / len(v), n_eff)
+            return {**out, "mean": float(v.mean()), "lo": lo, "hi": hi, "ci": "exact"}
     if fn is np.mean:
         lo, hi = _boot_ci(v.reshape(-1, 1), groups, n_boot, seed)
         lo, hi = float(lo[0]), float(hi[0])
     else:
-        labels = sorted(set(groups))
-        idx = {g: np.flatnonzero(np.asarray(groups) == g) for g in labels}
-        draw = np.random.default_rng(seed).integers(0, len(labels), size=(n_boot, len(labels)))
-        stats = [fn(v[np.concatenate([idx[labels[j]] for j in d])]) for d in draw]
+        stats = [fn(v[rows]) for rows in _group_draws(groups, n_boot, seed)]
         lo, hi = (float(x) for x in np.percentile(stats, [2.5, 97.5]))
-    return {**out, "mean": float(fn(v)), "lo": lo, "hi": hi}
+    return {**out, "mean": float(fn(v)), "lo": lo, "hi": hi, "ci": "bootstrap"}
 
 
-def by_era(records, field, source, *, fn=np.mean, eras_=ERA_ORDER, group="group") -> dict:
+def boot_diff(values, groups, in_a, in_b, *, n_boot=N_BOOT, seed=SEED) -> dict:
+    """mean(values[in_a]) - mean(values[in_b]) with a 95% CI resampling the union of groups jointly
+    (keeps within-group pairing when a group contributes to both sides)."""
+    v = np.asarray(values, "float64")
+    a, b = np.asarray(in_a, bool), np.asarray(in_b, bool)
+    if not a.any() or not b.any():
+        return {"diff": None, "lo": None, "hi": None, "n_a": int(a.sum()), "n_b": int(b.sum())}
+    diffs = []
+    for rows in _group_draws([str(g) for g in groups], n_boot, seed):
+        ra, rb = rows[a[rows]], rows[b[rows]]
+        if len(ra) and len(rb):
+            diffs.append(v[ra].mean() - v[rb].mean())
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    return {"diff": float(v[a].mean() - v[b].mean()), "lo": float(lo), "hi": float(hi),
+            "n_a": int(a.sum()), "n_b": int(b.sum())}
+
+
+def boot_slope(x, y, groups, *, n_boot=N_BOOT, seed=SEED) -> dict:
+    """OLS slope of y on x with a 95% group-bootstrap CI."""
+    x, y = np.asarray(x, "float64"), np.asarray(y, "float64")
+    slope = lambda r: float(np.polyfit(x[r], y[r], 1)[0]) if np.ptp(x[r]) > 0 else np.nan
+    draws = [slope(r) for r in _group_draws([str(g) for g in groups], n_boot, seed)]
+    lo, hi = np.nanpercentile(draws, [2.5, 97.5])
+    return {"slope": slope(np.arange(len(x))), "lo": float(lo), "hi": float(hi), "n": int(len(x))}
+
+
+def by_era(records, field, source, *, fn=np.mean, binary=False, eras_=ERA_ORDER, group="group") -> dict:
     """{era: boot_stat} of `field` over records whose era (by `source`) is each label; empty eras skipped."""
     out = {}
     for e in eras_:
         sub = [r for r in records if r[SOURCES[source]] == e and r[field] is not None]
         if sub:
-            out[e] = boot_stat([r[field] for r in sub], [r[group] for r in sub], fn)
+            out[e] = boot_stat([r[field] for r in sub], [r[group] for r in sub], fn, binary=binary)
     return out
 
 
@@ -165,11 +217,17 @@ def write_md(name: str, text: str) -> Path:
 
 
 def fmt(s: dict | None, digits=3) -> str:
-    """'mean [lo, hi]' for a boot_stat dict."""
-    if not s or s.get("mean") is None:
+    """'mean [lo, hi]' for a boot_stat dict, plus 'hits/n' for binary cells, '*' for exact CIs and
+    '(n<10)' for tiny cells; a `diff` dict prints 'diff [lo, hi]'."""
+    if not s or s.get("mean", s.get("diff")) is None:
         return "-"
     f = lambda x: "na" if x is None else f"{x:.{digits}f}"
-    return f"{f(s['mean'])} [{f(s['lo'])}, {f(s['hi'])}]"
+    out = f"{f(s.get('mean', s.get('diff')))} [{f(s['lo'])}, {f(s['hi'])}]"
+    if "hits" in s:
+        out += f" ({s['hits']}/{s['n']}{'*' if s.get('ci') == 'exact' else ''})"
+    if s.get("tiny"):
+        out += " (n<10)"
+    return out
 
 
 def md_table(headers, rows) -> str:
@@ -239,6 +297,44 @@ class Shared:
         """Era maps incl. eval songs (catalog keys keep their catalog labels)."""
         return self._get("maps", lambda: era_maps(True))
 
+    def harness(self, name, spec, mode, extra) -> tuple[dict, dict]:
+        """(per_example, predictions) of `spec` on mpd-dev / full via `evaluation.run.evaluate` (masked inputs,
+        opaque ids, n_seeds slices; no leaderboard row). Cached on disk by split, config, catalog and method file."""
+        return self._get(f"harness:{name}", lambda: _harness(self, name, spec, mode, extra))
+
     def encoder(self):
         from evaluation.run_context import _default_encoder
         return self._get("encoder", _default_encoder)
+
+
+def _harness(sh, name, spec, mode, extra):
+    import hashlib
+    import importlib
+    from autoresearch.gpu_lock import gpu_slot
+    from autoresearch.provenance import file_hash
+    from evaluation.run import evaluate, opaque_key, resolve_method
+    store, path = sh.store("full"), split_path("mpd-dev")
+    cfg = {"name": f"temporal-{name}", "mode": mode, "catalog": "full", "seed": 0, "k_out": 50, **extra}
+    mod_file = importlib.import_module(spec.partition(":")[0]).__file__
+    stamp = hashlib.sha256(json.dumps([file_hash(path), spec, cfg, file_hash(mod_file), len(store.ids),
+                                       hashlib.sha256("\n".join(store.ids).encode()).hexdigest()],
+                                      sort_keys=True).encode()).hexdigest()[:12]
+    cache = temporal_dir("harness", f"{name}-{stamp}.json")
+    if cache.exists():
+        d = json.loads(cache.read_text())
+        return d["per_example"], d["predictions"]
+    examples = load_split("mpd-dev", mode)
+    with gpu_slot("infer", label=cfg["name"]):
+        per_ex, preds = evaluate(resolve_method(spec), examples, store, cfg, [0], key=opaque_key(path))
+    cache.write_text(json.dumps({"per_example": per_ex, "predictions": preds}, sort_keys=True))
+    return per_ex, preds
+
+
+KNN_CONFIG = REPO / "experiments" / "autoresearch" / "configs" / "cooc-knn-seeds-a0.3-g0.5.yaml"
+
+
+def knn_spec() -> tuple[str, str, dict]:
+    """(method spec, mode, extra cfg) of the committed item_knn config (alpha .3, gamma .5)."""
+    from autoresearch.provenance import load_config
+    cfg = load_config(KNN_CONFIG)
+    return cfg["method"], cfg["mode"], {k: cfg[k] for k in ("alpha", "gamma")}
