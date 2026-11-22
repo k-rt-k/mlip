@@ -24,7 +24,7 @@ from evaluation.mpd_split import _eligible, _examples, _title_ok
 from evaluation.run_context import RunContext
 from experiments.autoresearch.methods.baselines import centroid
 from experiments.autoresearch.methods.ltr_features import (
-    DEFAULTS, FEATURE_SETS, FEATURES, MODE_SOURCES, example_features, train_data)
+    DEFAULTS, FEATURE_SETS, FEATURES, MODE_SOURCES, add_relative, example_features, train_data)
 
 MODES = ("seeds", "both", "prompt")
 _G: dict = {}   # fork-shared state for feature workers
@@ -152,7 +152,11 @@ def fit_mode(d, mode, mcfg, val_frac=0.1):
     keep = (d["src"] & MODE_SOURCES[mode]) > 0
     names = FEATURE_SETS[mcfg["fset"]][mode]
     cols = [FEATURES.index(f) for f in names]
-    X, y, g = d["F"][keep][:, cols], d["y"][keep], d["group"][keep]
+    y, g = d["y"][keep], d["group"][keep]
+    F = d["F"][keep]
+    if mcfg.get("fset", 1) != 1:   # relative columns over the mode's own candidates (as mode_view)
+        add_relative(F, np.flatnonzero(np.r_[True, g[1:] != g[:-1]]))
+    X = F[:, cols]
     n_groups = int(d["group"].max()) + 1
     val = g >= int(n_groups * (1 - val_frac))
     rng = np.random.default_rng(mcfg["seed"])
@@ -189,7 +193,7 @@ def main(argv=None):
     fcfg = {**DEFAULTS, "n": a.n, "seed": a.seed, "min_len": 30, "seed_sizes": [5, 20],
             "seed_order": a.seed_order}
     mcfg = {"iters": a.iters, "lr": a.lr, "leaves": a.leaves, "min_leaf": a.min_leaf, "l2": a.l2,
-            "neg_frac": a.neg_frac, "seed": a.seed, **({"fset": a.fset} if a.fset != 1 else {})}
+            "neg_frac": a.neg_frac, "seed": a.seed, **({"fset": a.fset, "rel_scope": "mode"} if a.fset != 1 else {})}
     fcfg.update({"fset": a.fset} if a.fset != 1 else {})   # fset 1 keeps the original hashes
     cfg = {"features": fcfg, "model": mcfg, "features_list": FEATURES if a.fset != 1 else FEATURES[:15]}
     git = git_state(".")

@@ -171,15 +171,6 @@ def example_features(tr: Train, store, seeds, title, n_seeds, cent, text, cent_r
         F[:, col["text_rank"]] = _positions(rows, lists["text"])
     F[:, col["log_occ"]] = np.log1p(tr.occ_loo(rows, drop))
     F[:, col["n_seeds"]] = n_seeds
-    if len(rows):
-        if cent is not None:
-            F[:, col["cent_rel"]] = F[:, col["cent_sim"]] - F[:, col["cent_sim"]].max()
-        if text is not None:
-            F[:, col["text_rel"]] = F[:, col["text_sim"]] - F[:, col["text_sim"]].max()
-        if ts is not None:
-            F[:, col["title_rel"]] = ts[rows] / max(ts.max(), 1e-9)
-        lo = F[:, col["log_occ"]]
-        F[:, col["occ_pct"]] = (np.argsort(np.argsort(lo, kind="stable"), kind="stable") + 0.5) / len(rows)
     if len(seeds):
         arts = [store.artists[s] for s in seeds]
         count = {a: arts.count(a) for a in set(arts) if a}
@@ -188,8 +179,31 @@ def example_features(tr: Train, store, seeds, title, n_seeds, cent, text, cent_r
     return rows, F, src
 
 
+def add_relative(F: np.ndarray, starts: np.ndarray) -> np.ndarray:
+    """Fill the per-example relative columns in place; `starts` are the first rows of each example's
+    (mode-filtered) candidate block, so relative features see exactly the candidates the model ranks."""
+    if len(F) == 0:
+        return F
+    col = {f: i for i, f in enumerate(FEATURES)}
+    sizes = np.diff(np.r_[starts, len(F)])
+    gid = np.repeat(np.arange(len(starts)), sizes)
+    for src_f, dst in (("cent_sim", "cent_rel"), ("text_sim", "text_rel")):
+        x = F[:, col[src_f]]
+        mx = np.fmax.reduceat(x, starts)          # NaN only when the whole block is NaN
+        F[:, col[dst]] = x - mx[gid]
+    t = F[:, col["title"]]
+    F[:, col["title_rel"]] = t / np.maximum(np.fmax.reduceat(t, starts), 1e-9)[gid]
+    order = np.lexsort((F[:, col["log_occ"]], gid))   # stable: ties keep candidate order
+    pos = np.empty(len(F), dtype=np.float64)
+    pos[order] = np.arange(len(F)) - np.repeat(starts, sizes)
+    F[:, col["occ_pct"]] = (pos + 0.5) / sizes[gid]
+    return F
+
+
 def mode_view(rows, F, src, mode, names=None):
-    """Candidates and feature columns (`names`, default MODE_FEATURES[mode]) a `mode` model sees."""
+    """Candidates and feature columns (`names`, default MODE_FEATURES[mode]) a `mode` model sees;
+    relative features are computed over the mode's candidates only."""
     keep = (src & MODE_SOURCES[mode]) > 0
     cols = [FEATURES.index(f) for f in (names or MODE_FEATURES[mode])]
-    return rows[keep], F[keep][:, cols], keep
+    G = add_relative(F[keep].copy(), np.zeros(1 if keep.any() else 0, dtype=np.int64))
+    return rows[keep], G[:, cols], keep

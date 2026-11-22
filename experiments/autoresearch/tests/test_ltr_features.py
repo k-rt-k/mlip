@@ -108,3 +108,35 @@ def test_mode_view_selects_sources_and_columns(monkeypatch, store):
     r, f, _ = lf.mode_view(rows, F, src, "seeds")
     assert f.shape[1] == len(lf.MODE_FEATURES["seeds"])
     assert all(src[np.searchsorted(rows, x)] & lf.MODE_SOURCES["seeds"] for x in r)
+
+
+@pytest.mark.parametrize("mode", ["seeds", "prompt"])
+def test_mode_view_ignores_other_mode_inputs(monkeypatch, store, mode):
+    """Training builds all sources at once; serving a single mode passes only its inputs.
+    The mode's view (incl. relative features) must match, or train and serve disagree."""
+    tr = _train(monkeypatch, PLAYLISTS, store)
+    names = lf.FEATURE_SETS[2][mode]
+    full = lf.example_features(tr, store, [0], "chill", 1, store.vectors[0], store.vectors[1], [2, 7], [3, 5])
+    if mode == "seeds":
+        part = lf.example_features(tr, store, [0], None, 1, store.vectors[0], None, [2, 7], None)
+    else:
+        part = lf.example_features(tr, store, [], "chill", 1, None, store.vectors[1], None, [3, 5])
+    r1, f1, _ = lf.mode_view(*full, mode, names)
+    r2, f2, _ = lf.mode_view(*part, mode, names)
+    if mode == "prompt":   # the seed row is removed from `full` only (the scorer drops it anyway)
+        f2, r2 = f2[r2 != 0], r2[r2 != 0]
+    np.testing.assert_array_equal(r1, r2)
+    if mode == "seeds":
+        np.testing.assert_allclose(f1, f2, rtol=1e-6)
+    else:   # relative columns differ only through the dropped seed candidate; check the rest
+        keep = [i for i, n in enumerate(names) if n not in ("text_rel", "title_rel", "occ_pct")]
+        np.testing.assert_allclose(f1[:, keep], f2[:, keep], rtol=1e-6)
+
+
+def test_add_relative_blocks_match_single_example(monkeypatch, store):
+    tr = _train(monkeypatch, PLAYLISTS, store)
+    a = lf.example_features(tr, store, [0], "rock", 1, store.vectors[0], store.vectors[1], [5], [6])[1]
+    b = lf.example_features(tr, store, [3], "chill", 1, store.vectors[3], store.vectors[2], [1], [0])[1]
+    both = lf.add_relative(np.concatenate([a, b]), np.array([0, len(a)]))
+    np.testing.assert_allclose(both[:len(a)], lf.add_relative(a.copy(), np.array([0])))
+    np.testing.assert_allclose(both[len(a):], lf.add_relative(b.copy(), np.array([0])))
