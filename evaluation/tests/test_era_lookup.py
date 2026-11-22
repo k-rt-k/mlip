@@ -1,5 +1,6 @@
 """era_lookup on tiny fake files (parquet, deezer map, lookup db, dataset, references)."""
 import json
+import re
 import sqlite3
 
 import numpy as np
@@ -56,6 +57,9 @@ def test_load_eras_and_rows(tmp_path):
                      lookup=tmp_path / "lookup.sqlite")
     t = [json.loads(line) for line in touches.read_text().splitlines()]
     assert len(t) == 1 and t[0]["event"] == "test_touch" and t[0]["name"] == "era_lookup" and t[0]["split"] == "ytm-test"
+    assert re.fullmatch(r"era_lookup-\d{8}T\d{12}", t[0]["run_id"])
+    from experiments.autoresearch.leaderboard_md import render
+    assert "Test touches logged: 1" in render([], t)
     assert list(eras.columns) == ["isrc_year", "deezer_year", "year", "era_isrc", "era_deezer", "era"]
     a = eras.loc["isrc:USAAA0000001"]                      # duplicate key: earliest of each column
     assert (a.isrc_year, a.year, a.era, a.era_isrc, a.deezer_year, a.era_deezer) == (2008, 2008, "<=2009", "<=2009", 2008, "<=2009")

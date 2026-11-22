@@ -8,11 +8,13 @@ from evaluation.recordings import recording_key
 from evaluation.ytm_test import DATASET, LOOKUP, REFERENCES, song_key
 from evaluation_app.retrieval_service import readonly
 
+REPO = Path(__file__).resolve().parents[1]   # default dataset/references resolve here, not against the CWD
+
 
 def key_input_files(root, dataset=None, references=None, deezer_map=None, lookup=None) -> list[Path]:
     """Every file that decides `video_keys` (so catalog hashes can cover them)."""
     return [Path(deezer_map or root / "ytm-eval" / "deezer_map.json"), Path(lookup or root / Path(*LOOKUP)),
-            Path(dataset or DATASET), Path(references or REFERENCES)]
+            Path(dataset or REPO / DATASET), Path(references or REPO / REFERENCES)]
 
 
 def _tracks(dataset, references):

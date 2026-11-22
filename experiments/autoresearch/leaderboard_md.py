@@ -54,7 +54,7 @@ def render(rows, touches=(), current=current_hashes) -> str:
     dirty = [r for r in rows if r.get("dirty")]
     clean = [r for r in rows if not r.get("dirty")]
     fresh = [r for r in clean if _is_current(r, current)]
-    n_touch = len({t["run_id"] for t in touches} | {r["run_id"] for r in rows if r["test_touch"]})
+    n_touch = len({t.get("run_id") or f"{t.get('name')}@{t.get('time')}" for t in touches} | {r["run_id"] for r in rows if r["test_touch"]})
     head = ["mode", "split", "catalog", "name", *COLUMNS, "test"]
     lines = ["# Autoresearch leaderboard", "",
              "Generated from `leaderboard.jsonl`; best row per (mode, split, catalog) by precision@5 among "

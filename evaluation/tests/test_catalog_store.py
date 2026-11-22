@@ -182,3 +182,10 @@ def test_full_plus_pool_hash_none_without_pool(data, pool_files):
     for n in ("clap.npz", "seed-youtube-clap.npz"):
         (data / "ytm-eval" / n).unlink()
     assert catalog_hash("full+pool", data, **pool_files) is None
+
+
+def test_default_key_inputs_resolve_against_repo_not_cwd(tmp_path, monkeypatch):
+    from evaluation.pool_keys import REPO, key_input_files
+    monkeypatch.chdir(tmp_path)
+    ds, refs = key_input_files(tmp_path)[2:]
+    assert ds.is_absolute() and ds.is_relative_to(REPO) and refs.is_relative_to(REPO)

@@ -30,12 +30,12 @@ def _excluded(ex, store, rows_of):
     return sorted(rows)
 
 
-def _unique_count(codes, mask, torch):
+def _unique_count(codes, mask, torch, n_keys):
     sel = codes[mask]
-    return int(torch.unique(sel).numel() if torch is not None else np.unique(sel).size)
+    return int(torch.unique(sel).numel() if torch is not None else np.count_nonzero(np.bincount(sel, minlength=n_keys)))
 
 
-def _rank_of_key(s, rows, drop, codes, torch):
+def _rank_of_key(s, rows, drop, codes, torch, n_keys):
     """1-based key-level rank of the best row in `rows` (minus `drop`) within score row `s`; None if none left."""
     rows = [r for r in rows if r not in drop]
     if not rows:
@@ -45,7 +45,7 @@ def _rank_of_key(s, rows, drop, codes, torch):
     sv = s[best]
     above = s > sv
     above[:best] |= s[:best] == sv             # equal score at a lower row also ranks first
-    return _unique_count(codes, above, torch) + 1
+    return _unique_count(codes, above, torch, n_keys) + 1
 
 
 def hidden_ranks(queries, examples, store, *, device=None):
@@ -84,7 +84,7 @@ def hidden_ranks(queries, examples, store, *, device=None):
                 if drop:
                     s[drop] = -np.inf
                 dset = set(drop)
-                out.append({k: _rank_of_key(s, rows_of.get(k, []), dset, codes, torch) for k in sorted(ex.hidden_keys)})
+                out.append({k: _rank_of_key(s, rows_of.get(k, []), dset, codes, torch, len(uniq)) for k in sorted(ex.hidden_keys)})
     finally:
         if mm is not None:
             mm.allow_tf32 = prev

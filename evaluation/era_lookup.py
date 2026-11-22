@@ -1,4 +1,5 @@
 """Release-era labels per recording key, from `eras/eras.parquet` (spotify/scripts/label_eras.py)."""
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -26,7 +27,8 @@ def load_eras(data=None, *, store=None, include_eval=False, **key_inputs):
     if not include_eval:
         df = df[df.source == "catalog"]
     else:
-        leaderboard.log_test_touch({"name": "era_lookup", "split": "ytm-test",
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+        leaderboard.log_test_touch({"run_id": f"era_lookup-{stamp}", "name": "era_lookup", "split": "ytm-test",
                                     "purpose": "era labels for eval songs (key metadata)"},
                                    root / "autoresearch" / "test_touches.jsonl")
     store = load_catalog("full", data=root) if store is None else store
