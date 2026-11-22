@@ -1,7 +1,7 @@
 """Train the ltr reranker (one HistGradientBoostingClassifier per mode) on TRAIN playlists only.
 
-Examples: `n` train-matrix rows (seeded) with >= min_len tracks and a usable title; seeds are a random
-5 or 20 of the row's tracks (row order is not kept in the matrix), hidden = the rest, prompt = title.
+Examples: `n` sampled train playlists (seeded), eligible and cut into 5- and 20-seed examples exactly
+like mpd-dev (`mpd_split._examples`; see `sample_examples`), prompt = title.
 Features are leave-own-playlist-out (`ltr_features`, drop=row). Features are cached per feature config
 under checkpoints/ltr-feats-<hash>/; the model goes to checkpoints/ltr-<hash>/ with its config, the
 train-matrix stamp and the git sha. Usage:
@@ -19,7 +19,8 @@ from autoresearch.gpu_lock import gpu_slot
 from autoresearch.paths import data_path
 from autoresearch.provenance import config_hash, git_state
 from evaluation.catalog_store import load_catalog
-from evaluation.mpd_split import _title_ok
+from evaluation.mpd_playlists import iter_train_playlists
+from evaluation.mpd_split import _eligible, _examples, _title_ok
 from evaluation.run_context import RunContext
 from experiments.autoresearch.methods.baselines import centroid
 from experiments.autoresearch.methods.ltr_features import (
@@ -36,19 +37,36 @@ def train_stamp(store) -> dict:
     return json.loads(data_path("cache", f"train-matrix-{ids_hash[:16]}.json").read_text())
 
 
-def sample_examples(tr, n, seed, min_len, seed_sizes):
-    """[(row, n_seeds, seed rows, title)] for n eligible train rows."""
+def sample_examples(tr, store, n, seed, min_len, seed_sizes, order="first"):
+    """[(row, n_seeds, seed rows, title, hidden keys)] for n sampled eligible train rows.
+
+    order="first": one pass of `iter_train_playlists` and `mpd_split._examples`, so seeds are the
+    first n covered tracks exactly as in mpd-dev (one example per seed size). order="random": a
+    random n_seeds of the matrix row (row order is not kept), one seed size per playlist."""
     rng = np.random.default_rng(seed)
-    nnz = tr.X.getnnz(axis=1)
     titles = tr.idx.tm.titles
-    ok = np.flatnonzero(nnz >= min_len)
+    ok = np.flatnonzero(tr.X.getnnz(axis=1) >= (min_len if order == "random" else 25))
     ok = np.array([r for r in ok if _title_ok(titles[r])])
+    rows = np.sort(rng.choice(ok, min(n, len(ok)), replace=False))
     out = []
-    for r in np.sort(rng.choice(ok, min(n, len(ok)), replace=False)):
-        k = int(rng.choice(seed_sizes))
-        seeds = np.sort(rng.choice(tr.own(int(r)), k, replace=False))
-        out.append((int(r), k, seeds, titles[r]))
-    return out
+    if order == "random":
+        for r in rows:
+            k = int(rng.choice(seed_sizes))
+            seeds = np.sort(rng.choice(tr.own(int(r)), k, replace=False))
+            own = {store.keys[c] for c in tr.own(int(r))}
+            out.append((int(r), k, seeds, titles[r], frozenset(own - {store.keys[s] for s in seeds})))
+        return out
+    row_of_pid = {int(tr.idx.tm.pids[r]): int(r) for r in rows}
+    ids = set(store.ids)
+    key_of = dict(zip(store.ids, store.keys))
+    for p in iter_train_playlists():
+        r = row_of_pid.get(p.pid)
+        if r is None or not _eligible(p, ids, min_len, 25):
+            continue
+        for e in _examples(p, "train", ids, key_of, tuple(seed_sizes)):
+            seeds = np.array(sorted(store.row_of[i] for i in e.seed_ids), dtype=np.int64)
+            out.append((r, e.meta["n_seeds"], seeds, e.prompt, e.hidden_keys))
+    return sorted(out, key=lambda e: (e[0], e[1]))
 
 
 def _seed_centroid(store, seeds):
@@ -62,9 +80,9 @@ def _seed_centroid(store, seeds):
 def clap_lists(store, exs, k, batch=512):
     """CLAP centroid / text vectors and top-k lists (seeds excluded), on one GPU infer slot."""
     ctx = RunContext(store)
-    cents = [_seed_centroid(store, s) for _, _, s, _ in exs]
+    cents = [_seed_centroid(store, s) for _, _, s, _, _ in exs]
     with gpu_slot("infer", label="train_ltr"):
-        texts = ctx.text_vectors([t for *_, t in exs])
+        texts = ctx.text_vectors([e[3] for e in exs])
         c_rows, t_rows = [], []
         for i in range(0, len(exs), batch):
             ex = [set(int(x) for x in e[2]) for e in exs[i:i + batch]]
@@ -77,11 +95,9 @@ def _work(i):
     from threadpoolctl import threadpool_limits
     with threadpool_limits(1):
         tr, store, exs, cl, fcfg = _G["tr"], _G["store"], _G["exs"], _G["clap"], _G["fcfg"]
-        r, k, seeds, t = exs[i]
+        r, k, seeds, t, hidden = exs[i]
         rows, F, src = example_features(tr, store, seeds, t, k, cl[0][i], cl[1][i], cl[2][i], cl[3][i],
                                         fcfg, drop=r)
-        seed_keys = {store.keys[s] for s in seeds}
-        hidden = {store.keys[c] for c in tr.own(r)} - seed_keys
         y = np.fromiter((store.keys[x] in hidden for x in rows), bool, len(rows))
         return rows, F, src, y
 
@@ -96,7 +112,8 @@ def build_features(fcfg, workers):
     t0 = time.time()
     store = load_catalog("full")
     tr = train_data(store)
-    exs = sample_examples(tr, fcfg["n"], fcfg["seed"], fcfg["min_len"], fcfg["seed_sizes"])
+    exs = sample_examples(tr, store, fcfg["n"], fcfg["seed"], fcfg["min_len"], fcfg["seed_sizes"],
+                          fcfg["seed_order"])
     print(f"{len(exs)} examples sampled ({time.time() - t0:.0f}s)", flush=True)
     clap = clap_lists(store, exs, fcfg["clap_k"])
     print(f"CLAP lists done ({time.time() - t0:.0f}s)", flush=True)
@@ -164,9 +181,11 @@ def main(argv=None):
     ap.add_argument("--neg-frac", type=float, default=0.3)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--seed-order", choices=["first", "random"], default="first")
     ap.add_argument("--modes", default=",".join(MODES))
     a = ap.parse_args(argv)
-    fcfg = {**DEFAULTS, "n": a.n, "seed": a.seed, "min_len": 30, "seed_sizes": [5, 20]}
+    fcfg = {**DEFAULTS, "n": a.n, "seed": a.seed, "min_len": 30, "seed_sizes": [5, 20],
+            "seed_order": a.seed_order}
     mcfg = {"iters": a.iters, "lr": a.lr, "leaves": a.leaves, "min_leaf": a.min_leaf, "l2": a.l2,
             "neg_frac": a.neg_frac, "seed": a.seed}
     cfg = {"features": fcfg, "model": mcfg, "features_list": FEATURES}

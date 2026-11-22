@@ -17,6 +17,7 @@ from experiments.autoresearch.methods.ltr_features import (
 from experiments.autoresearch.methods.title import _top
 
 _CACHE: dict = {}
+THREADS = 8
 
 
 def load_checkpoint(path: str, store) -> tuple[dict, dict]:
@@ -61,7 +62,9 @@ def ltr(examples, store, cfg, ctx):
         views[i] = mode_view(rows, F, src, mode)[:2]
     ids = [i for i in views if len(views[i][0])]
     if ids:
-        score = models[mode].predict_proba(np.concatenate([views[i][1] for i in ids]))[:, 1]
+        from threadpoolctl import threadpool_limits
+        with threadpool_limits(THREADS):   # the CPU is shared with other experiments
+            score = models[mode].predict_proba(np.concatenate([views[i][1] for i in ids]))[:, 1]
         cuts = np.cumsum([0] + [len(views[i][0]) for i in ids])
         for j, i in enumerate(ids):
             r, s = views[i][0], score[cuts[j]:cuts[j + 1]]
