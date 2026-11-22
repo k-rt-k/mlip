@@ -1,0 +1,10 @@
+# cooc: item_knn seeds alpha=0.3 gamma=0.5
+name: cooc-knn-seeds-a0.3-g0.5
+method: experiments.autoresearch.methods.cooc:item_knn
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.3
+gamma: 0.5
