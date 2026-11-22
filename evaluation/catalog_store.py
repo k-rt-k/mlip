@@ -96,8 +96,18 @@ def catalog_file(kind: str, data=None):
     return files[kind]
 
 
+POOL_FILES = ("clap.npz", "seed-youtube-clap.npz")
+
+
 def catalog_hash(kind: str, data=None) -> str | None:
-    path = catalog_file(kind, data)
+    """sha256 of the identifying file; "full+pool": sha256 over catalog.json's hash and each pool npz's hash."""
+    root = data_path() if data is None else data
+    if kind == "full+pool":
+        parts = [catalog_file("full", root)] + [root / "ytm-eval" / n for n in POOL_FILES if (root / "ytm-eval" / n).exists()]
+        if not parts[0].exists():
+            return None
+        return hashlib.sha256("\n".join(file_hash(p) for p in parts).encode()).hexdigest()
+    path = catalog_file(kind, root)
     return file_hash(path) if path.exists() else None
 
 
@@ -121,7 +131,7 @@ def _full(root, expect_total):
 
 def _pool(root):
     ids, vecs = [], []
-    for name in ("clap.npz", "seed-youtube-clap.npz"):
+    for name in POOL_FILES:
         path = root / "ytm-eval" / name
         if path.exists():
             with np.load(path, allow_pickle=False) as d:
@@ -131,6 +141,17 @@ def _pool(root):
     n = len(ids)
     return CatalogStore(ids, vectors, list(ids), np.zeros(n, dtype=np.int64), [""] * n,
                         {i: r for r, i in enumerate(ids)})
+
+
+def _with_pool(store, pool):
+    """`store` followed by the pool rows whose recording key is absent from `store`."""
+    have = set(store.keys)
+    add = [r for r, k in enumerate(pool.keys) if k not in have]
+    pool = pool.subset(add)
+    ids = store.ids + pool.ids
+    return CatalogStore(ids, np.concatenate([store.vectors, pool.vectors]), store.keys + pool.keys,
+                        np.concatenate([store.occurrences, pool.occurrences]), store.artists + pool.artists,
+                        {i: n for n, i in enumerate(ids)})
 
 
 def load_direct_seed_vectors(data=None) -> dict[str, np.ndarray]:
@@ -149,13 +170,16 @@ def load_direct_seed_vectors(data=None) -> dict[str, np.ndarray]:
 
 
 def load_catalog(kind="full", *, data=None, expect_total=FULL_TOTAL) -> CatalogStore:
-    """kind: "full" (1.03M MPD), "sub" (mpd-sub.json subset, full order) or "pool" (YTM clips)."""
+    """kind: "full" (1.03M MPD), "sub" (mpd-sub.json subset, full order), "pool" (YTM clips) or
+    "full+pool" (full, then pool rows whose key is not in full; added rows have occurrences 0)."""
     root = data_path() if data is None else data
     if kind == "pool":
         return _pool(root)
     store = _full(root, expect_total)
     if kind == "full":
         return store
+    if kind == "full+pool":
+        return _with_pool(store, _pool(root))
     if kind != "sub":
         raise ValueError(f"unknown catalog kind: {kind}")
     keep = set(json.loads((root / "splits" / "v1" / "mpd-sub.json").read_text()))

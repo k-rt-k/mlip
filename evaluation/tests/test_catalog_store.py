@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from autoresearch.provenance import file_hash
-from evaluation.catalog_store import CatalogStore, load_catalog, train_occurrences
+from evaluation.catalog_store import CatalogStore, catalog_hash, load_catalog, train_occurrences
 from evaluation_app.retrieval_service import build_lookup
 from retrieval import EmbeddingCatalog, IndexConfig, RetrievalIndex
 
@@ -130,3 +130,47 @@ def test_train_occurrences_refuse_unverified_exclude(data):
     (data / "splits" / "v1" / "exclude_pids.json").write_text("[]")
     with pytest.raises(ValueError):
         train_occurrences(["a1"], data=data)
+
+
+def _write_pool(data):
+    d = data / "ytm-eval"
+    d.mkdir()
+    np.savez(d / "clap.npz", ids=["v1", "v2"], vectors=np.eye(2, 12, dtype="float32") * 3)
+    np.savez(d / "seed-youtube-clap.npz", ids=["v3"], vectors=np.ones((1, 12), "float32"))
+
+
+def test_full_plus_pool_appends_new_keys_with_zero_occurrences(data):
+    _write_pool(data)
+    full = load_catalog("full", data=data, expect_total=4)
+    s = load_catalog("full+pool", data=data, expect_total=4)
+    assert s.ids == full.ids + ["yt:v1", "yt:v2", "yt:v3"]
+    assert s.keys[:4] == full.keys and s.keys[4:] == ["yt:v1", "yt:v2", "yt:v3"]
+    assert s.occurrences.tolist() == [7, 0, 2, 0, 0, 0, 0]
+    assert s.vectors.shape == (7, 12) and s.row_of["yt:v3"] == 6
+    np.testing.assert_allclose(np.linalg.norm(s.vectors, axis=1), 1, atol=1e-5)
+
+
+def test_full_plus_pool_skips_keys_already_in_full(data, monkeypatch):
+    from evaluation import catalog_store as cs
+    _write_pool(data)
+    real = cs._pool
+
+    def pool_with_clash(root):
+        p = real(root)
+        p.keys[1] = "mpd:b2"           # a pool row whose key the full catalog already has
+        return p
+    monkeypatch.setattr(cs, "_pool", pool_with_clash)
+    s = load_catalog("full+pool", data=data, expect_total=4)
+    assert s.ids[4:] == ["yt:v1", "yt:v3"]
+
+
+def test_full_plus_pool_hash_covers_both_sources(data):
+    import hashlib
+    _write_pool(data)
+    h = catalog_hash("full+pool", data)
+    parts = [data / "serving" / "index" / "catalog.json", data / "ytm-eval" / "clap.npz",
+             data / "ytm-eval" / "seed-youtube-clap.npz"]
+    assert h == hashlib.sha256("\n".join(file_hash(p) for p in parts).encode()).hexdigest()
+    np.savez(data / "ytm-eval" / "clap.npz", ids=["v1"], vectors=np.ones((1, 12), "float32"))
+    assert catalog_hash("full+pool", data) != h
+    assert catalog_hash("full", data) == file_hash(parts[0])
