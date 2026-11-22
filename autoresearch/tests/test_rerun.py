@@ -1,5 +1,6 @@
 """rerun.py: hash guards, test-touch guard, tolerance rules (evaluation.run call is stubbed)."""
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -23,10 +24,9 @@ def world(tmp_path, monkeypatch):
     repo.mkdir(); (data / "splits" / "v1").mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     (repo / "uv.lock").write_text("lock-v1")
-    (repo / "data" / "youtube_music").mkdir(parents=True)
-    (repo / ".gitignore").write_text("data/youtube_music\n.venv\n")
+    shutil.copy(Path(__file__).resolve().parents[2] / ".gitignore", repo / ".gitignore")  # real ignore rules
     _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "i")
-    (repo / ".venv").mkdir()
+    (repo / ".venv").mkdir(); (repo / "data" / "youtube_music").mkdir(parents=True)
     monkeypatch.setenv("MLIP_DATA", str(data))
     (data / "MANIFEST.json").write_text("{}")
     (data / "splits" / "v1" / f"{SPLIT}.jsonl").write_text("split")

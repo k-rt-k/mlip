@@ -43,7 +43,7 @@ A change is merged only if the paired-bootstrap lower bound of the primary-metri
 current best is > 0, and no guardrail regresses beyond `pop_median@5` -20%.
 
 ## Test-touch policy
-`ytm-test` (and any held-out split) needs `--test`; every such run is logged with `test_touch: true`, and
+`ytm-test` and `mpd-test` (matched by resolved path or file hash, so aliases and copies count) need `--test`; every such run is logged with `test_touch: true`, and
 the leaderboard shows the running count. Use it sparingly, for final candidates only. Rerunning a
 test-touch run is a new touch and needs `--allow-test-rerun`.
 

@@ -3,7 +3,7 @@
 CLI: python -m evaluation.run --config experiments/autoresearch/configs/<x>.yaml
          [--allow-dirty] [--sampling-seeds 10] [--test]
 Writes predictions.json, per_example.json, metrics.json and log.txt into the run directory and
-appends one leaderboard row. `split: ytm-test` is refused unless --test is passed (a logged touch).
+appends one leaderboard row. `split: ytm-test` or `mpd-test` is refused unless --test is passed (a logged touch).
 """
 import argparse
 import importlib
@@ -21,7 +21,7 @@ from evaluation.examples import for_mode, load_examples, mask_inputs
 from evaluation.run_context import RunContext
 from evaluation.scoring import KS, META_FIELDS, aggregate, group_of, ranked_keys, score_example
 
-TEST_SPLIT = "ytm-test"
+HELD_OUT = ("ytm-test", "mpd-test")   # held-out splits: need --test, logged as test touches
 N_BOOT = 1000
 
 
@@ -30,13 +30,16 @@ def split_path(split):
 
 
 def is_test_split(path) -> bool:
-    """True if `path` is the held-out test file: same resolved path (catches ../ and symlinks)
+    """True if `path` is a held-out split file: same resolved path (catches ../ and symlinks)
     or same content hash (catches copies)."""
-    test = split_path(TEST_SPLIT)
     path = Path(path)
-    if path.resolve() == test.resolve():
-        return True
-    return test.exists() and path.exists() and file_hash(path) == file_hash(test)
+    for name in HELD_OUT:
+        test = split_path(name)
+        if path.resolve() == test.resolve():
+            return True
+        if test.exists() and path.exists() and file_hash(path) == file_hash(test):
+            return True
+    return False
 
 
 def resolve_method(spec: str):
@@ -103,7 +106,7 @@ def run_config(cfg, *, allow_dirty=False, sampling_seeds=10, test=False, repo=".
     path = split_path(cfg["split"])
     test_touch = is_test_split(path)
     if test_touch and not test:
-        raise PermissionError(f"split {cfg['split']} is the {TEST_SPLIT} file; requires --test (logged test touch)")
+        raise PermissionError(f"split {cfg['split']} is a held-out file ({', '.join(HELD_OUT)}); requires --test (logged test touch)")
     if not path.exists():
         raise FileNotFoundError(f"missing split file {path}")
     t0 = time.time()
@@ -140,7 +143,7 @@ def main(argv=None):
     ap.add_argument("--config", required=True)
     ap.add_argument("--allow-dirty", action="store_true")
     ap.add_argument("--sampling-seeds", type=int, default=10)
-    ap.add_argument("--test", action="store_true", help=f"allow split {TEST_SPLIT} (logged test touch)")
+    ap.add_argument("--test", action="store_true", help=f"allow held-out splits {HELD_OUT} (logged test touch)")
     ap.add_argument("--repo", default=".", help="git repo whose state is recorded")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)

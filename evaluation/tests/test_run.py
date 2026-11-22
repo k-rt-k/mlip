@@ -134,7 +134,7 @@ def _examples(split):
 def env(tmp_path, monkeypatch):
     data = tmp_path / "data"
     (data / "splits" / "v1").mkdir(parents=True)
-    for split in ("mpd-dev", "ytm-test"):
+    for split in ("mpd-dev", "ytm-test", "mpd-test"):
         save_examples(_examples(split), data / "splits" / "v1" / f"{split}.jsonl")
     monkeypatch.setenv("MLIP_DATA", str(data))
     store = _tiny_store()
@@ -194,6 +194,15 @@ def test_run_refuses_ytm_test_without_flag(env):
     assert leaderboard.read()[0]["test_touch"] is True
     assert run.read_json("metrics.json")["test_touch"] is True
     assert "test_touch: true" in (run.path / "log.txt").read_text()
+
+
+def test_run_refuses_mpd_test_without_flag(env):
+    cfg = env["config"](split="mpd-test")
+    with pytest.raises(SystemExit):
+        _run(env, cfg)
+    assert leaderboard.read() == [] and not (env["data"] / "autoresearch" / "runs").exists()
+    assert _run(env, cfg, "--test").read_json("metrics.json")["test_touch"] is True
+    assert leaderboard.read()[0]["test_touch"] is True
 
 
 def _noisy(examples, store, cfg, ctx):
