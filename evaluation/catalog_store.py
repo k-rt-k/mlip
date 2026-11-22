@@ -81,6 +81,21 @@ def _pool(root):
                         {i: r for r, i in enumerate(ids)})
 
 
+def load_direct_seed_vectors(data=None) -> dict[str, np.ndarray]:
+    """video_id -> normalised CLAP vector for YTM seeds (clap.npz first, then seed-youtube-clap.npz)."""
+    root = data_path() if data is None else data
+    out = {}
+    for name in ("clap.npz", "seed-youtube-clap.npz"):
+        path = root / "ytm-eval" / name
+        if not path.exists():
+            continue
+        with np.load(path, allow_pickle=False) as d:
+            vecs = normalized_vectors(np.asarray(d["vectors"], dtype=np.float32))
+            for i, v in zip(d["ids"], vecs, strict=True):
+                out.setdefault(str(i), v)
+    return out
+
+
 def load_catalog(kind="full", *, data=None, expect_total=FULL_TOTAL) -> CatalogStore:
     """kind: "full" (1.03M MPD), "sub" (mpd-sub.json subset, full order) or "pool" (YTM clips)."""
     root = data_path() if data is None else data

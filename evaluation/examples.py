@@ -40,7 +40,10 @@ def load_examples(path) -> list[Example]:
 
 
 def for_mode(examples, mode) -> list[Example]:
-    """Filter to examples usable in "prompt", "seeds" or "both" input mode."""
+    """Filter to examples usable in "prompt", "seeds" or "both" input mode.
+
+    Seeds count if there are catalog rows (seed_ids) or seed video IDs (meta["seed_video_ids"],
+    whose direct CLAP vectors need no catalog row)."""
     need = {"prompt": (True, False), "seeds": (False, True), "both": (True, True)}[mode]
     return [e for e in examples
-            if (not need[0] or e.prompt is not None) and (not need[1] or e.seed_ids)]
+            if (not need[0] or e.prompt is not None) and (not need[1] or e.seed_ids or e.meta.get("seed_video_ids"))]

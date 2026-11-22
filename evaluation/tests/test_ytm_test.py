@@ -95,3 +95,46 @@ def test_for_mode_and_roundtrip(store, files, tmp_path):
 def test_reachability_summary(store, files):
     s = reachability_summary(build_ytm_examples(store, **files))
     assert "seeds=5" in s and "prompts" in s and "2/3" in s
+
+
+def test_normalised_catalog_isrc_still_matches(tmp_path):
+    rows = [("h1", "Hyph", "Hal", 100, "us-aaa-0000009"), ("m1", "Mal", "Max", 100, "BADISRC"),
+            ("l1", "Low", "Lou", 100, "usaaa0000008")]
+    src = tmp_path / "s.sqlite"
+    con = sqlite3.connect(src)
+    con.execute("CREATE TABLE tracks (id TEXT, title TEXT, artist TEXT, duration INTEGER, isrc TEXT)")
+    con.executemany("INSERT INTO tracks VALUES (?,?,?,?,?)", rows)
+    con.commit(); con.close()
+    lookup = tmp_path / "l.sqlite"
+    build_lookup(src, lookup)
+    store = CatalogStore(["h1", "m1", "l1"], np.eye(3, 12, dtype="float32"),
+                         ["isrc:USAAA0000009", "mpd:m1", "isrc:USAAA0000008"], np.zeros(3, "int64"),
+                         ["Hal", "Max", "Lou"], {"h1": 0, "m1": 1, "l1": 2})
+    t = lambda v, ti, a: {"video_id": v, "title": ti, "artists": [a], "duration_seconds": 100}
+    ds = {"examples": [{"example_id": 1, "source_example_id": 1, "seed_count": 5,
+                        "seed_tracks": [t("a", "Hyph", "Hal"), t("b", "Mal", "Max")],
+                        "held_out_tracks": [t("c", "Low", "Lou"), t("d", "Mal", "Max")]}]}
+    pr = {"examples": [{"source_example_id": 1, "prompt": "p"}]}
+    paths = {}
+    for n, o in [("ds", ds), ("pr", pr), ("rf", {"prompts": []}), ("dz", {})]:
+        paths[n] = tmp_path / f"{n}.json"
+        paths[n].write_text(json.dumps(o))
+    ex, = build_ytm_examples(store, dataset=paths["ds"], prompts=paths["pr"], references=paths["rf"],
+                             deezer_map=paths["dz"], lookup=lookup)
+    assert ex.seed_ids == ("h1", "m1")
+    assert ex.seed_keys == ("isrc:USAAA0000009", "mpd:m1")
+    assert ex.hidden_keys == {"isrc:USAAA0000008", "mpd:m1"} and ex.meta["reachable"] == 2
+    assert ex.meta["seed_video_ids"] == ["a", "b"]
+
+
+def test_summary_counts_direct_vectors(store, files):
+    exs = build_ytm_examples(store, **files)
+    assert "any seed vector 1/1" in reachability_summary(exs)
+
+
+def test_for_mode_accepts_seed_video_ids_without_catalog_rows():
+    from evaluation.examples import Example
+    mk = lambda meta: Example("x", "ytm-test", "p", (), ("yt:v",), frozenset(), meta)
+    assert for_mode([mk({"seed_video_ids": ["v"]})], "both")
+    assert for_mode([mk({"seed_video_ids": ["v"]})], "seeds")
+    assert not for_mode([mk({})], "seeds")

@@ -8,7 +8,7 @@ from contextlib import closing
 from pathlib import Path
 
 from autoresearch.paths import data_path
-from evaluation.catalog_store import CatalogStore, load_catalog
+from evaluation.catalog_store import CatalogStore, load_catalog, load_direct_seed_vectors
 from evaluation.examples import Example, save_examples
 from evaluation.recordings import recording_key
 from evaluation_app.retrieval_service import match_track, readonly
@@ -20,7 +20,7 @@ REFERENCES = YTM / "references/v2/reference_pools.json"
 LOOKUP = ("serving", "evaluation-app-lookup.sqlite")
 
 
-def song_key(track, deezer, db) -> str:
+def song_key(track, deezer, db, store) -> str:
     """Deezer ISRC (matched) > title/artist/duration catalog match > yt:<video_id>."""
     vid = track["video_id"]
     d = deezer.get(vid)
@@ -29,14 +29,15 @@ def song_key(track, deezer, db) -> str:
         if key:
             return key
     m = match_track(db, track["title"], tuple(track["artists"]), track.get("duration_seconds"))
-    return m[0] if m else "yt:" + vid
+    # Use the store's normalised key so malformed/hyphenated catalog ISRCs still line up.
+    return store.keys[store.row_of[m[1]]] if m else "yt:" + vid
 
 
 def _example(eid, prompt, seeds, hidden, n_seeds, source, store, keyer, rows_of, present):
     seed_keys = tuple(keyer(t) for t in seeds)
     hidden_keys = frozenset(keyer(t) for t in hidden)
     seed_ids = tuple(dict.fromkeys(store.ids[r] for k in seed_keys for r in rows_of.get(k, ())))
-    meta = {"n_seeds": n_seeds, "source_example_id": source,
+    meta = {"n_seeds": n_seeds, "seed_video_ids": [t["video_id"] for t in seeds], "source_example_id": source,
             "reachable": len(hidden_keys & present),
             "video_ids": {"seeds": [t["video_id"] for t in seeds],
                           "hidden": [t["video_id"] for t in hidden]}}
@@ -54,7 +55,7 @@ def build_ytm_examples(store: CatalogStore, *, dataset=DATASET, prompts=PROMPTS,
     present = set(store.keys)
     out = []
     with closing(readonly(lookup or data_path(*LOOKUP))) as db:
-        keyer = lambda t: song_key(t, deezer, db)
+        keyer = lambda t: song_key(t, deezer, db, store)
         for e in json.loads(Path(dataset).read_text())["examples"]:
             out.append(_example(f"ytm:{e['example_id']}", prompt_of[e["source_example_id"]],
                                 e["seed_tracks"], e["held_out_tracks"], e["seed_count"],
@@ -66,8 +67,9 @@ def build_ytm_examples(store: CatalogStore, *, dataset=DATASET, prompts=PROMPTS,
     return out
 
 
-def reachability_summary(examples) -> str:
-    """Per group: mean fraction of hidden keys present in the catalog."""
+def reachability_summary(examples, direct=()) -> str:
+    """Per group: hidden keys present in the catalog; seed examples with any seed vector
+    (catalog row or direct CLAP vector for a video id in `direct`)."""
     groups: dict[str, list[Example]] = {}
     for e in examples:
         label = "prompts" if e.example_id.startswith("ytm-prompt:") else f"seeds={e.meta['n_seeds']}"
@@ -76,9 +78,9 @@ def reachability_summary(examples) -> str:
     for label, es in sorted(groups.items()):
         reach = sum(e.meta["reachable"] for e in es)
         total = sum(len(e.hidden_keys) for e in es)
-        seeded = sum(1 for e in es if e.seed_ids) if label != "prompts" else 0
+        seeded = sum(1 for e in es if e.seed_ids or any(v in direct for v in e.meta["seed_video_ids"]))
         lines.append(f"{label}: n={len(es)} hidden reachable {reach}/{total} ({reach / max(total, 1):.1%})"
-                     + (f", examples with catalog seeds {seeded}/{len(es)}" if label != "prompts" else ""))
+                     + (f", examples with any seed vector {seeded}/{len(es)}" if label != "prompts" else ""))
     return "\n".join(lines)
 
 
@@ -89,7 +91,7 @@ def main(argv=None):
     examples = build_ytm_examples(load_catalog("full"))
     a.out.parent.mkdir(parents=True, exist_ok=True)
     print("sha256", save_examples(examples, a.out))
-    print(reachability_summary(examples))
+    print(reachability_summary(examples, load_direct_seed_vectors()))
 
 
 if __name__ == "__main__":

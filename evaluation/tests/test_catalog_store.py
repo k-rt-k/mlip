@@ -81,3 +81,14 @@ def test_pool_uses_yt_keys(data):
     assert s.ids == s.keys == ["yt:v1", "yt:v2", "yt:v3"]
     np.testing.assert_allclose(np.linalg.norm(s.vectors, axis=1), 1, atol=1e-5)
     assert s.occurrences.tolist() == [0, 0, 0]
+
+
+def test_direct_seed_vectors_merge_order_and_normalise(tmp_path):
+    from evaluation.catalog_store import load_direct_seed_vectors
+    d = tmp_path / "ytm-eval"
+    d.mkdir()
+    np.savez(d / "clap.npz", ids=["v1"], vectors=np.array([[3.0, 4.0]], "float32"))
+    np.savez(d / "seed-youtube-clap.npz", ids=["v1", "v2"], vectors=np.array([[1.0, 0], [0, 2.0]], "float32"))
+    out = load_direct_seed_vectors(tmp_path)
+    np.testing.assert_allclose(out["v1"], [0.6, 0.8], atol=1e-6)   # clap.npz wins
+    np.testing.assert_allclose(out["v2"], [0, 1.0], atol=1e-6)
