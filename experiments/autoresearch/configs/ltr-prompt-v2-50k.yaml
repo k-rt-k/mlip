@@ -1,0 +1,9 @@
+# ltr: feature set 2 (relative features), 50k first-N train playlists, 400 iters lr 0.08 127 leaves
+name: ltr-prompt-v2-50k
+method: experiments.autoresearch.methods.ltr:ltr
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/ltr-170a5ed711f5
