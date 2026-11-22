@@ -1,0 +1,14 @@
+# Control prompts for the word-usage test (review I6). Written 2026-11-22 in fix round 1: AFTER the trend-term
+# results had been seen, BEFORE any control result was computed (this file was committed before the code that
+# scores it). Pre-2017 genre terms (1-2 words, like the trend terms) | paraphrase of matched length (7-11 words,
+# like the trend paraphrases). term | paraphrase.
+- [dubstep, wobbly bass heavy electronic dance music with huge drops]
+- [grunge, distorted heavy guitar rock from seattle with angsty vocals]
+- [shoegaze, dreamy wall of guitar noise with soft buried vocals]
+- [chillwave, hazy nostalgic synth pop with washed out lo-fi vocals]
+- [crunk, loud southern party rap with chanting and heavy bass]
+- [trip hop, slow moody downtempo beats with dark jazzy samples]
+- [disco, upbeat seventies dance music with strings and steady beats]
+- [bossa nova, gentle brazilian jazz with soft nylon guitar and singing]
+- [ska punk, fast punk rock with upbeat horns and offbeat guitar]
+- [tropical house, relaxed dance music with steel drums and marimba melodies]
