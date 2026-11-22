@@ -1,10 +1,10 @@
 # AWS migration plan for Playlist Lab
 
 The private CPU trial is deployed in **`playlist-lab-migration`** in **`us-east-1`**.
-Ayush can [resume the existing instance](#take-over-the-migrated-instance)
+An operator can [connect from Babel](#connect-to-the-migrated-instance-from-babel)
 with its app, model files, and SQLite database on disk. The web app is available
-through an SSH tunnel for paired sessions or the
-[public HTTPS link](#public-retrieval-preview) for retrieval. The rest of this
+through an SSH tunnel for private acceptance or the
+[public HTTPS link](#public-paired-study) for participant sessions. The rest of this
 guide covers rebuilding and cleaning up both deployments.
 
 The starting assumptions are a team-owned AWS account in **US East (N. Virginia)**
@@ -224,59 +224,133 @@ test feedback, and credentials.
 - Share the draft PR, the serving artifact paths, and the AWS region and stack
   name. Share runtime secrets through the team's private credential channel.
 
-### Take over the migrated instance
+### Connect to the migrated instance from Babel
 
-Ayush can sign in using his own AWS profile and manage the `playlist-lab-migration`
-stack in `us-east-1`. Get the current instance ID and public address from AWS,
-especially after stopping and starting the instance.
+The SSH key at `~/.ssh/playlist-lab-aws` stays on Babel. Create it only once.
+Each EC2 start can change the public IP. From a **Babel Bash shell**, copy this
+block for each SSH session:
 
 ```sh
-trial_instance=$(aws --profile mlip --region us-east-1 cloudformation \
-  describe-stack-resource --stack-name playlist-lab-migration \
-  --logical-resource-id TrialInstance --query StackResourceDetail.PhysicalResourceId --output text)
-trial_host=$(aws --profile mlip --region us-east-1 ec2 describe-instances \
-  --instance-ids "$trial_instance" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+trial_instance=$(aws --no-cli-pager --profile mlip --region us-east-1 \
+  cloudformation describe-stack-resource --stack-name playlist-lab-migration \
+  --logical-resource-id TrialInstance \
+  --query StackResourceDetail.PhysicalResourceId --output text)
+trial_host=$(aws --no-cli-pager --profile mlip --region us-east-1 \
+  ec2 describe-instances --instance-ids "$trial_instance" \
+  --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+trial_key="$HOME/.ssh/playlist-lab-aws"
+printf 'EC2 host: %s; Babel outbound IP: ' "$trial_host"
+curl -4 -fsSL https://checkip.amazonaws.com
+aws --no-cli-pager --profile mlip --region us-east-1 \
+  ec2-instance-connect send-ssh-public-key --instance-id "$trial_instance" \
+  --instance-os-user ubuntu --ssh-public-key "file://$trial_key.pub" \
+  --query Success --output text
+ssh -o IdentitiesOnly=yes -i "$trial_key" ubuntu@"$trial_host"
 ```
 
-If the instance is stopped, start it in the EC2 console, wait for it to run,
-and look up its current IP again. In **EC2 → Instances → Security**, open
-the instance's security group and add an inbound **SSH (TCP 22)** rule with
-source **My IP** if the browser and SSH client are on the same machine. For
-a different SSH client, run `curl -4 -fsSL https://checkip.amazonaws.com` on
-that machine and use its IPv4 address with a `/32` suffix. Create the SSH key
-once with `ssh-keygen -t ed25519 -f ~/.ssh/playlist-lab-aws`, or use an existing
-key. EC2 Instance Connect sends his public key for the `ubuntu` account.
-Connect within 60 seconds. The private key stays on his machine.
+Start the instance first if `trial_host` prints `None`. EC2 Instance Connect
+accepts the public key for about 60 seconds, so run SSH immediately after the
+`True` response. In **EC2 → Instances → Security**, use the security group
+*attached to this instance* and allow SSH from **Babel's outbound IPv4/32**;
+"My IP" in a browser on another computer is a different address. On November
+19, the attached group was `sg-049d2e302b8c18482`, Babel's address was
+`128.2.155.230`, and port 22 was reachable. Recheck after changing Babel nodes
+or networks. The key file is private; do not copy it to EC2 or Git.
 [EC2 Instance Connect](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-connect-methods.html)
 
-```sh
-trial_key="$HOME/.ssh/playlist-lab-aws"
-aws --profile mlip --region us-east-1 ec2-instance-connect send-ssh-public-key \
-  --instance-id "$trial_instance" --instance-os-user ubuntu --ssh-public-key "file://$trial_key.pub"
-ssh -i "$trial_key" ubuntu@"$trial_host"
-```
-
-For later sessions, Ayush can repeat the Instance Connect step. To open the
-app locally, use the same key and add `-L 8060:127.0.0.1:8060` to the SSH
-command, then visit `http://127.0.0.1:8060`. If he connects from a compute
-node, use the second tunnel described in section 4. For a resumed trial, run
-`sudo shutdown -P +120` on EC2 to schedule another two-hour stop. The initial
-timer only covers the original launch window. The app, model files, and
-database remain on the EBS volume between starts.
+For the private app, add `-L 8060:127.0.0.1:8060` to the `ssh` line. This puts
+the tunnel on Babel's loopback; a laptop browser needs a second tunnel into
+Babel, as described in section 4. For a short setup session, run
+`sudo shutdown -P +120` on EC2 to schedule a two-hour stop. Cancel that timer
+with `sudo shutdown -c` before the one- or two-day participant collection.
+The OpenRouter environment file and YouTube Music browser file remain on EC2
+between stop and start. Reinstall the browser file only when its headers expire;
+the SSH key stays on Babel and needs no regeneration.
 
 ## 5. Cut over or shut down
 
-### Public retrieval preview
+### Public paired study
 
 The `playlist-lab-preview` CloudFormation stack in `us-east-1` publishes
-an AWS-assigned `cloudfront.net` HTTPS URL. Anyone with the link can try the
-single live retrieval recommender, search for music, and build a playlist.
-The paired study runs on port 8060 over the SSH tunnel. Public preview sessions
-have secure cookies and a dedicated `/var/lib/playlist-lab/preview.sqlite`
-database. Export this database individually if the demo feedback is useful.
-The HTTPS browser and API checks passed on November 18 for session start,
-text-only suggestions, song search, text with seeds, seed-only suggestions,
-and Keep.
+the AWS-assigned `https://d262qnc2nmnhhz.cloudfront.net` address. On November
+19, the same link began serving the paired study. The public app uses secure
+cookies and `/var/lib/playlist-lab/live.sqlite`; private acceptance and old
+preview databases remain separate. Public page and session-state checks passed
+after cutover. The first two real sessions will verify the participant flow.
+
+#### Switch the existing HTTPS link to the paired study
+
+The public study uses the same CloudFront address and NGINX origin. Its separate
+Waitress service listens on loopback port 8063 and writes to
+`/var/lib/playlist-lab/live.sqlite`. The private acceptance database
+(`study.sqlite`) and old preview database (`preview.sqlite`) remain separate.
+The paired study requires both baseline credentials. Complete these steps before
+sharing the link with participants:
+
+1. Refresh the team account's local browser credentials with
+   `uv run python youtube_music/scripts/setup_auth.py --refresh`. Use a fresh
+   **Copy as fetch (Node.js)** request from `mlip.team0@gmail.com`. The command
+   checks the account before replacing the local file. Do not commit or paste
+   the headers into chat.
+2. Start the existing EC2 instance with `bash deploy/aws/preview-instance.sh
+   start mlip`. Look up its current public IP, then connect with the operator's
+   SSH key as described in [the Babel connection steps](#connect-to-the-migrated-instance-from-babel).
+   Upload the reviewed app revision from the repository root:
+
+   ```sh
+   git archive HEAD .python-version pyproject.toml uv.lock deploy/aws evaluation_app \
+     baselines retrieval llm/src spotify/src youtube_music/src | \
+     ssh -i "$trial_key" ubuntu@"$trial_host" \
+       'tar -xf - -C /opt/playlist-lab/app'
+   scp -i "$trial_key" data/youtube_music/browser.json \
+     ubuntu@"$trial_host":/tmp/playlist-lab-browser.json
+   ```
+
+3. On EC2, put the OpenRouter key in `/etc/playlist-lab/app.env` using
+   `sudoedit /etc/playlist-lab/app.env`, with one line
+   `OPENROUTER_API_KEY=<your key>`. Do not place the value in a shell command or
+   Git. Install the browser file for the service account:
+
+   ```sh
+   sudo chmod 0600 /etc/playlist-lab/app.env
+   sudo install -o root -g playlist-lab -m 0640 \
+     /tmp/playlist-lab-browser.json /etc/playlist-lab/browser.json
+   rm -f /tmp/playlist-lab-browser.json
+   sudo systemctl restart playlist-lab-app.service
+   ```
+
+4. Verify the team account privately with
+   `sudo -u playlist-lab /opt/playlist-lab/app/.venv/bin/python -c
+   'from youtube_music.src.playlists import make_client;
+   assert make_client("/etc/playlist-lab/browser.json").get_account_info().get("accountName")'`
+   from `/opt/playlist-lab/app`. Complete a paired test session in each
+   assignment, including a playlist-only YouTube Music round. Confirm that its
+   temporary private playlist was deleted and export the private test database.
+5. Run `sudo bash /opt/playlist-lab/app/deploy/aws/activate-public-study.sh`.
+   The script checks that both credential files exist, stops the old preview
+   service, starts the paired service, and restores the preview if startup fails.
+   Verify the HTTPS page and `/api/session` response before sharing it. Use the
+   first two real participants, one per baseline assignment, as the supervised
+   end-to-end pilot through that link; then verify both panels, playback,
+   Keep/Reject, finish, and an export. The app sets a secure session cookie and
+   does not store raw requests or search queries.
+
+Spandan facilitates the first two real sessions and owns the export. Run
+collection for one or two days, then export
+`/var/lib/playlist-lab/live.sqlite` from `/opt/playlist-lab/app` on EC2:
+
+```sh
+sudo -u playlist-lab .venv/bin/python -m evaluation_app \
+  --db /var/lib/playlist-lab/live.sqlite \
+  --export /var/lib/playlist-lab/live-export-YYYYMMDD.json
+```
+
+Copy that export through the operator's private SSH connection and analyze it
+with the commands in [README](../README.md#analyze-participant-results). Keep it private and
+confirm its participant screening counts before stopping the instance. The
+team will delete the feedback database on December 15 after reviewing the
+export. The instance remains running until an operator stops it; no shutdown
+was scheduled at the November 19 cutover check.
 
 ```sh
 aws --profile mlip --region us-east-1 cloudformation describe-stacks \
@@ -286,7 +360,7 @@ aws --profile mlip --region us-east-1 cloudformation describe-stacks \
 
 CloudFront forwards requests to the instance's private address through the
 `playlist-lab-preview` VPC origin. Its service-managed security group is the
-source of the only inbound rule on preview port 8080. NGINX applies request
+source of the inbound rule on origin port 8080. NGINX applies request
 limits and proxies to Waitress on loopback 8063. CloudFront forwards session
 cookies and disables caching. The private connection keeps the same origin
 when a stop and start changes the instance's public SSH address.
@@ -296,11 +370,11 @@ The CloudFront distribution uses pay-as-you-go pricing with AWS's shared free
 allowance. EC2 and disk charges follow the original trial rates.
 [CloudFront pricing](https://aws.amazon.com/cloudfront/pricing/)
 
-#### Restart the existing preview
+#### Restart or stop the public study
 
 Use your signed-in AWS profile from any terminal with AWS CLI v2 and curl.
 The script starts the existing EC2 instance, waits for the HTTPS app, and
-prints the same CloudFront URL. The preview and its services start on boot.
+prints the same CloudFront URL. The paired-study service starts on boot.
 The EC2 console can also start the instance directly. Expect the instance
 boot and model load on each start, while CloudFront and its certificate
 keep serving the same hostname.
@@ -310,7 +384,7 @@ bash deploy/aws/preview-instance.sh start mlip
 bash deploy/aws/preview-instance.sh stop mlip
 ```
 
-Run the second command when the preview session is done. The first two-hour
+Run the second command when collection and export checks are done. The first two-hour
 timer only applies to the original launch. Later starts stay up until an
 operator stops them or sets a new timer. While stopped, the link is offline
 and the server keeps its installed files, database, and private address.
@@ -318,8 +392,8 @@ and the server keeps its installed files, database, and private address.
 
 #### Rebuild on a replacement instance
 
-To rebuild the preview on a fresh EC2 instance, upload the app revision
-including `deploy/aws`, run bootstrap, and install the preview's units:
+To rebuild the public origin on a fresh EC2 instance, upload the app revision
+including `deploy/aws`, run bootstrap, and install the staging preview's units:
 
 ```sh
 cd /opt/playlist-lab/app
@@ -332,6 +406,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now playlist-lab-preview.service nginx
 sudo systemctl reload nginx
 ```
+
+Install the two runtime credentials and run
+`sudo bash /opt/playlist-lab/app/deploy/aws/activate-public-study.sh` before
+recruiting participants.
 
 Create an EC2 VPC origin in CloudFront using the instance ARN, IPv4, and
 HTTP port 8080, with **HTTP only** for the private origin connection. When
