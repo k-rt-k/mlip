@@ -1,0 +1,11 @@
+# cf: item_knn_pos knn-seeds-a0.3-g0.5-r0.5 (mode seeds)
+name: cf-knn-seeds-a0.3-g0.5-r0.5
+method: experiments.autoresearch.methods.cf:item_knn_pos
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.3
+gamma: 0.5
+rho: 0.5
