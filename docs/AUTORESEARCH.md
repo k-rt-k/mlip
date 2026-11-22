@@ -82,8 +82,8 @@ sub catalog with `m.columns(rows)` (the sub rows' indices into full) instead of 
   sha256s, plus `n_ids`). Loading refuses unless the catalog's ids START WITH the checkpoint's id list
   (so `full+pool`, which appends pool rows to `full`, is accepted) and that prefix's current cache stamp
   matches; adapters also check the CLAP revision.
-- Each run records `checkpoint_hashes` and `rerun` refuses if any checkpoint file changed, or if a run
-  that loads a checkpoint predates this field.
+- Each run records `checkpoint_hashes` and `rerun` refuses if any checkpoint file changed. A run that
+  predates this field is rerun with a WARNING and its result line is marked `unverified-checkpoint`.
 
 ## Catalogs
 - `full`: the 1.03M-track MPD catalog (final numbers). `catalog_hash` = sha256 of `serving/index/catalog.json`.

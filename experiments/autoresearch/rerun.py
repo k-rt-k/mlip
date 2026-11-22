@@ -4,7 +4,8 @@ CLI: python -m experiments.autoresearch.rerun <run_id> [--keep] [--allow-test-re
 Refuses dirty runs, and runs whose inputs changed since the original: uv.lock (recorded hash, and
 the lock at the recorded sha vs the current one), the installed-package env_hash, the stored data
 MANIFEST.json file (not re-hashed against the data), the split file, the catalog file (catalog_hash)
-and every file of each checkpoint the config loads (checkpoint_hashes).
+and every file of each checkpoint the config loads (checkpoint_hashes; a legacy run without them is
+rerun with a WARNING and its result line marked `unverified-checkpoint`).
 Exact metric match for CPU runs; |delta| <= 1e-6 when the run had a usable GPU (`cuda_available`;
 older runs: torch's build CUDA version). The rerun appends its own
 leaderboard row (name prefixed `rerun:`); rerunning a test-touch run is a new logged test touch.
@@ -40,6 +41,7 @@ class RerunResult:
     tol: float
     run_dir: Path
     original: str
+    unverified_checkpoint: bool = False
 
 
 def _hash_or_none(p):
@@ -51,9 +53,10 @@ def _lock_at(repo, sha):
     return r.stdout if r.returncode == 0 else None
 
 
-def check_hashes(prov: dict, row: dict, repo, cfg=None) -> None:
+def check_hashes(prov: dict, row: dict, repo, cfg=None) -> bool:
     """Refuse dirty runs and any recorded lock, environment, manifest, split, catalog or checkpoint hash
-    that differs from the current state."""
+    that differs from the current state. Returns True when the config loads checkpoints but the run
+    predates `checkpoint_hashes` (legacy: checkpoint files unverified, rerun allowed)."""
     bad = []
     if prov.get("dirty") or row.get("dirty"):
         bad.append("run is dirty (uncommitted code), so its sha does not reproduce it")
@@ -72,12 +75,12 @@ def check_hashes(prov: dict, row: dict, repo, cfg=None) -> None:
            "catalog": (row.get("catalog_hash"), catalog_hash(row.get("catalog", "full")))}
     bad += [f"{k}: recorded {a} != current {b}" for k, (a, b) in cur.items() if a is None or a != b]
     ck = checkpoint_hashes(cfg or {})
-    if ck and prov.get("checkpoint_hashes") is None:
-        bad.append("no checkpoint_hashes recorded (run predates checkpoint tracking)")
-    elif (prov.get("checkpoint_hashes") or {}) != ck:
-        bad.append("checkpoint files differ from the run's (retrained or edited in place)")
+    legacy = bool(ck) and prov.get("checkpoint_hashes") is None
+    if not legacy and (prov.get("checkpoint_hashes") or {}) != ck:
+        bad.append("checkpoint files differ from the run's checkpoint_hashes (retrained or edited in place)")
     if bad:
         raise HashMismatch("refusing rerun (" + "; ".join(bad) + ")")
+    return legacy
 
 
 def max_diff(a, b) -> float:
@@ -125,7 +128,10 @@ def rerun(run_id, *, keep=False, allow_test_rerun=False, repo=".") -> RerunResul
     if test and not allow_test_rerun:
         raise PermissionError(f"{run_id} is a test-touch run; rerunning logs a NEW test touch. "
                               "Pass --allow-test-rerun to proceed.")
-    check_hashes(prov, row, repo, cfg)
+    unverified = check_hashes(prov, row, repo, cfg)
+    if unverified:
+        print("WARNING: checkpoint hashes not recorded (legacy run): checkpoint files unverified",
+              file=sys.stderr, flush=True)
     tmp = Path(tempfile.mkdtemp(prefix="rerun-"))
     wt = tmp / "wt"
     try:
@@ -142,7 +148,7 @@ def rerun(run_id, *, keep=False, allow_test_rerun=False, repo=".") -> RerunResul
             shutil.rmtree(tmp, ignore_errors=True)
     tol = CUDA_TOL if prov.get("cuda_available", bool(prov.get("cuda"))) else 0.0
     diff = max_diff(metrics, new)
-    return RerunResult(diff <= tol, diff, tol, Path(new_dir), run_id)
+    return RerunResult(diff <= tol, diff, tol, Path(new_dir), run_id, unverified)
 
 
 def main(argv=None) -> int:
@@ -156,7 +162,7 @@ def main(argv=None) -> int:
     except (HashMismatch, PermissionError, LookupError) as err:
         sys.exit(f"rerun refused: {err}")
     print(f"{'MATCH' if res.matched else 'MISMATCH'}: max |delta| = {res.max_abs_diff:.3g} "
-          f"(tol {res.tol:g}); rerun dir {res.run_dir}")
+          f"(tol {res.tol:g}); rerun dir {res.run_dir}" + (" [unverified-checkpoint]" if res.unverified_checkpoint else ""))
     return 0 if res.matched else 1
 
 

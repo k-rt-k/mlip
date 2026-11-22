@@ -171,7 +171,7 @@ def test_env_hash_mismatch_or_missing_refused(world, monkeypatch, tmp_path):
         rerun.rerun(world["run"].run_id, repo=world["repo"])
 
 
-def test_checkpoint_change_or_missing_record_refused(world, monkeypatch, tmp_path):
+def test_checkpoint_change_refused(world, monkeypatch, tmp_path):
     _stub(monkeypatch, tmp_path, world["metrics"])
     ck = world["data"] / "autoresearch" / "checkpoints" / "adapter-a"
     ck.mkdir(parents=True); (ck / "weights.npz").write_bytes(b"w1")
@@ -184,6 +184,20 @@ def test_checkpoint_change_or_missing_record_refused(world, monkeypatch, tmp_pat
     (ck / "weights.npz").write_bytes(b"w2")
     with pytest.raises(rerun.HashMismatch, match="checkpoint"):
         rerun.rerun(world["run"].run_id, repo=world["repo"])
-    world["run"].write_json("provenance.json", prov | {"checkpoint_hashes": None})
-    with pytest.raises(rerun.HashMismatch, match="checkpoint_hashes"):
-        rerun.rerun(world["run"].run_id, repo=world["repo"])
+
+
+def test_legacy_run_without_checkpoint_hashes_warns_and_compares(world, monkeypatch, tmp_path, capsys):
+    ck = world["data"] / "autoresearch" / "checkpoints" / "adapter-a"
+    ck.mkdir(parents=True); (ck / "weights.npz").write_bytes(b"w1")
+    world["run"].write_json("config.json", {**world["cfg"], "checkpoint": "autoresearch/checkpoints/adapter-a"})
+    prov = world["run"].read_json("provenance.json"); prov.pop("checkpoint_hashes", None)
+    world["run"].write_json("provenance.json", {**prov, "cuda_available": False})
+    _stub(monkeypatch, tmp_path, world["metrics"])
+    monkeypatch.chdir(world["repo"])
+    assert rerun.main([world["run"].run_id]) == 0
+    out = capsys.readouterr()
+    assert "WARNING: checkpoint hashes not recorded (legacy run): checkpoint files unverified" in out.err
+    assert "MATCH" in out.out and "unverified-checkpoint" in out.out
+    _stub(monkeypatch, tmp_path, _drifted(world["metrics"], 1e-3))   # metrics still compared
+    res = rerun.rerun(world["run"].run_id, repo=world["repo"])
+    assert not res.matched and res.unverified_checkpoint
