@@ -1,0 +1,13 @@
+# cooc: cooc_clap both mode, lam=0.5, CLAP query = 0.2*text + (1-0.2)*seed centroid, item_knn alpha .3 gamma .5
+name: cooc-hybrid-both-l0.5-t0.2
+method: experiments.autoresearch.methods.cooc:cooc_clap
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.3
+gamma: 0.5
+lam: 0.5
+cand_k: 500
+text_weight: 0.2
