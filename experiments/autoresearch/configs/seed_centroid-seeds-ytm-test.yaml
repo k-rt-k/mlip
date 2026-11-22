@@ -1,0 +1,8 @@
+# Baseline: seed_centroid in seeds mode on held-out ytm-test (needs --test; logged test touch)
+name: seed_centroid-seeds-ytm-test
+method: experiments.autoresearch.methods.baselines:seed_centroid
+split: ytm-test
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50

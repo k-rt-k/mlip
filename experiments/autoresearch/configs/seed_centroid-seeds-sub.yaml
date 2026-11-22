@@ -1,0 +1,8 @@
+# Baseline: seed_centroid in seeds mode on the mpd-sub catalog (subset-vs-full difficulty gap)
+name: seed_centroid-seeds-sub
+method: experiments.autoresearch.methods.baselines:seed_centroid
+split: mpd-dev
+mode: seeds
+catalog: sub
+seed: 0
+k_out: 50

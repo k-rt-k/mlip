@@ -1,0 +1,8 @@
+# Baseline: clap_text in prompt mode on the mpd-sub catalog (subset-vs-full difficulty gap)
+name: clap_text-prompt-sub
+method: experiments.autoresearch.methods.baselines:clap_text
+split: mpd-dev
+mode: prompt
+catalog: sub
+seed: 0
+k_out: 50
