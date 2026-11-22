@@ -1,0 +1,8 @@
+# Temporal study intervention: seed_centroid (seeds mode) on held-out ytm-test with catalog full+pool (needs --test; logged test touch)
+name: temporal-seed_centroid-seeds-ytm-test-fullpool
+method: experiments.autoresearch.methods.baselines:seed_centroid
+split: ytm-test
+mode: seeds
+catalog: full+pool
+seed: 0
+k_out: 50
