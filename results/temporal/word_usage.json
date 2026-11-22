@@ -1,0 +1,1064 @@
+{
+ "jaccard_mean": {
+  "hi": 0.015166,
+  "lo": 0.000505,
+  "mean": 0.007315,
+  "n": 20,
+  "n_groups": 20
+ },
+ "n_train_titles": 996000,
+ "paired_trend_minus_paraphrase": {
+  "post2017_share_deezer": {
+   "hi": 0.005,
+   "lo": -0.006,
+   "mean": -0.001,
+   "n": 20,
+   "n_groups": 20
+  },
+  "post2017_share_isrc": {
+   "hi": 0.011,
+   "lo": -0.024,
+   "mean": -0.006,
+   "n": 20,
+   "n_groups": 20
+  },
+  "post2017_share_known_deezer": {
+   "hi": 0.0,
+   "lo": -0.5,
+   "mean": -0.209524,
+   "n": 10,
+   "n_groups": 10
+  },
+  "post2017_share_known_isrc": {
+   "hi": 0.011,
+   "lo": -0.023669,
+   "mean": -0.005785,
+   "n": 20,
+   "n_groups": 20
+  },
+  "top10_sim": {
+   "hi": -0.015185,
+   "lo": -0.085065,
+   "mean": -0.050973,
+   "n": 20,
+   "n_groups": 20
+  }
+ },
+ "retrieval": {
+  "aggressive fast cowbell rap for street racing videos": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 2,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 10,
+     "2014-17": 34,
+     "2021+": 1,
+     "<=2009": 5
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "top10_sim": 0.681631
+  },
+  "amapiano": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "<=2009": 1,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 17,
+     "2014-17": 20,
+     "2021+": 1,
+     "<=2009": 12
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.586851
+  },
+  "bedroom pop": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 15,
+     "2014-17": 18,
+     "2021+": 1,
+     "<=2009": 16
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.512139
+  },
+  "catchy pop songs that went viral online": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 19,
+     "2014-17": 19,
+     "2018-20": 2,
+     "2021+": 1,
+     "<=2009": 9
+    },
+    "post2017_share": 0.06,
+    "post2017_share_known": 0.06
+   },
+   "top10_sim": 0.683822
+  },
+  "chaotic internet rap with autotune and bright synths": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 22,
+     "2014-17": 18,
+     "2018-20": 2,
+     "2021+": 1,
+     "<=2009": 7
+    },
+    "post2017_share": 0.06,
+    "post2017_share_known": 0.06
+   },
+   "top10_sim": 0.624896
+  },
+  "confident upbeat songs that make you feel like the star of a movie": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 2,
+     "2014-17": 1,
+     "unknown": 47
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 23,
+     "2014-17": 16,
+     "2018-20": 1,
+     "2021+": 1,
+     "<=2009": 9
+    },
+    "post2017_share": 0.04,
+    "post2017_share_known": 0.04
+   },
+   "top10_sim": 0.665261
+  },
+  "cottagecore": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 1,
+     "<=2009": 1,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 10,
+     "2014-17": 13,
+     "<=2009": 27
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.527142
+  },
+  "dark academia": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 2,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 19,
+     "2014-17": 28,
+     "2018-20": 1,
+     "2021+": 1,
+     "<=2009": 1
+    },
+    "post2017_share": 0.04,
+    "post2017_share_known": 0.04
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.606574
+  },
+  "dark london rap with sliding bass and fast hi-hats": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 1,
+     "2014-17": 2,
+     "unknown": 47
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 12,
+     "2014-17": 35,
+     "2018-20": 1,
+     "<=2009": 2
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "top10_sim": 0.638529
+  },
+  "dark memphis rap with cowbells and distorted 808s": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 15,
+     "2014-17": 24,
+     "2018-20": 2,
+     "2021+": 2,
+     "<=2009": 7
+    },
+    "post2017_share": 0.08,
+    "post2017_share_known": 0.08
+   },
+   "top10_sim": 0.6384
+  },
+  "digicore": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 24,
+     "2014-17": 5,
+     "2018-20": 4,
+     "<=2009": 17
+    },
+    "post2017_share": 0.08,
+    "post2017_share_known": 0.08
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.574664
+  },
+  "distorted chopped electronic pop with stuttering vocals": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 32,
+     "2014-17": 7,
+     "2021+": 1,
+     "<=2009": 10
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "top10_sim": 0.493284
+  },
+  "dreamy melodic trap with r&b vocals and soft synths": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 2,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 10,
+     "2014-17": 35,
+     "2018-20": 4,
+     "2021+": 1
+    },
+    "post2017_share": 0.1,
+    "post2017_share_known": 0.1
+   },
+   "top10_sim": 0.636852
+  },
+  "drift phonk": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 21,
+     "2014-17": 17,
+     "2021+": 1,
+     "<=2009": 11
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.531585
+  },
+  "early 2000s pop and r&b throwback": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 19,
+     "2014-17": 3,
+     "<=2009": 28
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "top10_sim": 0.680412
+  },
+  "emo rap": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 17,
+     "2014-17": 31,
+     "<=2009": 2
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.608517
+  },
+  "fast high-pitched versions of pop songs": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 14,
+     "2014-17": 23,
+     "2018-20": 2,
+     "2021+": 3,
+     "<=2009": 8
+    },
+    "post2017_share": 0.1,
+    "post2017_share_known": 0.1
+   },
+   "top10_sim": 0.463704
+  },
+  "gentle acoustic folk songs about the countryside": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 24,
+     "2014-17": 5,
+     "2018-20": 1,
+     "<=2009": 20
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "top10_sim": 0.634033
+  },
+  "glitchcore": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 21,
+     "2014-17": 6,
+     "2018-20": 1,
+     "<=2009": 22
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "jaccard_vs_paraphrase": 0.030928,
+   "top10_sim": 0.570852
+  },
+  "glitchy maximalist electronic pop with pitched-up vocals": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 2,
+     "2014-17": 1,
+     "unknown": 47
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 33,
+     "2014-17": 9,
+     "2021+": 1,
+     "<=2009": 7
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "top10_sim": 0.589213
+  },
+  "hard trap with loud buzzing synth leads": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 27,
+     "2014-17": 20,
+     "2018-20": 2,
+     "<=2009": 1
+    },
+    "post2017_share": 0.04,
+    "post2017_share_known": 0.04
+   },
+   "top10_sim": 0.645199
+  },
+  "hyperpop": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 19,
+     "2014-17": 18,
+     "2018-20": 2,
+     "2021+": 2,
+     "<=2009": 9
+    },
+    "post2017_share": 0.08,
+    "post2017_share_known": 0.08
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.671699
+  },
+  "lo-fi dreamy indie pop recorded at home": {
+   "deezer": {
+    "era_counts": {
+     "2018-20": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 1.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 19,
+     "2014-17": 13,
+     "2021+": 1,
+     "<=2009": 17
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "top10_sim": 0.618979
+  },
+  "lofi hip hop beats to study to": {
+   "deezer": {
+    "era_counts": {
+     "<=2009": 2,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 9,
+     "2014-17": 27,
+     "2018-20": 1,
+     "<=2009": 13
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "jaccard_vs_paraphrase": 0.052632,
+   "top10_sim": 0.718648
+  },
+  "main character energy": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "<=2009": 2,
+     "unknown": 47
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 18,
+     "2014-17": 20,
+     "<=2009": 12
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.485916
+  },
+  "melancholy indie songs by female singers for fall": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 21,
+     "2014-17": 15,
+     "2018-20": 1,
+     "<=2009": 13
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "top10_sim": 0.655229
+  },
+  "mellow jazzy instrumental hip hop for studying": {
+   "deezer": {
+    "era_counts": {
+     "2021+": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 1.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 2,
+     "2014-17": 42,
+     "2018-20": 2,
+     "2021+": 2,
+     "<=2009": 2
+    },
+    "post2017_share": 0.08,
+    "post2017_share_known": 0.08
+   },
+   "top10_sim": 0.72098
+  },
+  "moody classical and piano music for reading old books": {
+   "deezer": {
+    "era_counts": {
+     "<=2009": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 9,
+     "2014-17": 26,
+     "2018-20": 1,
+     "<=2009": 14
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "top10_sim": 0.670608
+  },
+  "phonk": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "<=2009": 1,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 11,
+     "2014-17": 27,
+     "<=2009": 12
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.587441
+  },
+  "pluggnb": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 13,
+     "2014-17": 17,
+     "2021+": 1,
+     "<=2009": 18,
+     "unknown": 1
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.020408
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.496603
+  },
+  "rage beats": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 21,
+     "2014-17": 18,
+     "2018-20": 1,
+     "2021+": 2,
+     "<=2009": 8
+    },
+    "post2017_share": 0.06,
+    "post2017_share_known": 0.06
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.645148
+  },
+  "sad girl autumn": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 19,
+     "2014-17": 10,
+     "2021+": 1,
+     "<=2009": 20
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "jaccard_vs_paraphrase": 0.010101,
+   "top10_sim": 0.614634
+  },
+  "sad rap with emo guitar samples and melodic vocals": {
+   "deezer": {
+    "era_counts": {
+     "2021+": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 1.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 12,
+     "2014-17": 21,
+     "2018-20": 2,
+     "2021+": 1,
+     "<=2009": 14
+    },
+    "post2017_share": 0.06,
+    "post2017_share_known": 0.06
+   },
+   "top10_sim": 0.624547
+  },
+  "slowed and reverb": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 1,
+     "2014-17": 2,
+     "2018-20": 3,
+     "2021+": 1,
+     "unknown": 43
+    },
+    "post2017_share": 0.08,
+    "post2017_share_known": 0.571429
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 19,
+     "2014-17": 15,
+     "2018-20": 5,
+     "2021+": 1,
+     "<=2009": 9,
+     "unknown": 1
+    },
+    "post2017_share": 0.12,
+    "post2017_share_known": 0.122449
+   },
+   "jaccard_vs_paraphrase": 0.052632,
+   "top10_sim": 0.595808
+  },
+  "slowed down songs with heavy echo": {
+   "deezer": {
+    "era_counts": {
+     "2010-13": 1,
+     "2021+": 2,
+     "unknown": 47
+    },
+    "post2017_share": 0.04,
+    "post2017_share_known": 0.666667
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 20,
+     "2014-17": 15,
+     "2018-20": 1,
+     "2021+": 2,
+     "<=2009": 8,
+     "unknown": 4
+    },
+    "post2017_share": 0.06,
+    "post2017_share_known": 0.065217
+   },
+   "top10_sim": 0.55036
+  },
+  "south african house music with log drum bass and piano": {
+   "deezer": {
+    "era_counts": {
+     "<=2009": 2,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 15,
+     "2014-17": 5,
+     "<=2009": 30
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "top10_sim": 0.694276
+  },
+  "sped up songs": {
+   "deezer": {
+    "era_counts": {
+     "unknown": 50
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": null
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 11,
+     "2014-17": 14,
+     "2018-20": 1,
+     "2021+": 2,
+     "<=2009": 17,
+     "unknown": 5
+    },
+    "post2017_share": 0.06,
+    "post2017_share_known": 0.066667
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.569743
+  },
+  "tiktok viral songs": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 3,
+     "unknown": 47
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 7,
+     "2014-17": 37,
+     "2018-20": 4,
+     "2021+": 2
+    },
+    "post2017_share": 0.12,
+    "post2017_share_known": 0.12
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.582763
+  },
+  "uk drill": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 2,
+     "unknown": 48
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 9,
+     "2014-17": 40,
+     "<=2009": 1
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.510893
+  },
+  "y2k aesthetic": {
+   "deezer": {
+    "era_counts": {
+     "2014-17": 1,
+     "unknown": 49
+    },
+    "post2017_share": 0.0,
+    "post2017_share_known": 0.0
+   },
+   "isrc": {
+    "era_counts": {
+     "2010-13": 9,
+     "2014-17": 36,
+     "2018-20": 1,
+     "<=2009": 4
+    },
+    "post2017_share": 0.02,
+    "post2017_share_known": 0.02
+   },
+   "jaccard_vs_paraphrase": 0.0,
+   "top10_sim": 0.593131
+  }
+ },
+ "terms_absent_from_titles": [
+  "phonk",
+  "drift phonk",
+  "hyperpop",
+  "digicore",
+  "glitchcore",
+  "uk drill",
+  "emo rap",
+  "pluggnb",
+  "rage beats",
+  "amapiano",
+  "bedroom pop",
+  "lofi hip hop beats to study to",
+  "slowed and reverb",
+  "sped up songs",
+  "tiktok viral songs",
+  "cottagecore",
+  "dark academia",
+  "y2k aesthetic",
+  "main character energy",
+  "sad girl autumn"
+ ],
+ "title_frequency": {
+  "amapiano": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "bedroom pop": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "cottagecore": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "dark academia": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "digicore": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "drift phonk": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "emo rap": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "glitchcore": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "hyperpop": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "lofi hip hop beats to study to": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "main character energy": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "phonk": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "pluggnb": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "rage beats": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "sad girl autumn": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "slowed and reverb": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "sped up songs": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "tiktok viral songs": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "uk drill": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  },
+  "y2k aesthetic": {
+   "per_million": 0.0,
+   "substring": 0,
+   "token": 0,
+   "years": {}
+  }
+ }
+}

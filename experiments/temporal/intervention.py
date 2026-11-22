@@ -70,15 +70,15 @@ def _stats(recs, s) -> dict:
 def run(sh, allow_dirty=False, reuse=False) -> dict:
     runs = saved_runs() if reuse else score_runs(allow_dirty)
     full_keys, pool_keys = set(sh.store("full").keys), set(sh.store("full+pool").keys)
-    res = {}
+    res, recs_of = {}, {}
     for m, by_kind in runs.items():
         preds = {k: json.loads((p / "predictions.json").read_text()) for k, p in by_kind.items()}
         agg = {k: json.loads((p / "metrics.json").read_text())["aggregate"]["overall"] for k, p in by_kind.items()}
         examples = load_split("ytm-test", METHODS[m])
-        recs = song_outcomes(examples, preds["full"], preds["full+pool"], sh.maps, full_keys, pool_keys)
+        recs = recs_of[m] = song_outcomes(examples, preds["full"], preds["full+pool"], sh.maps, full_keys, pool_keys)
         res[m] = {"harness_overall": {k: {x: a[x] for x in ("recall@50", "hit_rate@5", "precision@5")}
                                       for k, a in agg.items()},
-                  "songs": len(recs), "lost_by_pool": sum(r["hit_full"] and not r["hit_pool"] for r in recs),
+                  "songs": len(recs), "lost_by_pool": int(sum(r["hit_full"] and not r["hit_pool"] for r in recs)),
                   "overall": {f: boot_stat([r[f] for r in recs], [r["group"] for r in recs]) for f in ("hit_full", "hit_pool")},
                   **{s: _stats(recs, s) for s in SOURCES}}
     write_json("intervention", res)
@@ -104,8 +104,13 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
             figs[f] = (f"{m} ({METHODS[m]} mode) on ytm-test: share of hidden songs in the top 50 with the MPD catalog "
                        f"alone vs with the YTM pool added, by {s} era, 95% group-bootstrap CIs.")
     sc = res["seed_centroid"]
-    answer = ("Adding the pool moves seed_centroid per-song recall@50 from " + fmt(sc["overall"]["hit_full"])
-              + " to " + fmt(sc["overall"]["hit_pool"]) + "; for post-2017 songs: "
-              + "; ".join(f"{s}: {fmt(sc[s]['post2017']['hit_full'])} -> {fmt(sc[s]['post2017']['hit_pool'])}, "
-                          f"remaining loss among in-catalog {fmt(sc[s]['post2017']['remaining_loss'])}" for s in SOURCES) + ".")
+    absent = sum(not r["in_full"] for r in recs_of["seed_centroid"]) / len(recs_of["seed_centroid"])
+    rem = [v["mean"] for s in SOURCES for e, v in sc[s]["remaining_loss_in_catalog"].items() if e != "unknown"]
+    answer = (f"{absent:.0%} of ytm-test hidden songs are absent from MPD, yet adding the pool only moves seed_centroid "
+              f"per-song recall@50 from {fmt(sc['overall']['hit_full'])} to {fmt(sc['overall']['hit_pool'])} "
+              "(post-2017, " + "; ".join(f"{s}: {fmt(sc[s]['post2017']['hit_full'])} -> {fmt(sc[s]['post2017']['hit_pool'])}"
+                                         for s in SOURCES)
+              + f"). Among in-catalog songs of every labelled era {min(rem):.0%}-{max(rem):.0%} are still missed, so "
+              "after the catalog fix the remaining loss is a retrieval (encoder) gap that is not specific to new music; "
+              "clap_text recovers nothing.")
     return {"answer": answer, "figures": figs}
