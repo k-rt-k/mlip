@@ -73,6 +73,7 @@ team changes direction. Do not treat historical docs as current requirements.
 - `milestones/` — assignment deliverables, including `initial_ml_solution.md` and `baselines.md`.
 - `scripts/git-hooks/` — secret guards; setup instructions in `README.md`
 - `scripts/validation/` — one-off integrity audits of Babel embedding outputs
+- `writeup/` — gitignored local clone of the Overleaf report (own repo; sync with `git -C writeup pull`/`push`)
 - `w0_writeup.md` — initial Spotify project idea; current scope is in `docs/SCOPE.md`
 - `CLAUDE.md` — existing symlink to this file, sharing the same agent guidance
 

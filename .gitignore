@@ -15,3 +15,6 @@ browser_headers.json
 oauth.json
 *.auth.json
 client_secret*.json
+
+# Overleaf writeup (separate git repo synced with Overleaf)
+writeup/
