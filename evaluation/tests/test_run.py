@@ -314,6 +314,7 @@ def test_mask_inputs_ytm_meta():
     assert s.prompt is None and s.seed_keys == e.seed_keys and s.meta["seed_video_ids"] == ["v1", "v2"]
     b = mask_inputs(e, "both")
     assert b.prompt == "p" and b.seed_ids == ("a",) and "video_ids" not in b.meta
+    assert {mask_inputs(e, m).split for m in ("prompt", "seeds", "both")} == {""}   # no held-out tell
 
 
 def test_deployed_fusion_seeds_mode_is_centroid_only_without_clap():
@@ -432,3 +433,23 @@ def test_full_plus_pool_catalog_accepted(env):
     run = _run(env, env["config"](catalog="full+pool"))
     assert run.read_json("metrics.json")["catalog_n"] == len(env["store"].ids)
     assert leaderboard.read()[0]["catalog"] == "full+pool"
+
+
+def test_full_plus_pool_on_dev_logs_a_touch(env):
+    """full+pool keys pool rows with ytm-test metadata (held-out songs): any split logs a touch."""
+    _run(env, env["config"](catalog="full+pool", name="pooled"))
+    touches = leaderboard.read_test_touches()
+    assert len(touches) == 1
+    t = touches[0]
+    assert (t["name"], t["split"], t["reason"]) == ("pooled", "mpd-dev", "full+pool reads ytm-test metadata")
+    assert leaderboard.read()[0]["test_touch"] is False
+
+
+def test_full_catalog_on_dev_logs_no_touch(env):
+    _run(env, env["config"]())
+    assert leaderboard.read_test_touches() == []
+
+
+def test_full_plus_pool_on_ytm_test_logs_one_touch(env):
+    _run(env, env["config"](catalog="full+pool", split="ytm-test"), "--test")
+    assert len(leaderboard.read_test_touches()) == 1
