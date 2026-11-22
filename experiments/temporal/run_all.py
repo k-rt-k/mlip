@@ -2,8 +2,8 @@
 
     .venv/bin/python -m experiments.temporal.run_all [--allow-dirty] [--reuse-runs] [--only catalog_gap,word_usage]
 
-Logs one ytm-test touch for the invocation (plus the harness's own touches for the intervention runs and
-era_lookup's touch). The intervention runs first: `evaluation.run` refuses a dirty tree unless --allow-dirty.
+Logs one ytm-test touch for the invocation (plus the harness's own touches for the intervention runs;
+era_lookup does not log a second one). The intervention runs first: `evaluation.run` refuses a dirty tree unless --allow-dirty.
 Large intermediates (rank caches, dev modified_at, run ids) go to $MLIP_DATA/temporal/.
 """
 import argparse
@@ -46,7 +46,11 @@ def summary(results: dict) -> str:
     for name, q in QUESTIONS.items():
         if name in results:
             md += [f"- **{q}** {results[name]['answer']} (details: `{name}.md`)"]
-    md += ["", "Mapping to the submitted topic answers: (1) era labelling of catalog and evaluation songs is done with "
+    md += ["", "Caveat on `full+pool` (Q1b ytm-test, Q2, Q3): the added pool holds only YTM eval songs (seeds, hidden "
+           "songs, references), so it is an answer-enriched catalog with almost no distractors. Its numbers are an "
+           "upper bound on what adding missing songs recovers, and pool rows are distinguishable (popularity 0, empty "
+           "artist).",
+           "", "Mapping to the submitted topic answers: (1) era labelling of catalog and evaluation songs is done with "
            "two sources, and word-usage shift is tested via MPD title vocabulary and CLAP text retrieval; (2) "
            "catalog-vs-encoder attribution: catalog gap demonstrated (Q1a, Q2), CLAP declines larger than 13% in odds "
            "ruled out within 2009-17 (Q1b), post-2017 encoder effect unresolved; (3) hit rate, recall and catalog "

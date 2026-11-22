@@ -7,10 +7,12 @@ compare ideas on one fixed scorer. Current numbers live only in
 ## Data layout
 - Large artifacts live outside Git under `$MLIP_DATA` (default `~/mlip-data`): `mpd/`, `serving/`,
   `ytm-eval/`, `splits/v1/`, `eras/`, `cache/`, `autoresearch/runs/<run_id>/`,
-  `autoresearch/leaderboard.jsonl` and `autoresearch/test_touches.jsonl`.
-- `MANIFEST.json` lists every data file (bytes, sha256) except `autoresearch/` and `previews/`, so it
-  covers `splits/`, `eras/` and `cache/`. Regenerate with `uv run python scripts/babel/manifest.py
-  ~/mlip-data`; its hash is recorded per run, so regenerating it makes older runs non-rerunnable.
+  `autoresearch/leaderboard.jsonl`, `autoresearch/test_touches.jsonl`, `autoresearch/checkpoints/`
+  (trained models), `autoresearch/gpu/` (GPU slot lock files) and `temporal/` (temporal-study caches and logs).
+- `MANIFEST.json` lists data files (bytes, sha256) except `autoresearch/`, `previews/`, `cache/` (cache
+  files carry their own sha256 stamps), `reports/`, `temporal/`, `gpu/` and `*.log`. Regenerate with
+  `uv run python scripts/babel/manifest.py ~/mlip-data`; its hash is recorded per run, so regenerating it
+  makes older runs non-rerunnable.
 - Git holds code, configs (`experiments/autoresearch/configs/*.yaml`) and the generated leaderboard summary.
 
 ## Splits and hashes
@@ -18,8 +20,9 @@ compare ideas on one fixed scorer. Current numbers live only in
   `mpd-sub.json`; `SPLITS.json` records their sha256s and construction.
 - `mpd-dev` is the iteration split. `mpd-test` and `ytm-test` are held out (see test-touch policy).
 - `provenance.json` records the git sha and dirty flag, config hash, `uv.lock` hash, `env_hash`
-  (sha256 of the sorted installed `name==version` list), data MANIFEST hash, torch/CUDA/driver
-  versions and seed. `metrics.json` and the leaderboard row record `split_hash` (split file sha256),
+  (sha256 of the sorted installed `name==version` list), data MANIFEST hash, `checkpoint_hashes`
+  (sha256 of every file in each `checkpoint:` dir the config names, at any depth), torch version, torch's
+  build CUDA version (`cuda`), whether a GPU was usable (`cuda_available`), driver version and seed. `metrics.json` and the leaderboard row record `split_hash` (split file sha256),
   `catalog_hash` and `dirty`. Runs refuse a dirty tree (untracked, non-ignored files count), so
   commit the method before running.
 
@@ -30,7 +33,8 @@ A method receives only its mode's inputs, via `evaluation.examples.mask_inputs`:
 - `both`: prompt and seeds.
 Hidden songs and answer labels in `meta` are always stripped; the scorer keeps the original example and
 drops seed keys before taking the top 50, so methods return `k_out + n_seeds` rows.
-`ctx.seed_vectors` uses direct YTM CLAP vectors only for the current run's seed video ids.
+`ctx.seed_vectors` uses direct YTM CLAP vectors only for the current slice's seed video ids.
+`split` is blanked in the masked copy, so a method cannot tell held-out splits apart.
 
 Method protocol:
 - `evaluate` calls the method once per `meta["n_seeds"]` slice (examples without `n_seeds` form their
@@ -43,14 +47,17 @@ Method protocol:
   transductive pooling of other examples' seeds, no cross-example statistics). Methods keep no
   input-derived state across calls (no caching keyed by example content on `ctx` or in module globals);
   caches of catalog-derived data and models are fine.
-- GPU-using experiments wrap their GPU work in `autoresearch.gpu_lock.gpu_slot("train" | "infer")`
-  (capacity 1 train + 2 infer; waits, `timeout=` raises `TimeoutError`).
+- GPU slots: `autoresearch.gpu_lock.gpu_slot("train" | "infer")` (capacity 1 train + 2 infer, flock
+  files under `autoresearch/gpu/`; waits, `timeout=` raises `TimeoutError`). Trainers (`train_*`) and the
+  temporal study take a slot. `evaluation.run` does not: its exact search and CLAP text encoder use the GPU
+  unthrottled, so do not start more parallel runs than the GPU can hold.
 
 On MPD the "prompt" is the playlist title and the answers are the rest of that playlist, so MPD
 prompt mode is title-conditioned continuation, not a free-text request like the YTM prompts.
 
 Filesystem rules (methods and training code):
-- Never read `autoresearch/` run directories or the leaderboard (they publish split hashes).
+- Never read `autoresearch/` run directories or the leaderboard (they publish split hashes). Methods may
+  read only `autoresearch/checkpoints/` there (see Checkpoints).
 - Never read `splits/`, `ytm-eval/`, `exclude_pids.json`, `mpd-sub.json` or the leaderboard files.
 - Training code MUST read MPD playlists through `evaluation.mpd_playlists.iter_train_playlists`,
   never raw `iter_playlists`. It verifies `exclude_pids.json` against `SPLITS.json` and drops every
@@ -66,6 +73,18 @@ It reads only `iter_train_playlists` (dev/test excluded) and caches `cache/train
 stamped with the exclude-list, archive and id-list sha256s. Build it for the full catalog once; get the
 sub catalog with `m.columns(rows)` (the sub rows' indices into full) instead of a second archive pass.
 
+## Checkpoints
+- Trainers (`experiments/autoresearch/train_adapter.py`, `train_ltr.py`) write
+  `autoresearch/checkpoints/<kind>-<config hash>/` once: into a temp dir, then renamed; an existing
+  directory is refused, so retrain under a new config. Methods load it via the config key `checkpoint`
+  (also nested, e.g. `fallback_opts.checkpoint`).
+- `meta.json` holds the config, git sha and the train-matrix stamp (exclude-list, archive and id-list
+  sha256s, plus `n_ids`). Loading refuses unless the catalog's ids START WITH the checkpoint's id list
+  (so `full+pool`, which appends pool rows to `full`, is accepted) and that prefix's current cache stamp
+  matches; adapters also check the CLAP revision.
+- Each run records `checkpoint_hashes` and `rerun` refuses if any checkpoint file changed, or if a run
+  that loads a checkpoint predates this field.
+
 ## Catalogs
 - `full`: the 1.03M-track MPD catalog (final numbers). `catalog_hash` = sha256 of `serving/index/catalog.json`.
 - `sub` (`mpd-sub`, 100k): the need-set (every seed/hidden song of mpd-dev, mpd-test and ytm-test
@@ -77,7 +96,13 @@ sub catalog with `m.columns(rows)` (the sub rows' indices into full) instead of 
 - `pool` (YTM clip pool) is for the parity check only; `evaluation.run` refuses it.
 - `full+pool`: full plus the YTM clip-pool rows, keyed by the ytm-test keyer (`evaluation.pool_keys`), whose
   recording key is not in full (`occurrences` 0); keying reads YTM track metadata. `catalog_hash` = sha256 over
-  catalog.json, the pool npz files and the key inputs (deezer_map, lookup db, YTM dataset, references). Allowed in `evaluation.run`.
+  catalog.json, the pool npz files and the key inputs (deezer_map, lookup db, YTM dataset, references). Allowed
+  in `evaluation.run`; because keying reads ytm-test metadata, a run on any other split logs a test touch too.
+  **Answer-enriched:** the pool holds only YTM eval songs (seeds, hidden songs, references), so nearly every
+  added row is some example's answer. Results on `full+pool` are an UPPER BOUND on what adding missing songs
+  recovers, not a realistic catalog expansion. Pool rows are distinguishable (`yt:` ids, popularity 0, empty
+  artist), and the high hit rate of unlabelled pool songs in the temporal study is likely this artifact.
+  Methods must not condition on `yt:` ids, `occurrences == 0` or an empty artist.
 
 ## Metrics
 - Primary: `precision@5`, with `hit_rate@5`, `ndcg@5` and `recall@50` alongside.
@@ -99,6 +124,8 @@ It prints MERGE or NO-MERGE with reasons (exit 0 / 1).
 Experiments must not change dependencies (`pyproject.toml`, `uv.lock`, or packages installed by hand).
 Dependency changes go through the orchestrator on `ar/main`. `rerun` refuses when the `uv.lock` at
 the recorded sha differs from the current one, or when `env_hash` differs from the current environment.
+Shared `evaluation/` modules import scipy, pandas and pyarrow, which are in the `gpu` dependency group:
+install with `uv sync --group gpu`.
 
 ## Test-touch policy
 `ytm-test` and `mpd-test` (matched by resolved path or file hash, so aliases and copies count) need
@@ -127,17 +154,28 @@ after the user approves it.
 ## Rerun a run
 `uv run --group gpu python -m experiments.autoresearch.rerun <run_id> [--keep] [--allow-test-rerun]`
 - Refuses dirty runs, and runs whose `uv.lock` (recorded hash and the lock at the recorded sha),
-  `env_hash`, data MANIFEST, split file or catalog file differ from the recording.
+  `env_hash`, data MANIFEST, split file, catalog file or checkpoint files differ from the recording.
+  The MANIFEST check compares the stored `MANIFEST.json` file, which is not recomputed: edits under
+  `eras/` or `ytm-eval/` go unnoticed until it is regenerated. `catalog_hash("full")` covers
+  `catalog.json`, not the `index.faiss` vectors or occurrences.
 - Checks out the recorded sha in a temporary detached worktree, re-executes the config (row named
-  `rerun:<name>`) and compares `metrics.json`: exact match for CPU runs, |delta| <= 1e-6 when
-  provenance shows CUDA. Exit code 1 on mismatch.
+  `rerun:<name>`) and compares `metrics.json`: exact match for CPU runs, |delta| <= 1e-6 when the
+  run had a usable GPU (`cuda_available`; older runs: torch's build CUDA version). Exit code 1 on mismatch.
 
 ## Regenerate the leaderboard summary
 `uv run --group gpu python -m experiments.autoresearch.leaderboard_md` writes
-`results/autoresearch/leaderboard.md`: best row per mode, split and catalog by `precision@5`, among
-clean rows whose `split_hash` and `catalog_hash` match the current files. Reruns, dirty rows and
+`results/autoresearch/leaderboard.md` from clean rows whose `split_hash` and `catalog_hash` match the
+current files: the best row per mode, split and catalog by `precision@5` on development splits only, and
+a "Final held-out evaluation" table listing every `final-*` config on `mpd-test` / `ytm-test` once (its
+latest row, no best selection). `full+pool` rows are marked answer-enriched. Reruns, dirty rows and
 stale rows are excluded; the page shows the dirty and stale counts and the test-touch count
 (distinct run ids in `test_touches.jsonl` or test-touch rows). Commit the result.
+
+## Temporal study outputs
+`python -m experiments.temporal.run_all` writes `results/temporal/{name}.json|md`, `figures/` and
+`summary.md` (committed). Large intermediates (rank and harness caches, dev `modified_at`, intervention
+run ids, logs) go to `$MLIP_DATA/temporal/`, which MANIFEST skips. One invocation logs one ytm-test
+touch, plus the harness touches of the intervention runs unless `--reuse-runs` re-analyses them.
 
 ## Worktrees
 The harness lives in git worktrees under `~/code/mlip-wt/`. A new worktree has no `data/youtube_music`;
