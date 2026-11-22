@@ -1,0 +1,10 @@
+# Final held-out evaluation (run once, --test): deployed_fusion-both on mpd-test
+name: final-deployed_fusion-both-mpd-test
+method: experiments.autoresearch.methods.baselines:deployed_fusion
+split: mpd-test
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+candidate_k: 100
+text_weight: 0.8

@@ -1,0 +1,11 @@
+# Final held-out evaluation (run once, --test): adapter-mlp-t0.1-b8-can20000 on ytm-test
+name: final-adapter-mlp-t0.1-b8-can20000-ytm-test
+method: experiments.autoresearch.methods.adapter:adapter_text
+split: ytm-test
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/adapter-9c18197c81d1
+candidate_k: 20000
+beta: 8

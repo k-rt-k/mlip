@@ -1,0 +1,8 @@
+# Final held-out evaluation (run once, --test): seed_centroid-seeds on mpd-test
+name: final-seed_centroid-seeds-mpd-test
+method: experiments.autoresearch.methods.baselines:seed_centroid
+split: mpd-test
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50

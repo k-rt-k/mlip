@@ -1,0 +1,8 @@
+# Final held-out evaluation (run once, --test): pop-popular-seeds on ytm-test
+name: final-pop-popular-seeds-ytm-test
+method: experiments.autoresearch.methods.pop:popular
+split: ytm-test
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
