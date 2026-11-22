@@ -1,0 +1,14 @@
+# pop_sample (seeds): popularity rerank grid point
+name: pop-sample-seeds-can5000-bet4.0-top200-tau1.0-sam10
+method: experiments.autoresearch.methods.pop:pop_sample
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+query: centroid
+candidate_k: 5000
+beta: 4.0
+top_n: 200
+tau: 1.0
+sampling_seeds: 10

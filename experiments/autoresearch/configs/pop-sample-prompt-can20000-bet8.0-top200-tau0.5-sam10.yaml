@@ -1,0 +1,14 @@
+# pop_sample (prompt): popularity rerank grid point
+name: pop-sample-prompt-can20000-bet8.0-top200-tau0.5-sam10
+method: experiments.autoresearch.methods.pop:pop_sample
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+query: text
+candidate_k: 20000
+beta: 8.0
+top_n: 200
+tau: 0.5
+sampling_seeds: 10
