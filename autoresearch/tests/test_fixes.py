@@ -80,6 +80,7 @@ def test_text_cache_writes_atomically(monkeypatch, tmp_path):
     enc.encode(["x"])
     (src, dst), = replaced
     assert os.path.dirname(src) == os.path.dirname(dst) and str(dst).endswith(".npy")
+    assert os.stat(dst).st_mode & 0o777 == 0o644
     assert [p.name for p in tmp_path.rglob("*") if p.is_file()] == [os.path.basename(dst)]
 
 

@@ -117,6 +117,7 @@ def test_train_occurrences_cache_built_stamped_and_invalidated(data):
     assert train_occurrences(ids, data=data).tolist() == [7, 0, 2, 0]
     npy = data / "cache" / "occurrences-train.npy"
     stamp = json.loads((data / "cache" / "occurrences-train.json").read_text())
+    assert npy.stat().st_mode & 0o777 == 0o644
     assert npy.exists() and set(stamp) == {"exclude_pids_sha256", "archive_sha256", "ids_sha256"}
     np.save(npy, np.full(4, 42, "int64"))                    # cache hit returns the cached array
     assert train_occurrences(ids, data=data).tolist() == [42] * 4

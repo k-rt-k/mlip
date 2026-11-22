@@ -61,6 +61,7 @@ def _atomic_save(path, arr):
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     with os.fdopen(fd, "wb") as f:
         np.save(f, arr)
+    os.chmod(tmp, 0o644)   # mkstemp creates 0600
     os.replace(tmp, path)
 
 

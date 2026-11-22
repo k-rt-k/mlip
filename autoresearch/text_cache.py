@@ -29,6 +29,7 @@ def _save(path, vec):
     try:
         with os.fdopen(fd, "wb") as f:
             np.save(f, vec)
+        os.chmod(tmp, 0o644)   # mkstemp creates 0600; cache files are shared
         os.replace(tmp, path)
     except BaseException:
         os.unlink(tmp)
