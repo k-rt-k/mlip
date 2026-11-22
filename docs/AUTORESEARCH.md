@@ -50,6 +50,7 @@ On MPD the "prompt" is the playlist title and the answers are the rest of that p
 prompt mode is title-conditioned continuation, not a free-text request like the YTM prompts.
 
 Filesystem rules (methods and training code):
+- Never read `autoresearch/` run directories or the leaderboard (they publish split hashes).
 - Never read `splits/`, `ytm-eval/`, `exclude_pids.json`, `mpd-sub.json` or the leaderboard files.
 - Training code MUST read MPD playlists through `evaluation.mpd_playlists.iter_train_playlists`,
   never raw `iter_playlists`. It verifies `exclude_pids.json` against `SPLITS.json` and drops every

@@ -151,3 +151,20 @@ def test_opaque_id_collision_raises(monkeypatch):
     with pytest.raises(ValueError, match="collision"):
         run_mod.evaluate(_recording([]), _examples("mpd-dev"), _tiny_store(),
                          {"mode": "seeds", "seed": 7}, [7], key=KEY)
+
+
+def test_ids_not_derivable_from_published_split_hash(env_path=None):
+    import hashlib
+    from autoresearch.provenance import file_hash
+    from evaluation.examples import save_examples
+    import tempfile, pathlib
+    exs = _examples("mpd-dev")
+    with tempfile.TemporaryDirectory() as d:
+        f = pathlib.Path(d) / "s.jsonl"
+        published = save_examples(exs, f)
+        assert published == file_hash(f) == hashlib.sha256(f.read_bytes()).hexdigest()
+        key = run_mod.opaque_key(f)
+    calls = []
+    run_mod.evaluate(_recording(calls), exs, _tiny_store(), {"mode": "seeds", "seed": 7}, [7], key=key)
+    seen = {e.example_id for c in calls for e in c}
+    assert not seen & {run_mod.opaque_id(e.example_id, published) for e in exs}

@@ -233,7 +233,7 @@ def test_stochastic_seeds_are_recorded_and_averaged(env, monkeypatch):
     # the average equals the mean of single-seed evaluations (same key and per-seed rng streams)
     from evaluation.examples import load_examples
     exs = load_examples(env["data"] / "splits" / "v1" / "mpd-dev.jsonl")
-    key = metrics["split_hash"]
+    key = run_mod.opaque_key(env["data"] / "splits" / "v1" / "mpd-dev.jsonl")
     singles = [run_mod.evaluate(_noisy, exs, env["store"], {"mode": "seeds", "seed": 7}, [s], key=key)[0]
                for s in (7, 8, 9)]
     got = run.read_json("per_example.json")

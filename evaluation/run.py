@@ -9,6 +9,7 @@ touch is logged to autoresearch/test_touches.jsonl before the method runs. Confi
 """
 import argparse
 import dataclasses
+import hashlib
 import importlib
 import sys
 import time
@@ -47,6 +48,12 @@ def is_test_split(path) -> bool:
         if test.exists() and path.exists() and file_hash(path) == file_hash(test):
             return True
     return False
+
+
+def opaque_key(path) -> bytes:
+    """Harness-only key for opaque example ids. Differs from the published split hash, so the ids
+    cannot be recomputed from metrics.json, log.txt or the leaderboard."""
+    return hashlib.sha256(b"mlip-opaque-id\0" + Path(path).read_bytes()).digest()
 
 
 def resolve_method(spec: str):
@@ -197,7 +204,7 @@ def run_config(cfg, *, allow_dirty=False, test=False, repo="."):
     store = load_catalog(cfg["catalog"])
     cat_hash = catalog_hash(cfg["catalog"])
     seeds = [cfg["seed"] + i for i in range(int(cfg.get("sampling_seeds", 1)))]
-    per_example, predictions = evaluate(resolve_method(cfg["method"]), examples, store, cfg, seeds, key=split_hash)
+    per_example, predictions = evaluate(resolve_method(cfg["method"]), examples, store, cfg, seeds, key=opaque_key(path))
     agg = aggregate(per_example, n_boot=N_BOOT, seed=cfg["seed"], group_key="group")
     runtime = time.time() - t0
     run.write_json("predictions.json", predictions)
