@@ -50,9 +50,11 @@ done
 for entry in "${LOGIN_SOURCES[@]}"; do
   src="${entry%%|*}"; dst="$DEST/${entry##*|}"
   mkdir -p "$dst"
-  rsync -a --partial -e "ssh -o BatchMode=yes" "babel:$src" "$dst"
+  # Optional teammate reports: some files are not world-readable; warn, don't abort.
+  rsync -a --partial -e "ssh -o BatchMode=yes" "babel:$src" "$dst" \
+    || echo "warning: some files under $src were not readable (skipped)" >&2
 done
 
 # Verify the serving bundle against its own checksums.
 (cd "$DEST/serving" && sha256sum -c SHA256SUMS)
-echo "pulled into $DEST; write MANIFEST with: python -m scripts.babel.manifest $DEST"
+echo "pulled into $DEST; write MANIFEST with: python scripts/babel/manifest.py $DEST"
