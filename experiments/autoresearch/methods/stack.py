@@ -3,14 +3,14 @@
 Seed side: warm seeds (catalog rows) run RP3beta + playlist-kNN (fuse2); cold seeds (no catalog row,
 only a CLAP vector, or simulated via `cold_frac`) become CLAP-neighbour proxies (cold.bridge_knn).
 Prompt side: title signal when the normalised title matches exactly or by TF-IDF >= `title_min_sim`,
-else CLAP + popularity rerank. Both: weighted `norm` fusion of the two lists (w5/w20 as fuse2).
+else the CLAP fallback (`fallback`: adapter | pop_rerank). Both: weighted `norm` fusion of the two lists (w5/w20 as fuse2).
 Nested cfg: `cf` (beta, rho, K, p, v), `bridge` (bridge_b, min_occ, q, alpha, gamma), `title`
-(title_clap options), `fallback` (pop_rerank options); top level: norm, cand_k, bridge_w, k_out.
+(title_clap options), `fallback_opts`; top level: norm, cand_k, bridge_w, k_out.
 Branch counts are printed per call as `stack-branches {...}`.
 """
 import numpy as np
 
-from experiments.autoresearch.methods import cold, pop, title as T
+from experiments.autoresearch.methods import adapter, cold, pop, title as T
 from experiments.autoresearch.methods.baselines import K_OUT, distinct_rows, out_len, seed_rows
 from experiments.autoresearch.methods.cf import _ordered_seeds, pknn_scores, rp3_scores
 from experiments.autoresearch.methods.cooc import _top
@@ -97,9 +97,19 @@ def title_match_kind(examples, store, cfg) -> dict[str, str]:
     return out
 
 
-def _fallback_cfg(cfg):
-    return {"query": "text", "candidate_k": 20000, "beta": 8.0, **cfg.get("fallback", {}),
-            "k_out": cfg.get("k_out", K_OUT)}
+ADAPTER_CKPT = "autoresearch/checkpoints/adapter-9c18197c81d1"
+
+
+def _fallback(cfg):
+    """(method, cfg) of the unmatched-title prompt fallback: `fallback` = 'adapter' (default,
+    adapter_text) or 'pop_rerank' (CLAP + popularity); options in `fallback_opts`."""
+    kind = cfg.get("fallback", "adapter")
+    base = {"candidate_k": 20000, "beta": 8.0, "k_out": cfg.get("k_out", K_OUT)}
+    if kind == "adapter":
+        return adapter.adapter_text, {"checkpoint": ADAPTER_CKPT, **base, **cfg.get("fallback_opts", {})}
+    if kind == "pop_rerank":
+        return pop.pop_rerank, {"query": "text", **base, **cfg.get("fallback_opts", {})}
+    raise ValueError(f"unknown fallback {kind!r}")
 
 
 def _title_cfg(cfg):
@@ -114,8 +124,9 @@ def _prompt_lists(examples, store, cfg, ctx, kind):
     hit = [e for e in todo if kind[e.example_id] != "none"]
     miss = [e for e in todo if kind[e.example_id] == "none"]
     out = {}
+    fb_fn, fb_cfg = _fallback(cfg)
     for group, fn, c, name in ((hit, T.title_clap, _title_cfg(cfg), "title"),
-                               (miss, pop.pop_rerank, _fallback_cfg(cfg), "clap_pop")):
+                               (miss, fb_fn, fb_cfg, cfg.get("fallback", "adapter"))):
         if group:
             for eid, rows in fn(group, store, c, ctx).items():
                 out[eid] = (rows, name)

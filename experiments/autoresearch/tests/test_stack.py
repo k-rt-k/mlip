@@ -72,7 +72,7 @@ def test_seed_modes_warm_cold_and_empty(monkeypatch, capsys):
 def test_title_kind_and_prompt_fallback(monkeypatch):
     store = _setup(monkeypatch)
     ctx = Ctx(store, {})
-    cfg = {"title_min_sim": 0.5, "k_out": 3, "title": {"lam": 0.95}, "fallback": {"candidate_k": 8, "beta": 1.0}}
+    cfg = {"title_min_sim": 0.5, "k_out": 3, "title": {"lam": 0.95}, "fallback": "pop_rerank", "fallback_opts": {"candidate_k": 8, "beta": 1.0}}
     hits = [_ex(prompt="rock"), _ex(prompt="zzzqqq")]
     hits = [Example(f"e{i}", "ytm-test", h.prompt, (), (), frozenset(), h.meta) for i, h in enumerate(hits)]
     kind = stack.title_match_kind(hits, store, cfg)
