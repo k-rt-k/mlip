@@ -17,8 +17,10 @@ distribution shift study** (topic submitted 2026-11-20; amendment in
 deployed retrieval arm, CLAP over the Spotify MPD catalog (playlists Jan 2010 to
 Nov 2017), by song release era to test whether quality drops for newer music
 and newer word usage, and whether losses come from missing catalog songs or
-weaker CLAP matches. Era labelling, per-era metrics, and the word-usage test have
-not started; no owner is assigned yet.
+weaker CLAP matches. Era labels, per-era analyses and the word-usage test are done
+(`results/temporal/`); the Overleaf writeup remains. An autoresearch loop
+(`docs/AUTORESEARCH.md`) replaced CLAP-only ranking offline with MPD
+co-occurrence + title matching + CLAP fallbacks (`methods/stack.py`).
 
 The field evaluation milestone (due 2026-11-19) deployed Playlist Lab, a
 randomized paired study of retrieval against one baseline, on public AWS HTTPS
@@ -60,6 +62,7 @@ team changes direction. Do not treat historical docs as current requirements.
 - `evaluation/` — partial-playlist metrics, recording-identity metrics, and evaluation runners
 - `retrieval/` — shared CPU FAISS search, catalog preparation, persistence, and ANN benchmarks
 - `autoresearch/` — autoresearch harness core (run provenance, leaderboard, CLAP text cache); runner/splits/scorer in `evaluation/`, configs/methods/compare/rerun in `experiments/autoresearch/`; protocol in `docs/AUTORESEARCH.md`
+- `experiments/temporal/` — temporal-shift analyses; `python -m experiments.temporal.run_all` writes `results/temporal/`
 - `experiments/retrieval/` — run-specific prompt-retrieval diagnostics; ongoing learned-model code remains in the feature worktree
 - `evaluation_app/` — Playlist Lab paired-study web app and participant results analysis
 - `deploy/aws/` — EC2/CloudFront deployment for the app; operations in `docs/AWS_OPERATIONS.md` and `scripts/operations/`

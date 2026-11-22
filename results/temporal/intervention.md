@@ -2,6 +2,8 @@
 
 Song-level hit@50 = top-50 membership in the harness predictions; n = hidden-song instances (example x song). 95% group-bootstrap CIs; `*` = Clopper-Pearson on the effective n (groups). Remaining loss = reachable songs still missed: a retrieval gap of the CLAP ranker, not an identified encoder effect.
 
+Caveat: the added pool holds only YTM eval songs (seeds, hidden songs, references), so `full+pool` is an answer-enriched catalog with almost no distractors; its numbers are an upper bound on what adding missing songs recovers. Pool rows are also distinguishable (popularity 0, empty artist).
+
 ## seed_centroid (seeds mode)
 
 | quantity | full | full+pool |
