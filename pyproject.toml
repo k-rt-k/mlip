@@ -23,6 +23,8 @@ gpu = [
     "librosa>=0.10",
     "pandas>=2",
     "pyarrow>=15",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
 ]
 
 [tool.uv]
