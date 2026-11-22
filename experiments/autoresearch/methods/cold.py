@@ -54,17 +54,16 @@ def cold_popular(examples, store, cfg, ctx):
     return {e.example_id: _finish(order, store, e, cfg) for e in examples}
 
 
-def proxies(examples, store, ctx, cfg):
-    """{example_id: {proxy row: weight}}: per cold seed its top-B popular CLAP neighbours,
-    weight sim^q. Only the seed's CLAP vector is used; all seed rows are excluded."""
+def vector_proxies(items, ctx, cfg):
+    """{example_id: {proxy row: weight}} from {example_id: (cold vectors (n, D), rows to exclude)}:
+    per cold vector its top-B popular CLAP neighbours (occ >= min_occ), weight sim^q."""
     B, q = cfg.get("bridge_b", 20), cfg.get("q", 1)
-    mask = store.occurrences >= cfg.get("min_occ", 10)
+    mask = ctx.store.occurrences >= cfg.get("min_occ", 10)
     qs, owner, excl = [], [], []
-    for e in examples:
-        seeds = seed_rows(e, store)
-        for r in split_cold(seeds, cfg)[1]:
-            qs.append(store.vectors[r]); owner.append(e.example_id); excl.append(seeds)
-    out = {e.example_id: {} for e in examples}
+    for eid, (vecs, seeds) in items.items():
+        for v in vecs:
+            qs.append(v); owner.append(eid); excl.append(seeds)
+    out = {eid: {} for eid in items}
     if qs:
         sims, rows = ctx.ranker.search(np.stack(qs).astype("float32"), B, exclude=excl, mask=mask)
         for eid, s, r in zip(owner, sims, rows):
@@ -72,6 +71,16 @@ def proxies(examples, store, ctx, cfg):
                 if row >= 0 and np.isfinite(sim):
                     out[eid][int(row)] = out[eid].get(int(row), 0.0) + max(float(sim), 0.0) ** q
     return out
+
+
+def proxies(examples, store, ctx, cfg):
+    """{example_id: {proxy row: weight}} for the simulated-cold seeds (`cold_frac`).
+    Only the seed's CLAP vector is used; all seed rows are excluded."""
+    items = {}
+    for e in examples:
+        seeds = seed_rows(e, store)
+        items[e.example_id] = (store.vectors[split_cold(seeds, cfg)[1]], seeds)
+    return vector_proxies(items, ctx, cfg)
 
 
 def bridged_scores(store, warm, prox, alpha, gamma):
