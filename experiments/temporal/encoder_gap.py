@@ -23,6 +23,7 @@ from experiments.temporal.common import (IN_WINDOW, METHODS, SOURCES, bar_figure
 SLICES = {"mpd-dev": ("mpd-dev", "full", IN_WINDOW), "ytm-test": ("ytm-test", "full+pool", None)}
 REG_BOOT = 200
 REG_C = 10.0
+MIN_POS = 20      # fewer hits than this: the regression is not fitted (separation, meaningless CIs)
 
 
 def _cache_path(split, kind, method, store):
@@ -93,8 +94,8 @@ def logit(recs, source, eras, seeds_mode, *, n_boot=REG_BOOT, seed=0) -> dict:
     y = np.array([r["hit50"] for r in recs])
     keep = [j for j in range(X.shape[1]) if X[:, j].std() > 0]
     X, names = X[:, keep], [names[j] for j in keep]
-    if len(set(y)) < 2:
-        return {"n": len(y), "note": "single outcome class; not fitted"}
+    if y.sum() < MIN_POS:
+        return {"n": len(y), "hits": int(y.sum()), "note": f"fewer than {MIN_POS} hits; not fitted"}
     fit = lambda Xs, ys: LogisticRegression(C=REG_C, max_iter=2000).fit(Xs, ys).coef_[0]
     coef = fit(X, y)
     groups = np.array([r["group"] for r in recs])
@@ -114,7 +115,9 @@ def analyse(recs, eras, seeds_mode) -> dict:
     out = {}
     for s in SOURCES:
         sub = [r for r in recs if eras is None or r[SOURCES[s]] in eras]
-        out[s] = {"hit50": by_era(sub, "hit50", s), "mrr": by_era(sub, "rr", s),
+        mpd_rows = [r for r in sub if r["in_mpd_catalog"]]   # MPD preview audio only (no YTM-clip pool rows)
+        out[s] = {"hit50": by_era(sub, "hit50", s), "hit50_in_mpd": by_era(mpd_rows, "hit50", s),
+                  "mrr": by_era(sub, "rr", s),
                   "median_rank": by_era(sub, "rank", s, fn=np.median),
                   "logit": logit(sub, s, sorted({r[SOURCES[s]] for r in sub}), seeds_mode)}
     out["overall"] = {"hit50": boot_stat([r["hit50"] for r in recs], [r["group"] for r in recs]),
@@ -131,11 +134,14 @@ def _md(res) -> str:
             md += [f"## {sl} / {m} ({METHODS[m]} mode), overall hit@50 {fmt(a['overall']['hit50'])} "
                    f"(n={a['overall']['n']})", ""]
             for s in SOURCES:
-                md += [f"### {s} era", "", era_table({"hit@50": a[s]["hit50"], "MRR": a[s]["mrr"],
+                md += [f"### {s} era", "", era_table({"hit@50": a[s]["hit50"], "hit@50 (MPD rows only)": a[s]["hit50_in_mpd"],
+                                                     "MRR": a[s]["mrr"],
                                                      "median rank": a[s]["median_rank"]}, "", 3), ""]
                 lg = a[s]["logit"]
                 if "coef" in lg:
                     md += [md_table(["feature", "log-odds [95% CI]"], [[k, fmt(v)] for k, v in lg["coef"].items()]), ""]
+                else:
+                    md += [f"Regression: {lg['note']} (hits={lg['hits']}).", ""]
     return "\n".join(md)
 
 
@@ -149,17 +155,18 @@ def run(sh) -> dict:
     for sl in SLICES:
         for s in SOURCES:
             f = f"encoder_gap_{sl}_{s}"
-            bar_figure(f, {m: res[sl][m][s]["hit50"] for m in METHODS},
+            series = {m: res[sl][m][s]["hit50"] for m in METHODS}
+            if sl == "ytm-test":
+                series["seed_centroid, MPD rows only"] = res[sl]["seed_centroid"][s]["hit50_in_mpd"]
+            bar_figure(f, series,
                        f"hit@50 of in-catalog hidden songs, {sl} ({s} era)", "hit@50")
             figs[f] = (f"hit@50 of hidden songs present in the scored catalog ({SLICES[sl][1]}), {sl}, by {s} era, "
-                       "seed_centroid (seeds) vs clap_text (prompt), 95% group-bootstrap CIs.")
-    y = res["ytm-test"]["seed_centroid"]
-    parts = []
-    for s in SOURCES:
-        lg = y[s]["logit"].get("coef", {})
-        new = [f"{k} {fmt(v, 2)}" for k, v in lg.items() if k.startswith("era=20")]
-        parts.append(f"{s}: " + "; ".join(new))
-    answer = ("Among songs the catalog does contain, seed_centroid hit@50 on ytm-test by era: "
-              + "; ".join(f"{s}: " + ", ".join(f"{e} {fmt(v, 2)}" for e, v in y[s]["hit50"].items()) for s in SOURCES)
-              + ". Era log-odds vs <=2009 after controls: " + " | ".join(parts) + ".")
+                       "seed_centroid (seeds) vs clap_text (prompt)" + (", plus seed_centroid on songs in the MPD catalog only"
+                       if sl == "ytm-test" else "") + ", 95% group-bootstrap CIs.")
+    y, d = res["ytm-test"]["seed_centroid"], res["mpd-dev"]["seed_centroid"]
+    era_list = lambda t: ", ".join(f"{e} {fmt(v, 3)}" for e, v in t.items())
+    answer = ("No in-window decline: mpd-dev seed_centroid hit@50 by ISRC era " + era_list(d["isrc"]["hit50"])
+              + "; on ytm-test, songs in the MPD catalog (ISRC era) " + era_list(y["isrc"]["hit50_in_mpd"])
+              + ". Hit rates are too low (clap_text ~0) to resolve an era effect for post-2017 songs; pool-only "
+              "(YTM-clip) songs score far higher than MPD rows, an audio-source effect, not an era effect.")
     return {"answer": answer, "figures": figs}

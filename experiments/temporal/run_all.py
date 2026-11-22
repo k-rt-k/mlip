@@ -1,6 +1,6 @@
 """Run the whole temporal-shift study and write results/temporal/{name}.json|md, figures/ and summary.md.
 
-    .venv/bin/python -m experiments.temporal.run_all [--allow-dirty] [--only catalog_gap,word_usage]
+    .venv/bin/python -m experiments.temporal.run_all [--allow-dirty] [--reuse-runs] [--only catalog_gap,word_usage]
 
 Logs one ytm-test touch for the invocation (plus the harness's own touches for the intervention runs and
 era_lookup's touch). The intervention runs first: `evaluation.run` refuses a dirty tree unless --allow-dirty.
@@ -41,6 +41,8 @@ def summary(results: dict) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--allow-dirty", action="store_true", help="let the intervention harness runs start on a dirty tree")
+    ap.add_argument("--reuse-runs", action="store_true",
+                    help="re-analyse the last intervention harness runs instead of scoring ytm-test again")
     ap.add_argument("--only", help="comma-separated subset of " + ",".join(STEPS))
     a = ap.parse_args(argv)
     names = a.only.split(",") if a.only else list(STEPS)
@@ -49,7 +51,7 @@ def main(argv=None):
     for name in names:
         print(f"== {name}", flush=True)
         mod = STEPS[name]
-        results[name] = mod.run(sh, allow_dirty=a.allow_dirty) if name == "intervention" else mod.run(sh)
+        results[name] = mod.run(sh, allow_dirty=a.allow_dirty, reuse=a.reuse_runs) if name == "intervention" else mod.run(sh)
         print(results[name]["answer"], flush=True)
     if not a.only:
         write_md("summary", summary(results))

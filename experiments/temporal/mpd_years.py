@@ -103,7 +103,8 @@ def run(sh) -> dict:
             "mpd_years_era_mix": "Share of each year's mpd-dev hidden songs by ISRC release era (CIs over playlists); "
                                  "newer playlists hold newer songs."}
     sc = res["by_year"]["seed_centroid"]["precision@5"]
-    first, last = min(sc), max(sc)
+    big = [y for y in sc if res["n_playlists_per_year"][y] >= 40]   # skip years with a handful of playlists
+    first, last = min(big), max(big)
     o = res["overall"]
     answer = (f"Inside the window, seed_centroid P@5 is {fmt(sc[first])} for {first} playlists vs {fmt(sc[last])} "
               f"for {last}; title_match P@5 {fmt(o['title_match']['precision@5'], 4)} vs clap_text "

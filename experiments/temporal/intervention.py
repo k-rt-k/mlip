@@ -10,6 +10,7 @@ over hidden songs with group-bootstrap CIs:
 import json
 
 from autoresearch.gpu_lock import gpu_slot
+from autoresearch.paths import data_path
 from autoresearch.provenance import load_config
 from evaluation.run import run_config
 from experiments.temporal.common import (METHODS, POST_2017, REPO, SOURCES, bar_figure, boot_stat, by_era,
@@ -38,6 +39,13 @@ def score_runs(allow_dirty=False) -> dict:
     return out
 
 
+def saved_runs() -> dict:
+    """Run dirs recorded by the last `score_runs` (re-analysis without new test touches)."""
+    log = json.loads(temporal_dir("intervention_runs.json").read_text())
+    root = data_path("autoresearch", "runs")
+    return {m: {k: root / log[load_config(config_path(m, k))["name"]] for k in CATALOGS} for m in METHODS}
+
+
 def song_outcomes(examples, preds_full, preds_pool, maps, full_keys, pool_keys) -> list[dict]:
     """Hidden-song records with hit_full, hit_pool (top-50 membership), in_full, in_full_pool."""
     recs = hidden_records(examples, maps)
@@ -59,8 +67,8 @@ def _stats(recs, s) -> dict:
             "post2017": {f: pooled(new, f) for f in ("hit_full", "hit_pool", "recovered", "remaining_loss")}}
 
 
-def run(sh, allow_dirty=False, runs=None) -> dict:
-    runs = runs or score_runs(allow_dirty)
+def run(sh, allow_dirty=False, reuse=False) -> dict:
+    runs = saved_runs() if reuse else score_runs(allow_dirty)
     full_keys, pool_keys = set(sh.store("full").keys), set(sh.store("full+pool").keys)
     res = {}
     for m, by_kind in runs.items():
