@@ -6,14 +6,35 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-11-22 — Autoresearch evaluation harness, Phase 1 (Kartik)
+
+- **Ready.** One-command, reproducible scoring of recommendation methods on the
+  full 1.03M-track MPD catalog: fixed scorer (P@5 primary; Hit@5, NDCG@5, R@50;
+  popularity/obscurity guardrails; playlist-bootstrap CIs), run provenance,
+  rerun and paired-comparison tools, and a generated
+  [leaderboard](../results/autoresearch/leaderboard.md). Protocol, merge rule
+  and data rules: [AUTORESEARCH.md](AUTORESEARCH.md). Data: `~/mlip-data`
+  (`splits/v1`, `eras/`, `cache/`, `autoresearch/`; not in Git).
+- **Splits.** `mpd-dev` (iteration) and held-out `mpd-test`: 4,000 examples
+  each (2,000 playlists x 5/20 seeds); held-out `ytm-test` from the 40 YTM
+  inputs and 20 prompts. `mpd-sub` (100k) holds every evaluated song plus
+  popularity-matched distractors. Popularity uses training playlists only.
+  The new scorer reproduces the stored seed-only YTM results (parity check).
+- **Baselines (mpd-dev, full catalog, P@5).** Seed centroid .0101, CLAP text
+  .0001, deployed fusion (text + seeds) .0005. On `ytm-test` all three score
+  P@5 = 0; only 12.5–16.2% of YTM hidden songs are in the MPD catalog.
+- **Era labels** for catalog and evaluation songs (`~/mlip-data/eras`). ISRC
+  year vs Deezer release year: exact .53, within one year .66, same era about .76.
+- **Search.** HNSW recall against exact top-100 is 0.81; the harness ranks exactly on GPU.
+
 ## Final project: temporal distribution shift (topic submitted 2026-11-20)
 
 Committed study of the deployed retrieval arm, which ranks the MPD catalog
 (playlists from January 2010 to November 2017) with a pinned CLAP encoder.
 [Submitted answers](../milestones/final_project_topic.md). Owner: unassigned.
 
-- [ ] Label catalog and reference songs with release dates from existing ISRC
-  metadata.
+- [x] Label catalog and reference songs with release dates from existing ISRC
+  metadata (plus Deezer dates; `~/mlip-data/eras`, 2026-11-22).
 - [ ] Score the deployed retrieval by release era: hit rate, recall and catalog
   coverage. `experiments/retrieval/score_mpd_retrieval.py` covers text-only
   requests; text plus seed songs needs an offline wrapper around
