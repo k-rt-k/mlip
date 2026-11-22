@@ -1,11 +1,13 @@
-"""Score mpd-dev prompt runs on the unseen-title subset: dev examples whose normalised title
-(`title.normalize`) has no exact match among train-playlist titles (`load_train_matrix`).
+"""Score mpd-dev prompt runs on title subsets. Default: dev examples whose normalised title
+(`title.normalize`) appears in at most `--max-count` train playlists (`load_train_matrix`; 0 = unseen).
+`--adapter-sample N`: instead, titles absent from train_adapter's seeded N-playlist sample (seed 0).
 
 Analysis only (reads the dev split for titles and run per_example files; never imported by methods).
-CLI: python -m experiments.autoresearch.unseen_titles <baseline_run> <run> [<run> ...]
+CLI: python -m experiments.autoresearch.unseen_titles [--max-count K | --adapter-sample N] <baseline> <run> ...
 Prints n, per-run means with group-bootstrap CIs, and paired deltas (run - baseline).
 """
 import argparse
+from collections import Counter
 
 from evaluation.catalog_store import load_catalog
 from evaluation.examples import for_mode, load_examples
@@ -16,22 +18,32 @@ from experiments.autoresearch.compare import METRICS, load_run
 from experiments.autoresearch.methods.title import normalize
 
 
-def unseen_ids(split="mpd-dev") -> set[str]:
-    """Example ids of `split` prompt examples whose normalised title is absent from train titles."""
-    train = {normalize(t) for t in load_train_matrix(load_catalog("full").ids).titles}
-    return {e.example_id for e in for_mode(load_examples(split_path(split)), "prompt")
-            if normalize(e.prompt) not in train}
+def subset_ids(max_count=0, adapter_sample=None, split="mpd-dev") -> set[str]:
+    """Example ids of `split` prompt examples whose normalised title is rare in train (<= max_count
+    playlists), or, with `adapter_sample`, absent from the adapter's training titles."""
+    store = load_catalog("full")
+    tm = load_train_matrix(store.ids)
+    if adapter_sample:
+        from experiments.autoresearch.train_adapter import title_pairs
+        known = set(title_pairs(tm, store.vectors, adapter_sample, 0)[0])
+        keep = lambda n: n not in known
+    else:
+        count = Counter(normalize(t) for t in tm.titles)
+        keep = lambda n: count.get(n, 0) <= max_count
+    return {e.example_id for e in for_mode(load_examples(split_path(split)), "prompt") if keep(normalize(e.prompt))}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--max-count", type=int, default=0)
+    ap.add_argument("--adapter-sample", type=int, default=None)
     ap.add_argument("baseline")
     ap.add_argument("runs", nargs="+")
     a = ap.parse_args(argv)
-    ids = unseen_ids()
+    ids = subset_ids(a.max_count, a.adapter_sample)
     base = {i: v for i, v in load_run(a.baseline)["per_example"].items() if i in ids}
     groups = {v["group"] for v in base.values()}
-    print(f"unseen-title subset: {len(base)} examples, {len(groups)} playlists")
+    print(f"subset (max_count={a.max_count}, adapter_sample={a.adapter_sample}): {len(base)} examples, {len(groups)} playlists")
     fmt = lambda d: f"{d['mean']:.4f} [{d['lo']:.4f}, {d['hi']:.4f}]"
     for r in [a.baseline] + a.runs:
         pe = {i: v for i, v in load_run(r)["per_example"].items() if i in ids}
