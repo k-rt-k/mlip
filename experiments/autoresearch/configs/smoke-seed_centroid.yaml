@@ -1,0 +1,8 @@
+# Smoke test of the real CLI on the held-out YTM test split (needs --test; logged test touch)
+name: smoke-seed_centroid
+method: experiments.autoresearch.methods.baselines:seed_centroid
+split: ytm-test
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50

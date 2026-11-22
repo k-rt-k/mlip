@@ -1,0 +1,8 @@
+# Baseline: seed_centroid in seeds mode (scored by python -m evaluation.run --config <this file>)
+name: seed_centroid-seeds
+method: experiments.autoresearch.methods.baselines:seed_centroid
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
