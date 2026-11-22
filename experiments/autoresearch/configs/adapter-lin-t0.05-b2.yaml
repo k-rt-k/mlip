@@ -1,0 +1,11 @@
+# adapter_text (prompt): linear InfoNCE t=0.05 adapter on CLAP text of the normalised title, popularity rerank beta 2
+name: adapter-lin-t0.05-b2
+method: experiments.autoresearch.methods.adapter:adapter_text
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/adapter-f34c42386285
+candidate_k: 5000
+beta: 2
