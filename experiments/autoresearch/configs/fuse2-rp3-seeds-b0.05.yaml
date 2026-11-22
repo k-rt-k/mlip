@@ -1,0 +1,11 @@
+# fuse2: rp3 beta 0.05 seeds
+name: fuse2-rp3-seeds-b0.05
+method: experiments.autoresearch.methods.cf:rp3beta
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+beta: 0.05
+rho: 0
+

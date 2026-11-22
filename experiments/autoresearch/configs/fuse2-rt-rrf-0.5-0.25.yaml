@@ -1,0 +1,13 @@
+# fuse2: rp3beta+title rrf w5=0.5 w20=0.25
+name: fuse2-rt-rrf-0.5-0.25
+method: experiments.autoresearch.methods.fuse2:rp3_title
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+beta: 0.1
+rho: 0
+norm: rrf
+w5: 0.5
+w20: 0.25
