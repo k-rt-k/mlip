@@ -13,11 +13,15 @@ from experiments.autoresearch.methods.title import TitleIndex, _index, _top, nor
 
 FEATURES = ["knn", "knn_rank", "knn_rel", "title", "title_rank", "title_frac", "title_exact",
             "title_n", "cent_sim", "cent_rank", "text_sim", "text_rank", "log_occ", "n_seeds",
-            "artist_seeds"]
+            "artist_seeds", "cent_rel", "text_rel", "title_rel", "occ_pct", "artist_frac"]
 SRC = {"knn": 1, "title": 2, "cent": 4, "text": 8}
 _SEED_F = ["knn", "knn_rank", "knn_rel", "cent_sim", "cent_rank", "n_seeds", "artist_seeds"]
 _TEXT_F = ["title", "title_rank", "title_frac", "title_exact", "title_n", "text_sim", "text_rank"]
-MODE_FEATURES = {"seeds": _SEED_F + ["log_occ"], "prompt": _TEXT_F + ["log_occ"], "both": FEATURES}
+_V1 = {"seeds": _SEED_F + ["log_occ"], "prompt": _TEXT_F + ["log_occ"], "both": FEATURES[:15]}
+_V2 = {"seeds": ["cent_rel", "occ_pct", "artist_frac"], "prompt": ["text_rel", "title_rel", "occ_pct"]}
+_V2["both"] = list(dict.fromkeys(_V2["seeds"] + _V2["prompt"]))
+FEATURE_SETS = {1: _V1, 2: {m: _V1[m] + _V2[m] for m in _V1}}   # fset -> mode -> columns
+MODE_FEATURES = FEATURE_SETS[1]
 MODE_SOURCES = {"seeds": SRC["knn"] | SRC["cent"], "prompt": SRC["title"] | SRC["text"], "both": 15}
 DEFAULTS = {"alpha": 0.3, "gamma": 0.5, "knn_k": 200, "title_k": 200, "clap_k": 100, "m": 20, "p": 1.0}
 
@@ -167,15 +171,25 @@ def example_features(tr: Train, store, seeds, title, n_seeds, cent, text, cent_r
         F[:, col["text_rank"]] = _positions(rows, lists["text"])
     F[:, col["log_occ"]] = np.log1p(tr.occ_loo(rows, drop))
     F[:, col["n_seeds"]] = n_seeds
+    if len(rows):
+        if cent is not None:
+            F[:, col["cent_rel"]] = F[:, col["cent_sim"]] - F[:, col["cent_sim"]].max()
+        if text is not None:
+            F[:, col["text_rel"]] = F[:, col["text_sim"]] - F[:, col["text_sim"]].max()
+        if ts is not None:
+            F[:, col["title_rel"]] = ts[rows] / max(ts.max(), 1e-9)
+        lo = F[:, col["log_occ"]]
+        F[:, col["occ_pct"]] = (np.argsort(np.argsort(lo, kind="stable"), kind="stable") + 0.5) / len(rows)
     if len(seeds):
         arts = [store.artists[s] for s in seeds]
         count = {a: arts.count(a) for a in set(arts) if a}
         F[:, col["artist_seeds"]] = [count.get(store.artists[r], 0) for r in rows]
+        F[:, col["artist_frac"]] = F[:, col["artist_seeds"]] / len(seeds)
     return rows, F, src
 
 
-def mode_view(rows, F, src, mode):
-    """Candidates and feature columns a `mode` model sees."""
+def mode_view(rows, F, src, mode, names=None):
+    """Candidates and feature columns (`names`, default MODE_FEATURES[mode]) a `mode` model sees."""
     keep = (src & MODE_SOURCES[mode]) > 0
-    cols = [FEATURES.index(f) for f in MODE_FEATURES[mode]]
+    cols = [FEATURES.index(f) for f in (names or MODE_FEATURES[mode])]
     return rows[keep], F[keep][:, cols], keep

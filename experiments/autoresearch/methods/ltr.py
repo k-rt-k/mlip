@@ -13,7 +13,7 @@ from autoresearch.paths import data_path
 from experiments.autoresearch.methods.baselines import (
     K_OUT, _search, _text_queries, centroid, distinct_rows, out_len, seed_rows)
 from experiments.autoresearch.methods.ltr_features import (
-    FEATURES, MODE_FEATURES, example_features, mode_view, train_data)
+    FEATURES, example_features, mode_view, train_data)
 from experiments.autoresearch.methods.title import _top
 
 _CACHE: dict = {}
@@ -29,8 +29,8 @@ def load_checkpoint(path: str, store) -> tuple[dict, dict]:
         meta = json.loads((d / "meta.json").read_text())
         if meta["train_matrix_stamp"] != train_stamp(store):
             raise RuntimeError(f"{path}: train-matrix stamp differs from the current cache")
-        if meta["config"]["features_list"] != FEATURES:
-            raise RuntimeError(f"{path}: feature list differs from ltr_features.FEATURES")
+        if meta["config"]["features_list"] != FEATURES[:len(meta["config"]["features_list"])]:
+            raise RuntimeError(f"{path}: feature list is not a prefix of ltr_features.FEATURES")
         with open(d / "models.pkl", "rb") as f:
             hit = _CACHE[path] = (pickle.load(f), meta)
     return hit
@@ -46,8 +46,7 @@ def ltr(examples, store, cfg, ctx):
 def _ltr(examples, store, cfg, ctx):
     models, meta = load_checkpoint(cfg["checkpoint"], store)
     mode, fcfg, k_out = cfg["mode"], meta["config"]["features"], cfg.get("k_out", K_OUT)
-    if meta["mode_features"][mode] != MODE_FEATURES[mode]:
-        raise RuntimeError(f"checkpoint features for {mode} differ from MODE_FEATURES")
+    names = meta["mode_features"][mode]
     tr = train_data(store)
     text = _text_queries(examples, ctx) if mode != "seeds" else {}
     cents = {}
@@ -65,7 +64,7 @@ def _ltr(examples, store, cfg, ctx):
         rows, F, src = example_features(
             tr, store, seed_rows(e, store), e.prompt if mode != "seeds" else None,
             e.meta.get("n_seeds") or 0, cents.get(i), text.get(i), c_found.get(i), t_found.get(i), fcfg)
-        views[i] = mode_view(rows, F, src, mode)[:2]
+        views[i] = mode_view(rows, F, src, mode, names)[:2]
     ids = [i for i in views if len(views[i][0])]
     if ids:
         score = models[mode].predict_proba(np.concatenate([views[i][1] for i in ids]))[:, 1]

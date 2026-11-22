@@ -24,7 +24,7 @@ from evaluation.mpd_split import _eligible, _examples, _title_ok
 from evaluation.run_context import RunContext
 from experiments.autoresearch.methods.baselines import centroid
 from experiments.autoresearch.methods.ltr_features import (
-    DEFAULTS, FEATURES, MODE_FEATURES, MODE_SOURCES, example_features, train_data)
+    DEFAULTS, FEATURE_SETS, FEATURES, MODE_SOURCES, example_features, train_data)
 
 MODES = ("seeds", "both", "prompt")
 _G: dict = {}   # fork-shared state for feature workers
@@ -150,7 +150,8 @@ def fit_mode(d, mode, mcfg, val_frac=0.1):
     """Fit on the first (1 - val_frac) of examples; report validation P@5 vs a single-feature rank."""
     from sklearn.ensemble import HistGradientBoostingClassifier
     keep = (d["src"] & MODE_SOURCES[mode]) > 0
-    cols = [FEATURES.index(f) for f in MODE_FEATURES[mode]]
+    names = FEATURE_SETS[mcfg["fset"]][mode]
+    cols = [FEATURES.index(f) for f in names]
     X, y, g = d["F"][keep][:, cols], d["y"][keep], d["group"][keep]
     n_groups = int(d["group"].max()) + 1
     val = g >= int(n_groups * (1 - val_frac))
@@ -163,7 +164,7 @@ def fit_mode(d, mode, mcfg, val_frac=0.1):
     model.fit(X[tr_mask], y[tr_mask])
     vs = model.predict_proba(X[val])[:, 1]
     base_f = {"seeds": "knn", "prompt": "title", "both": "knn"}[mode]
-    base = np.nan_to_num(X[val][:, MODE_FEATURES[mode].index(base_f)], nan=-1.0)
+    base = np.nan_to_num(X[val][:, names.index(base_f)], nan=-1.0)
     stats = {"train_rows": int(tr_mask.sum()), "pos_rate": float(y[~val].mean()),
              "val_p5": precision_at5(vs, y[val], g[val]), "val_p5_base": precision_at5(base, y[val], g[val])}
     return model, stats
@@ -182,13 +183,15 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--seed-order", choices=["first", "random"], default="first")
+    ap.add_argument("--fset", type=int, default=1, help="feature set (ltr_features.FEATURE_SETS)")
     ap.add_argument("--modes", default=",".join(MODES))
     a = ap.parse_args(argv)
     fcfg = {**DEFAULTS, "n": a.n, "seed": a.seed, "min_len": 30, "seed_sizes": [5, 20],
             "seed_order": a.seed_order}
     mcfg = {"iters": a.iters, "lr": a.lr, "leaves": a.leaves, "min_leaf": a.min_leaf, "l2": a.l2,
-            "neg_frac": a.neg_frac, "seed": a.seed}
-    cfg = {"features": fcfg, "model": mcfg, "features_list": FEATURES}
+            "neg_frac": a.neg_frac, "seed": a.seed, **({"fset": a.fset} if a.fset != 1 else {})}
+    fcfg.update({"fset": a.fset} if a.fset != 1 else {})   # fset 1 keeps the original hashes
+    cfg = {"features": fcfg, "model": mcfg, "features_list": FEATURES if a.fset != 1 else FEATURES[:15]}
     git = git_state(".")
     d, fdir = build_features(fcfg, a.workers)
     stamp = json.loads((fdir / "config.json").read_text())["train_matrix_stamp"]
@@ -204,7 +207,7 @@ def main(argv=None):
     with open(out / "models.pkl", "wb") as f:
         pickle.dump(models, f)
     meta = {"config": cfg, "train_matrix_stamp": stamp, "git": git, "stats": stats,
-            "mode_features": {m: MODE_FEATURES[m] for m in models}}
+            "mode_features": {m: FEATURE_SETS[a.fset][m] for m in models}}
     (out / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True))
     print(f"checkpoint: {out.relative_to(data_path())}", flush=True)
 
