@@ -94,13 +94,23 @@ def _drifted(m, delta):
 
 
 def test_cpu_requires_exact(world, monkeypatch, tmp_path):
-    world["run"].write_json("provenance.json", {**world["run"].read_json("provenance.json"), "cuda": None})
+    world["run"].write_json("provenance.json", {**world["run"].read_json("provenance.json"), "cuda": None,
+                                                "cuda_available": False})
+    _stub(monkeypatch, tmp_path, _drifted(world["metrics"], 1e-9))
+    assert not rerun.rerun(world["run"].run_id, repo=world["repo"]).matched
+
+
+def test_cpu_fallback_on_cuda_build_requires_exact(world, monkeypatch, tmp_path):
+    """Tolerance follows whether the run could use the GPU, not torch's build CUDA version."""
+    world["run"].write_json("provenance.json", {**world["run"].read_json("provenance.json"), "cuda": "13.0",
+                                                "cuda_available": False})
     _stub(monkeypatch, tmp_path, _drifted(world["metrics"], 1e-9))
     assert not rerun.rerun(world["run"].run_id, repo=world["repo"]).matched
 
 
 def test_cuda_tolerance_1e6(world, monkeypatch, tmp_path):
-    world["run"].write_json("provenance.json", {**world["run"].read_json("provenance.json"), "cuda": "13.0"})
+    world["run"].write_json("provenance.json", {**world["run"].read_json("provenance.json"), "cuda": "13.0",
+                                                "cuda_available": True})
     _stub(monkeypatch, tmp_path, _drifted(world["metrics"], 5e-7))
     assert rerun.rerun(world["run"].run_id, repo=world["repo"]).matched
     _stub(monkeypatch, tmp_path, _drifted(world["metrics"], 5e-6))
@@ -158,4 +168,22 @@ def test_env_hash_mismatch_or_missing_refused(world, monkeypatch, tmp_path):
     prov = world["run"].read_json("provenance.json"); prov.pop("env_hash")
     world["run"].write_json("provenance.json", prov)
     with pytest.raises(rerun.HashMismatch, match="env_hash"):
+        rerun.rerun(world["run"].run_id, repo=world["repo"])
+
+
+def test_checkpoint_change_or_missing_record_refused(world, monkeypatch, tmp_path):
+    _stub(monkeypatch, tmp_path, world["metrics"])
+    ck = world["data"] / "autoresearch" / "checkpoints" / "adapter-a"
+    ck.mkdir(parents=True); (ck / "weights.npz").write_bytes(b"w1")
+    cfg = {**world["cfg"], "fallback_opts": {"checkpoint": "autoresearch/checkpoints/adapter-a"}}
+    world["run"].write_json("config.json", cfg)
+    prov = world["run"].read_json("provenance.json")
+    world["run"].write_json("provenance.json", {**prov, "checkpoint_hashes": provenance.checkpoint_hashes(cfg)})
+    _stub(monkeypatch, tmp_path, world["metrics"])
+    assert rerun.rerun(world["run"].run_id, repo=world["repo"]).matched
+    (ck / "weights.npz").write_bytes(b"w2")
+    with pytest.raises(rerun.HashMismatch, match="checkpoint"):
+        rerun.rerun(world["run"].run_id, repo=world["repo"])
+    world["run"].write_json("provenance.json", prov | {"checkpoint_hashes": None})
+    with pytest.raises(rerun.HashMismatch, match="checkpoint_hashes"):
         rerun.rerun(world["run"].run_id, repo=world["repo"])

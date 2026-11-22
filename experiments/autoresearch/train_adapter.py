@@ -5,7 +5,8 @@ normalised mean of the playlist's `store.vectors`; playlists sharing a normalise
 (targets averaged, weight = count). Input = CLAP text vector of the normalised title. 5% of unique
 titles are held out for early stopping. Model: q = normalise(W t + b [+ MLP(t)]), W init identity,
 MLP last layer init zero; loss InfoNCE over in-batch targets (or 1 - cosine). Checkpoint:
-checkpoints/adapter-<config hash>/ with weights.npz and meta.json (config, train-matrix stamp, git sha).
+checkpoints/adapter-<config hash>/ with weights.npz and meta.json (config, train-matrix stamp, git sha),
+written once (tmp dir + rename; an existing directory is refused).
 Usage: python -m experiments.autoresearch.train_adapter --arch linear --loss infonce --temp 0.05
 """
 import argparse
@@ -15,6 +16,7 @@ import time
 import numpy as np
 import scipy.sparse as sp
 
+from autoresearch.checkpoints import atomic_dir
 from autoresearch.gpu_lock import gpu_slot
 from autoresearch.paths import data_path
 from autoresearch.provenance import config_hash, git_state, seed_everything
@@ -152,6 +154,8 @@ def main(argv=None):
            "batch": a.batch, "epochs": a.epochs, "patience": a.patience, "text": "normalized",
            "clap_revision": CLAP_REVISION}
     out = data_path("autoresearch", "checkpoints", f"adapter-{config_hash(cfg)}")
+    if out.exists():   # fail before training; checkpoints are never overwritten
+        raise FileExistsError(f"{out} exists")
     git = git_state(".")
     t0 = time.time()
     store = load_catalog("full")
@@ -175,10 +179,10 @@ def main(argv=None):
              "val_cos_identity": val_cosine(None, a.arch, T[va], Y[va], W[va]),
              "val_cos": val_cosine(state, a.arch, T[va], Y[va], W[va])}
     print(stats, flush=True)
-    out.mkdir(parents=True, exist_ok=True)
-    np.savez(out / "weights.npz", **state)
     meta = {"config": cfg, "train_matrix_stamp": train_stamp(store), "git": git, "stats": stats}
-    (out / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True))
+    with atomic_dir(out) as tmp:   # never overwrites an existing checkpoint
+        np.savez(tmp / "weights.npz", **state)
+        (tmp / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True))
     print(f"checkpoint: {out.relative_to(data_path())} ({time.time() - t0:.0f}s)", flush=True)
 
 

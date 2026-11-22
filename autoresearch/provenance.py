@@ -1,4 +1,4 @@
-"""Run directories with config, git, lockfile, data and environment provenance."""
+"""Run directories with config, git, lockfile, data, checkpoint and environment provenance."""
 import hashlib
 import json
 import os
@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from autoresearch.checkpoints import checkpoint_hashes
 from autoresearch.paths import data_path
 
 REQUIRED_KEYS = ("name", "method", "split", "mode", "catalog", "seed")
@@ -76,10 +77,12 @@ def seed_everything(seed: int) -> None:
 
 
 def _env_versions() -> dict:
-    info = {"python": sys.version.split()[0], "torch": None, "cuda": None}
+    """`cuda` is torch's build CUDA version; `cuda_available` whether this run could use the GPU."""
+    info = {"python": sys.version.split()[0], "torch": None, "cuda": None, "cuda_available": False}
     try:
         import torch
         info["torch"], info["cuda"] = torch.__version__, torch.version.cuda
+        info["cuda_available"] = bool(torch.cuda.is_available())
     except ImportError:
         pass
     return info
@@ -122,6 +125,7 @@ def start_run(cfg: dict, *, repo=".", allow_dirty=False, root=None) -> RunDir:
         **state, "config_hash": chash,
         "uv_lock_hash": file_hash(lock) if lock.exists() else None,
         "data_manifest_hash": file_hash(manifest) if manifest.exists() else None,
+        "checkpoint_hashes": checkpoint_hashes(cfg),
         **_env_versions(), "env_hash": env_hash(), "nvidia_driver": _nvidia_driver(), "seed": cfg.get("seed"),
     })
     return run

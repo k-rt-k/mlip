@@ -2,9 +2,11 @@
 
 CLI: python -m experiments.autoresearch.rerun <run_id> [--keep] [--allow-test-rerun]
 Refuses dirty runs, and runs whose inputs changed since the original: uv.lock (recorded hash, and
-the lock at the recorded sha vs the current one), the installed-package env_hash, the data MANIFEST,
-the split file and the catalog file (catalog_hash).
-Exact metric match for CPU runs; |delta| <= 1e-6 when provenance records CUDA. The rerun appends its own
+the lock at the recorded sha vs the current one), the installed-package env_hash, the stored data
+MANIFEST.json file (not re-hashed against the data), the split file, the catalog file (catalog_hash)
+and every file of each checkpoint the config loads (checkpoint_hashes).
+Exact metric match for CPU runs; |delta| <= 1e-6 when the run had a usable GPU (`cuda_available`;
+older runs: torch's build CUDA version). The rerun appends its own
 leaderboard row (name prefixed `rerun:`); rerunning a test-touch run is a new logged test touch.
 """
 import argparse
@@ -18,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from autoresearch import leaderboard
+from autoresearch.checkpoints import checkpoint_hashes
 from autoresearch.paths import data_path
 from autoresearch.provenance import env_hash, file_hash
 from evaluation.catalog_store import catalog_hash
@@ -48,9 +51,9 @@ def _lock_at(repo, sha):
     return r.stdout if r.returncode == 0 else None
 
 
-def check_hashes(prov: dict, row: dict, repo) -> None:
-    """Refuse dirty runs and any recorded lock, environment, manifest, split or catalog hash that
-    differs from the current state."""
+def check_hashes(prov: dict, row: dict, repo, cfg=None) -> None:
+    """Refuse dirty runs and any recorded lock, environment, manifest, split, catalog or checkpoint hash
+    that differs from the current state."""
     bad = []
     if prov.get("dirty") or row.get("dirty"):
         bad.append("run is dirty (uncommitted code), so its sha does not reproduce it")
@@ -68,6 +71,11 @@ def check_hashes(prov: dict, row: dict, repo) -> None:
            "split": (row.get("split_hash"), _hash_or_none(split_path(row["split"]))),
            "catalog": (row.get("catalog_hash"), catalog_hash(row.get("catalog", "full")))}
     bad += [f"{k}: recorded {a} != current {b}" for k, (a, b) in cur.items() if a is None or a != b]
+    ck = checkpoint_hashes(cfg or {})
+    if ck and prov.get("checkpoint_hashes") is None:
+        bad.append("no checkpoint_hashes recorded (run predates checkpoint tracking)")
+    elif (prov.get("checkpoint_hashes") or {}) != ck:
+        bad.append("checkpoint files differ from the run's (retrained or edited in place)")
     if bad:
         raise HashMismatch("refusing rerun (" + "; ".join(bad) + ")")
 
@@ -117,7 +125,7 @@ def rerun(run_id, *, keep=False, allow_test_rerun=False, repo=".") -> RerunResul
     if test and not allow_test_rerun:
         raise PermissionError(f"{run_id} is a test-touch run; rerunning logs a NEW test touch. "
                               "Pass --allow-test-rerun to proceed.")
-    check_hashes(prov, row, repo)
+    check_hashes(prov, row, repo, cfg)
     tmp = Path(tempfile.mkdtemp(prefix="rerun-"))
     wt = tmp / "wt"
     try:
@@ -132,7 +140,7 @@ def rerun(run_id, *, keep=False, allow_test_rerun=False, repo=".") -> RerunResul
         if not keep:
             subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(wt)], capture_output=True)
             shutil.rmtree(tmp, ignore_errors=True)
-    tol = CUDA_TOL if prov.get("cuda") else 0.0
+    tol = CUDA_TOL if prov.get("cuda_available", bool(prov.get("cuda"))) else 0.0
     diff = max_diff(metrics, new)
     return RerunResult(diff <= tol, diff, tol, Path(new_dir), run_id)
 
