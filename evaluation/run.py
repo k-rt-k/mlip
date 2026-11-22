@@ -9,6 +9,7 @@ import argparse
 import importlib
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -16,7 +17,7 @@ from autoresearch import leaderboard
 from autoresearch.paths import data_path
 from autoresearch.provenance import config_hash, file_hash, load_config, seed_everything, start_run
 from evaluation.catalog_store import load_catalog
-from evaluation.examples import for_mode, load_examples
+from evaluation.examples import for_mode, load_examples, mask_inputs
 from evaluation.run_context import RunContext
 from evaluation.scoring import KS, META_FIELDS, aggregate, group_of, ranked_keys, score_example
 
@@ -26,6 +27,16 @@ N_BOOT = 1000
 
 def split_path(split):
     return data_path("splits", "v1", f"{split}.jsonl")
+
+
+def is_test_split(path) -> bool:
+    """True if `path` is the held-out test file: same resolved path (catches ../ and symlinks)
+    or same content hash (catches copies)."""
+    test = split_path(TEST_SPLIT)
+    path = Path(path)
+    if path.resolve() == test.resolve():
+        return True
+    return test.exists() and path.exists() and file_hash(path) == file_hash(test)
 
 
 def resolve_method(spec: str):
@@ -45,18 +56,25 @@ def _check(preds, examples, n_rows):
             raise ValueError(f"method returned out-of-range rows for {eid}")
 
 
+def _mean(xs):
+    xs = [x for x in xs if x is not None]
+    return float(np.mean(xs)) if xs else None
+
+
 def _average(runs: list[dict]) -> dict:
-    """Mean of each metric across sampling seeds, per example."""
-    return {eid: {m: float(np.mean([r[eid][m] for r in runs])) for m in runs[0][eid]} for eid in runs[0]}
+    """Mean of each metric across sampling seeds, per example (None values skipped)."""
+    return {eid: {m: _mean([r[eid][m] for r in runs]) for m in runs[0][eid]} for eid in runs[0]}
 
 
 def evaluate(method, examples, store, cfg, seeds, context=RunContext):
-    """Run `method` once per seed and score it. Returns (per_example, predictions of the first seed)."""
+    """Run `method` once per seed on mode-masked inputs and score against the originals.
+    Returns (per_example, predictions of the first seed)."""
+    masked = [mask_inputs(e, cfg["mode"]) for e in examples]
     runs, predictions, ctx = [], None, None
     for s in seeds:
         ctx = context(store) if ctx is None else ctx   # share lazily built ranker/encoder
         ctx.rng = np.random.default_rng(s)
-        preds = method(examples, store, cfg, ctx)
+        preds = method(masked, store, cfg, ctx)
         _check(preds, examples, len(store.ids))
         runs.append({e.example_id: score_example(preds[e.example_id], store, e, KS) for e in examples})
         if predictions is None:
@@ -73,18 +91,19 @@ def _log_lines(run, cfg, test_touch, n_examples, split_hash, seeds, agg, runtime
              f"split: {cfg['split']} (sha256 {split_hash})", f"mode: {cfg['mode']}",
              f"catalog: {cfg['catalog']}", f"test_touch: {str(test_touch).lower()}",
              f"examples: {n_examples}", f"sampling_seeds: {seeds}", f"runtime_s: {runtime:.1f}"]
+    fmt = lambda x: "na" if x is None else f"{x:.4f}"
     for part, ms in agg.items():
-        lines.append(f"[{part}] " + "  ".join(f"{m}={v['mean']:.4f} [{v['lo']:.4f},{v['hi']:.4f}]"
-                                              for m, v in ms.items()))
+        lines.append(f"[{part}] guardrail_n={ms['guardrail_n']}  " + "  ".join(
+            f"{m}={fmt(v['mean'])} [{fmt(v['lo'])},{fmt(v['hi'])}]" for m, v in ms.items() if isinstance(v, dict)))
     return lines
 
 
 def run_config(cfg, *, allow_dirty=False, sampling_seeds=10, test=False, repo="."):
     """Validate, run, score, write artifacts and append the leaderboard row. Returns the RunDir."""
-    test_touch = cfg["split"] == TEST_SPLIT
-    if test_touch and not test:
-        raise PermissionError(f"split {TEST_SPLIT} requires --test (logged as a test touch)")
     path = split_path(cfg["split"])
+    test_touch = is_test_split(path)
+    if test_touch and not test:
+        raise PermissionError(f"split {cfg['split']} is the {TEST_SPLIT} file; requires --test (logged test touch)")
     if not path.exists():
         raise FileNotFoundError(f"missing split file {path}")
     t0 = time.time()

@@ -43,7 +43,8 @@ def _git(repo, *args) -> str:
 
 def git_state(repo=".") -> dict:
     sha = _git(repo, "rev-parse", "HEAD").strip()
-    dirty = bool(_git(repo, "status", "--porcelain", "--untracked-files=no").strip())
+    # Tracked changes or untracked, non-ignored files both count: a new method file must be committed.
+    dirty = bool(_git(repo, "status", "--porcelain").strip())
     return {"sha": sha, "dirty": dirty}
 
 

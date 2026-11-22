@@ -10,7 +10,7 @@ import evaluation.run_context as rc
 import experiments.autoresearch.methods.baselines as baselines
 from autoresearch import leaderboard
 from evaluation.catalog_store import CatalogStore
-from evaluation.examples import Example, save_examples
+from evaluation.examples import Example, mask_inputs, save_examples
 from evaluation.run_context import RunContext
 from retrieval.gpu_rank import NumpyExactIndex
 
@@ -126,7 +126,7 @@ def _examples(split):
             hidden = frozenset(f"k{pid * 10 + j}" for j in range(n, 10))
             out.append(Example(f"{split}:{pid}:{n}", split, f"p{pid}", seeds,
                                tuple("k" + s[1:] for s in seeds), hidden,
-                               {"pid": pid, "n_seeds": n}))
+                               {"pid": pid, "n_seeds": n, "title": f"p{pid}", "reachable": 3}))
     return out
 
 
@@ -255,3 +255,69 @@ def test_baselines_gpu_matches_cpu(monkeypatch):
         out[name] = [f(exs, store, {}, ctx) for f in
                      (baselines.clap_text, baselines.seed_centroid, baselines.deployed_fusion)]
     assert out["cpu"] == out["gpu"]
+
+
+
+# ---- mode masking (fix 1) ---------------------------------------------------------------
+
+def _spy(seen):
+    def fn(exs, store, cfg, ctx):
+        seen.extend(exs)
+        return {e.example_id: list(range(60)) for e in exs}
+    return fn
+
+
+def test_seeds_mode_method_sees_no_prompt_or_labels(env, monkeypatch):
+    seen = []
+    monkeypatch.setattr(baselines, "spy", _spy(seen), raising=False)
+    _run(env, env["config"](method="experiments.autoresearch.methods.baselines:spy", mode="seeds"))
+    assert len(seen) == 8 and all(e.seed_ids and e.seed_keys for e in seen)
+    assert all(e.prompt is None and not e.hidden_keys for e in seen)
+    assert all(set(e.meta) == {"pid", "n_seeds"} for e in seen)       # no title (= prompt), no labels
+
+
+def test_prompt_mode_method_sees_no_seeds_but_scorer_drops_them(env, monkeypatch):
+    seen = []
+    monkeypatch.setattr(baselines, "spy", _spy(seen), raising=False)
+    run = _run(env, env["config"](method="experiments.autoresearch.methods.baselines:spy", mode="prompt"))
+    assert all(e.prompt and e.seed_ids == () and e.seed_keys == () and not e.hidden_keys for e in seen)
+    preds = run.read_json("predictions.json")["mpd-dev:0:5"]
+    assert len(preds) == 50 and not set(preds) & {f"k{j}" for j in range(5)}
+
+
+def test_mask_inputs_ytm_meta():
+    e = Example("ytm:1", "ytm-test", "p", ("a",), ("k1", "yt:v2"), frozenset({"h"}),
+                {"n_seeds": 5, "source_example_id": 1, "seed_video_ids": ["v1", "v2"], "reachable": 1,
+                 "video_ids": {"seeds": ["v1", "v2"], "hidden": ["v9"]}})
+    p = mask_inputs(e, "prompt")
+    assert p.prompt == "p" and p.seed_ids == () and p.seed_keys == () and not p.hidden_keys
+    assert p.meta == {"n_seeds": 5, "source_example_id": 1}
+    s = mask_inputs(e, "seeds")
+    assert s.prompt is None and s.seed_keys == e.seed_keys and s.meta["seed_video_ids"] == ["v1", "v2"]
+    b = mask_inputs(e, "both")
+    assert b.prompt == "p" and b.seed_ids == ("a",) and "video_ids" not in b.meta
+
+
+def test_deployed_fusion_seeds_mode_is_centroid_only_without_clap():
+    store = _store4()
+    e = Example("x", "mpd-dev", "q", ("c",), ("kc",), frozenset(), {})
+    both = _ctx(store, {"q": np.array([1, 0, 0], "float32")})
+    assert baselines.deployed_fusion([mask_inputs(e, "both")], store, {"k_out": 3}, both) == {"x": [0, 1, 3]}
+    no_clap = RunContext(store, encode_text=lambda ts: (_ for _ in ()).throw(AssertionError("CLAP")),
+                         direct_seeds={})
+    out = baselines.deployed_fusion([mask_inputs(e, "seeds")], store, {"k_out": 3}, no_clap)
+    assert out == {"x": [1, 0, 3]}
+
+
+# ---- test-split gate (fix 4) ------------------------------------------------------------
+
+def test_test_gate_catches_relative_paths_symlinks_and_copies(env):
+    import shutil
+    v1 = env["data"] / "splits" / "v1"
+    (v1 / "alias.jsonl").symlink_to(v1 / "ytm-test.jsonl")
+    shutil.copy(v1 / "ytm-test.jsonl", v1 / "copy.jsonl")
+    for split in ("../v1/ytm-test", "alias", "copy"):
+        with pytest.raises(SystemExit):
+            _run(env, env["config"](split=split))
+    assert leaderboard.read() == []
+    assert _run(env, env["config"](split="alias"), "--test").read_json("metrics.json")["test_touch"] is True

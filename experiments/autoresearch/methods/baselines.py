@@ -1,7 +1,9 @@
 """Reference methods: CLAP text, seed centroid, and the deployed text/seed fusion.
 
-Protocol: fn(examples, store, cfg, ctx) -> {example_id: ranked catalog rows}. Each method excludes
-seed catalog rows from the candidates and returns up to `k_out` rows with distinct, non-seed keys.
+Protocol: fn(examples, store, cfg, ctx) -> {example_id: ranked catalog rows}. Examples arrive
+mode-masked (`evaluation.examples.mask_inputs`). Each method excludes any seed catalog rows it is
+given and returns up to `k_out + n_seeds` rows with distinct, non-seed keys: in prompt mode seed
+keys are hidden from the method, and the scorer drops them before taking the top `k_out`.
 """
 import numpy as np
 
@@ -32,6 +34,11 @@ def distinct_rows(rows, store: CatalogStore, ex: Example, k: int) -> list[int]:
     return out
 
 
+def out_len(ex: Example, k_out: int) -> int:
+    """Rows to return so `k_out` survive the scorer's seed-key drop (seeds may be masked)."""
+    return k_out + int(ex.meta.get("n_seeds") or 0)
+
+
 def centroid(vectors: np.ndarray) -> np.ndarray | None:
     """Normalised mean, or None when there are no vectors or they cancel out."""
     if len(vectors) == 0:
@@ -53,8 +60,10 @@ def _search(queries: dict[str, np.ndarray], examples, store, ctx, k) -> dict[str
 
 def _rank_by(queries, examples, store, cfg, ctx) -> dict[str, list[int]]:
     k_out = cfg.get("k_out", K_OUT)
-    found = _search(queries, examples, store, ctx, k_out + cfg.get("fetch_slack", FETCH_SLACK))
-    return {e.example_id: distinct_rows(found.get(e.example_id, []), store, e, k_out) for e in examples}
+    fetch = max((out_len(e, k_out) for e in examples), default=k_out) + cfg.get("fetch_slack", FETCH_SLACK)
+    found = _search(queries, examples, store, ctx, fetch)
+    return {e.example_id: distinct_rows(found.get(e.example_id, []), store, e, out_len(e, k_out))
+            for e in examples}
 
 
 def _text_queries(examples, ctx) -> dict[str, np.ndarray]:
@@ -101,5 +110,5 @@ def deployed_fusion(examples: list[Example], store: CatalogStore, cfg: dict, ctx
         else:
             scores = vecs @ (t if t is not None else c)
         order = np.lexsort((rows, -scores))
-        out[e.example_id] = distinct_rows(rows[order], store, e, k_out)
+        out[e.example_id] = distinct_rows(rows[order], store, e, out_len(e, k_out))
     return out

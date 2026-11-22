@@ -47,3 +47,23 @@ def for_mode(examples, mode) -> list[Example]:
     need = {"prompt": (True, False), "seeds": (False, True), "both": (True, True)}[mode]
     return [e for e in examples
             if (not need[0] or e.prompt is not None) and (not need[1] or e.seed_ids or e.meta.get("seed_video_ids"))]
+
+
+METHOD_META = ("n_seeds", "pid", "source_example_id", "seed_video_ids")  # meta a method may see
+
+
+def mask_inputs(ex: Example, mode) -> Example:
+    """Copy of `ex` carrying only the inputs `mode` allows; the scorer keeps the original.
+
+    Always removed: hidden_keys and any meta outside METHOD_META (labels such as
+    meta["video_ids"]["hidden"], "reachable", and MPD meta["title"], which equals the prompt).
+    seeds mode: prompt=None. prompt mode: seed_ids=(), seed_keys=() and no seed_video_ids;
+    seed keys map to catalog rows and so count as seed inputs. Methods need not exclude
+    seeds: the scorer drops seed keys before taking the top 50, so return k_out + n_seeds rows.
+    both mode: every input kept.
+    """
+    allow_text, allow_seeds = {"prompt": (True, False), "seeds": (False, True), "both": (True, True)}[mode]
+    meta = {k: v for k, v in ex.meta.items() if k in METHOD_META and (allow_seeds or k != "seed_video_ids")}
+    return Example(ex.example_id, ex.split, ex.prompt if allow_text else None,
+                   ex.seed_ids if allow_seeds else (), ex.seed_keys if allow_seeds else (),
+                   frozenset(), meta)

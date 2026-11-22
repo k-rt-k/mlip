@@ -38,3 +38,25 @@ def test_leaderboard_roundtrip(tmp_path):
     p = tmp_path / "lb.jsonl"
     leaderboard.append({"a": 1}, p); leaderboard.append({"a": 2}, p)
     assert [r["a"] for r in leaderboard.read(p)] == [1, 2]
+
+
+def _cfg():
+    return {"name": "t", "method": "m", "split": "s", "mode": "seeds", "catalog": "full", "seed": 0}
+
+
+def test_start_run_refuses_untracked_file(tmp_path):
+    repo = _repo(tmp_path / "r"); (repo / "new_method.py").write_text("x")
+    try:
+        provenance.start_run(_cfg(), repo=repo, root=tmp_path / "runs"); raise AssertionError
+    except RuntimeError as e:
+        assert "dirty" in str(e)
+
+
+def test_start_run_allows_ignored_file(tmp_path):
+    repo = _repo(tmp_path / "r")
+    (repo / ".gitignore").write_text("*.log\n")
+    subprocess.run(["git", "-C", str(repo), "add", ".gitignore"], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "g"], check=True)
+    (repo / "out.log").write_text("x")
+    assert provenance.git_state(repo)["dirty"] is False
+    provenance.start_run(_cfg(), repo=repo, root=tmp_path / "runs")
