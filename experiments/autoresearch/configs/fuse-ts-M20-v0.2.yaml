@@ -1,0 +1,12 @@
+# fuse: title top-20 as pseudo seeds weight 0.2
+name: fuse-ts-M20-v0.2
+method: experiments.autoresearch.methods.fuse:title_seeds
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.3
+gamma: 0.5
+M: 20
+v: 0.2
