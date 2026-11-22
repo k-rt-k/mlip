@@ -21,10 +21,11 @@ _CACHE: dict = {}
 
 
 def normalize(title: str) -> str:
-    """Lowercase, drop emoji/punctuation (keep letters/digits), collapse whitespace."""
+    """Lowercase, drop emoji/punctuation (keep letters/digits), collapse whitespace; if nothing
+    is left (emoji-only title) keep the raw symbols so those titles still match each other."""
     t = unicodedata.normalize("NFKC", title).lower()
-    t = re.sub(r"[^\w\s]|_", " ", t)
-    return re.sub(r"\s+", " ", t).strip()
+    clean = re.sub(r"\s+", " ", re.sub(r"[^\w\s]|_", " ", t)).strip()
+    return clean or re.sub(r"\s+", "", t)   # emoji-only titles keep their symbols
 
 
 class TitleIndex:
@@ -57,8 +58,6 @@ class TitleIndex:
         Tt, rows, cols, vals = T.T.tocsc(), [], [], []
         for s in range(0, len(norm_titles), 32):
             sims = (vec.transform(norm_titles[s:s + 32]) @ Tt).toarray()
-            if len(self.uniq) and self.uniq[0] == "":
-                sims[:, 0] = 0   # empty normalised title
             for i, row in enumerate(sims):
                 top = np.argpartition(-row, m)[:m] if len(row) > m else np.arange(len(row))
                 for u in top[row[top] > 0]:
