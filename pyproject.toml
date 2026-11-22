@@ -25,6 +25,7 @@ gpu = [
     "pyarrow>=15",
     "scipy>=1.11",
     "scikit-learn>=1.4",
+    "matplotlib>=3.8",
 ]
 
 [tool.uv]
