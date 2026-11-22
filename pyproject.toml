@@ -15,9 +15,26 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest>=8,<9"]
+# Local GPU experiments (DGX: aarch64, CUDA 13). Install with `uv sync --group gpu`.
+gpu = [
+    "torch==2.14.1",
+    "transformers>=4.45",
+    "librosa>=0.10",
+    "pyyaml>=6",
+    "pandas>=2",
+    "pyarrow>=15",
+]
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "platform_machine == 'aarch64' and sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["spotify/tests", "youtube_music/tests", "llm/tests", "baselines/tests", "retrieval/tests", "experiments/retrieval", "evaluation_app/tests"]
