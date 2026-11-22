@@ -51,6 +51,26 @@ def build_lookup(source, output):
         temporary.unlink(missing_ok=True)
 
 
+def match_track(db, title, artists, duration):
+    """Unique (recording_key, catalog_id) for a title/artists/duration, else None."""
+    title = match_key(title)
+    if not title:
+        return None
+    matches = {}
+    for artist in map(match_key, artists):
+        if not artist:
+            continue
+        for row in db.execute("SELECT id, duration, isrc FROM tracks WHERE title_key = ? AND artist_key = ?",
+                              (title, artist)):
+            if duration and row["duration"] and abs(duration - row["duration"]) > 3:
+                continue
+            key = "isrc:" + row["isrc"] if row["isrc"] else "mpd:" + row["id"]
+            matches.setdefault(key, row["id"])
+            if len(matches) > 1:
+                return None
+    return next(iter(matches.items()), None)
+
+
 class Catalog:
     def __init__(self, index, lookup, seed_files=()):
         self.index = index
@@ -70,23 +90,8 @@ class Catalog:
 
     @lru_cache(maxsize=16384)
     def match(self, title, artists, duration):
-        title = match_key(title)
-        if not title:
-            return None
-        matches = {}
         with closing(readonly(self.lookup)) as db:
-            for artist in map(match_key, artists):
-                if not artist:
-                    continue
-                for row in db.execute("SELECT id, duration, isrc FROM tracks WHERE title_key = ? AND artist_key = ?",
-                                      (title, artist)):
-                    if duration and row["duration"] and abs(duration - row["duration"]) > 3:
-                        continue
-                    key = "isrc:" + row["isrc"] if row["isrc"] else "mpd:" + row["id"]
-                    matches.setdefault(key, row["id"])
-                    if len(matches) > 1:
-                        return None
-        return next(iter(matches.items()), None)
+            return match_track(db, title, artists, duration)
 
     def coverage(self, tracks):
         result = {}

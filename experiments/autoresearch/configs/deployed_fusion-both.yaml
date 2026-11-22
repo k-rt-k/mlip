@@ -1,0 +1,10 @@
+# Baseline: deployed_fusion in both mode (scored by python -m evaluation.run --config <this file>)
+name: deployed_fusion-both
+method: experiments.autoresearch.methods.baselines:deployed_fusion
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+candidate_k: 100
+text_weight: 0.8
