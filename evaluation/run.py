@@ -8,6 +8,8 @@ touch is logged to autoresearch/test_touches.jsonl before the method runs. Confi
 `catalog: pool` (YTM clip pool) exists for the parity check only and is refused here.
 """
 import argparse
+import dataclasses
+import hashlib
 import importlib
 import sys
 import time
@@ -19,7 +21,7 @@ from autoresearch import leaderboard
 from autoresearch.paths import data_path
 from autoresearch.provenance import config_hash, file_hash, load_config, seed_everything, start_run
 from evaluation.catalog_store import catalog_hash, load_catalog
-from evaluation.examples import for_mode, load_examples, mask_inputs
+from evaluation.examples import for_mode, load_examples, mask_inputs, opaque_id
 from evaluation.run_context import RunContext
 from evaluation.scoring import KS, META_FIELDS, aggregate, group_of, ranked_keys, score_example
 
@@ -46,6 +48,12 @@ def is_test_split(path) -> bool:
         if test.exists() and path.exists() and file_hash(path) == file_hash(test):
             return True
     return False
+
+
+def opaque_key(path) -> bytes:
+    """Harness-only key for opaque example ids. Differs from the published split hash, so the ids
+    cannot be recomputed from metrics.json, log.txt or the leaderboard."""
+    return hashlib.sha256(b"mlip-opaque-id\0" + Path(path).read_bytes()).digest()
 
 
 def resolve_method(spec: str):
@@ -75,19 +83,79 @@ def _average(runs: list[dict]) -> dict:
     return {eid: {m: _mean([r[eid][m] for r in runs]) for m in runs[0][eid]} for eid in runs[0]}
 
 
-def evaluate(method, examples, store, cfg, seeds, context=RunContext):
-    """Run `method` once per seed on mode-masked inputs and score against the originals.
-    Each seed reseeds random/numpy/torch and ctx.rng. Direct seed vectors are limited to the masked
-    examples' seed_video_ids. Returns (per_example, predictions of the first seed)."""
-    masked = [mask_inputs(e, cfg["mode"]) for e in examples]
-    allowed = frozenset(v for e in masked for v in e.meta.get("seed_video_ids") or ())
-    runs, predictions, ctx = [], None, None
+def _slices(examples):
+    """Group examples by meta n_seeds (None, e.g. prompt-only YTM, is its own slice), in sorted order.
+    Raises if a slice holds two examples of one group: siblings could leak answers into each other."""
+    by_n = {}
+    for e in examples:
+        by_n.setdefault(e.meta.get("n_seeds"), []).append(e)
+    out = []
+    for n in sorted(by_n, key=lambda n: (n is not None, n or 0)):
+        groups = [group_of(e) for e in by_n[n]]
+        if len(set(groups)) != len(groups):
+            raise ValueError(f"slice n_seeds={n} has two examples of one group")
+        out.append(by_n[n])
+    return out
+
+
+def _call_sliced(method, slices, store, cfg, ctxs, key, mode, shared):
+    """Call `method` per slice on masked examples (opaque ids, ordered by id) with that slice's own
+    context; return outputs keyed by original id."""
+    preds = {}
+    for sl, ctx in zip(slices, ctxs):
+        masked, back = [], {}
+        for e in sl:
+            m = dataclasses.replace(mask_inputs(e, mode), example_id=opaque_id(e.example_id, key))
+            if m.example_id in back:
+                raise ValueError("opaque id collision")
+            masked.append(m)
+            back[m.example_id] = e.example_id
+        masked.sort(key=lambda m: m.example_id)
+        out = method(masked, store, cfg, ctx)
+        _share(ctx, ctxs, shared)
+        unknown = [k for k in out if k not in back]
+        if unknown:
+            raise ValueError(f"method returned unknown example ids, e.g. {unknown[:3]}")
+        preds.update({back[k]: v for k, v in out.items()})
+    return preds
+
+
+def _slice_contexts(context, store, slices, mode):
+    """One context per slice, so `allowed_video_ids` / direct vectors hold only that slice's seeds."""
+    return [context(store, allowed_video_ids=frozenset(
+        v for e in sl for v in mask_inputs(e, mode).meta.get("seed_video_ids") or ())) for sl in slices]
+
+
+def _share(built, ctxs, shared):
+    """Reuse the expensive lazily built ranker and text encoder across the slice contexts."""
+    shared["ranker"] = shared.get("ranker") or getattr(built, "_ranker", None)
+    shared["encode"] = shared.get("encode") or built.encode_text
+    for c in ctxs:
+        if shared["ranker"] is not None and getattr(c, "_ranker", 1) is None:
+            c._ranker = shared["ranker"]
+        if shared["encode"] is not None and c.encode_text is None:
+            c.encode_text = shared["encode"]
+
+
+def evaluate(method, examples, store, cfg, seeds, *, key, context=RunContext):
+    """Run `method` once per seed and per n_seeds slice on mode-masked inputs with opaque ids, and
+    score against the originals. `key` (harness-only secret, e.g. the split hash) derives the ids.
+    Each seed reseeds random/numpy/torch and one rng shared by the slice contexts. Each slice has its
+    own context, so no run-wide seed-id set is visible. Returns (per_example, predictions of seed 1)."""
+    ids = [e.example_id for e in examples]
+    if len(set(ids)) != len(ids):
+        raise ValueError("duplicate example ids")
+    slices = _slices(examples)
+    shared, ctxs = {}, None
+    runs, predictions = [], None
     for s in seeds:
         seed_everything(s)
-        if ctx is None:   # share lazily built ranker/encoder across seeds
-            ctx = context(store, allowed_video_ids=allowed)
-        ctx.rng = np.random.default_rng(s)
-        preds = method(masked, store, cfg, ctx)
+        if ctxs is None:
+            ctxs = _slice_contexts(context, store, slices, cfg["mode"])
+        rng = np.random.default_rng(s)
+        for c in ctxs:
+            c.rng = rng
+        preds = _call_sliced(method, slices, store, cfg, ctxs, key, cfg["mode"], shared)
         _check(preds, examples, len(store.ids))
         runs.append({e.example_id: score_example(preds[e.example_id], store, e, KS) for e in examples})
         if predictions is None:
@@ -136,7 +204,7 @@ def run_config(cfg, *, allow_dirty=False, test=False, repo="."):
     store = load_catalog(cfg["catalog"])
     cat_hash = catalog_hash(cfg["catalog"])
     seeds = [cfg["seed"] + i for i in range(int(cfg.get("sampling_seeds", 1)))]
-    per_example, predictions = evaluate(resolve_method(cfg["method"]), examples, store, cfg, seeds)
+    per_example, predictions = evaluate(resolve_method(cfg["method"]), examples, store, cfg, seeds, key=opaque_key(path))
     agg = aggregate(per_example, n_boot=N_BOOT, seed=cfg["seed"], group_key="group")
     runtime = time.time() - t0
     run.write_json("predictions.json", predictions)

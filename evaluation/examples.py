@@ -1,5 +1,6 @@
 """Common evaluation example type shared by the MPD and YouTube Music harnesses."""
 import hashlib
+import hmac
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,7 +50,14 @@ def for_mode(examples, mode) -> list[Example]:
             if (not need[0] or e.prompt is not None) and (not need[1] or e.seed_ids or e.meta.get("seed_video_ids"))]
 
 
-METHOD_META = ("n_seeds", "pid", "source_example_id", "seed_video_ids")  # meta a method may see
+METHOD_META = ("n_seeds", "seed_video_ids")  # meta a method may see (no pid/source id: they pair siblings)
+
+
+def opaque_id(example_id: str, key) -> str:
+    """Deterministic id that hides the pid and n_seeds in `example_id`. `key` (str/bytes) is held by
+    the harness, never given to a method, so the id cannot be inverted by hashing candidates."""
+    key = key.encode() if isinstance(key, str) else key
+    return "x" + hmac.new(key, example_id.encode(), hashlib.sha256).hexdigest()[:16]
 
 
 def mask_inputs(ex: Example, mode) -> Example:
