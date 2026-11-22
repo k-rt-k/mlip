@@ -37,7 +37,7 @@ def cooc_scores(store, seeds, alpha=0.0, gamma=0.0):
         return None
     if gamma:
         u = u / lens ** gamma
-    sc = np.asarray(sp.csr_matrix(u) @ X).ravel()
+    sc = (sp.csr_matrix(u) @ X).toarray().ravel()
     if alpha:
         sc = sc / occ ** alpha
     sc[s] = 0
