@@ -44,6 +44,13 @@ Filesystem rules (methods and training code):
   (`cache/occurrences-train.npy`, stamped with the exclude-list, archive and id-list sha256s). Never use
   `mpd/catalog.sqlite` occurrences: they include held-out playlists.
 
+## Shared training data
+`evaluation.train_matrix.load_train_matrix(store.ids)` returns the binary training-playlist x track
+matrix (`X` CSR float32, plus row-aligned `titles`, `pids`, `modified_at`; `item_users()` gives `X.T`).
+It reads only `iter_train_playlists` (dev/test excluded) and caches `cache/train-matrix-<ids hash>.npz`,
+stamped with the exclude-list, archive and id-list sha256s. Build it for the full catalog once; get the
+sub catalog with `m.columns(rows)` (the sub rows' indices into full) instead of a second archive pass.
+
 ## Catalogs
 - `full`: the 1.03M-track MPD catalog (final numbers). `catalog_hash` = sha256 of `serving/index/catalog.json`.
 - `sub` (`mpd-sub`, 100k): the need-set (every seed/hidden song of mpd-dev, mpd-test and ytm-test
