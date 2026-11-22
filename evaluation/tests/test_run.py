@@ -230,17 +230,16 @@ def test_stochastic_seeds_are_recorded_and_averaged(env, monkeypatch):
             rng.permutation(80)
         want_draws.append(int(rng.integers(1 << 30)))
     assert baselines._draws == want_draws
-    # the average equals the mean of single-seed runs
+    # the average equals the mean of single-seed evaluations (same key and per-seed rng streams)
     from evaluation.examples import load_examples
-    from evaluation.scoring import score_example
     exs = load_examples(env["data"] / "splits" / "v1" / "mpd-dev.jsonl")
-    want = []
-    for s in (7, 8, 9):
-        ctx = RunContext(env["store"], rng=np.random.default_rng(s))
-        rows = _noisy(exs, env["store"], {}, ctx)[exs[0].example_id]
-        want.append(score_example(rows, env["store"], exs[0])["recall@50"])
-    got = run.read_json("per_example.json")[exs[0].example_id]["recall@50"]
-    assert got == pytest.approx(np.mean(want))
+    key = metrics["split_hash"]
+    singles = [run_mod.evaluate(_noisy, exs, env["store"], {"mode": "seeds", "seed": 7}, [s], key=key)[0]
+               for s in (7, 8, 9)]
+    got = run.read_json("per_example.json")
+    for e in exs:
+        assert got[e.example_id]["recall@50"] == pytest.approx(
+            np.mean([r[e.example_id]["recall@50"] for r in singles]))
 
 
 def test_method_missing_example_is_rejected(env, monkeypatch):
@@ -419,12 +418,12 @@ def test_direct_seed_vectors_scoped_to_run_inputs(monkeypatch):
             ctx.seed_vectors(e)
         grabbed.append(ctx)
         return {e.example_id: list(range(60)) for e in exs}
-    run_mod.evaluate(spy, [ex], store, {"mode": "seeds", "seed": 0}, [0])
+    run_mod.evaluate(spy, [ex], store, {"mode": "seeds", "seed": 0}, [0], key="k")
     ctx = grabbed[0]
     assert set(ctx._direct()) == {"s1", "s2"}
     flat = [v for v in vars(ctx).values() if isinstance(v, dict)]
     assert all("hidden9" not in d and "other" not in d for d in flat)
     grabbed.clear()
-    run_mod.evaluate(spy, [ex], store, {"mode": "prompt", "seed": 0}, [0])
+    run_mod.evaluate(spy, [ex], store, {"mode": "prompt", "seed": 0}, [0], key="k")
     assert grabbed[0]._direct() == {}
 

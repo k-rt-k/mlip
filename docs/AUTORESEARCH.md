@@ -35,10 +35,14 @@ drops seed keys before taking the top 50, so methods return `k_out + n_seeds` ro
 Method protocol:
 - `evaluate` calls the method once per `meta["n_seeds"]` slice (examples without `n_seeds` form their
   own slice), so the 5- and 20-seed examples of one playlist never share a call (asserted; a slice with
-  two examples of one group raises). Example ids are opaque (`x` + hash of seed and original id) and
-  `pid` / `source_example_id` are not in `meta`; outputs are mapped back to the originals for scoring.
+  two examples of one group raises). Example ids are opaque and deterministic, and each slice is ordered by
+  opaque id; `pid` / `source_example_id` are not in `meta`. Each slice gets its own `ctx`, whose
+  `allowed_video_ids` and direct seed vectors cover only that slice's seeds. Outputs are mapped back to
+  the originals for scoring.
 - Methods must be per-example pure: no information may flow between the examples of one call (no
-  transductive pooling of other examples' seeds, no cross-example statistics).
+  transductive pooling of other examples' seeds, no cross-example statistics). Methods keep no
+  input-derived state across calls (no caching keyed by example content on `ctx` or in module globals);
+  caches of catalog-derived data and models are fine.
 - GPU-using experiments wrap their GPU work in `autoresearch.gpu_lock.gpu_slot("train" | "infer")`
   (capacity 1 train + 2 infer; waits, `timeout=` raises `TimeoutError`).
 

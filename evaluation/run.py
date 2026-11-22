@@ -91,16 +91,21 @@ def _slices(examples):
     return out
 
 
-def _call_sliced(method, slices, store, cfg, ctx, salt, mode):
-    """Call `method` per slice on masked examples with opaque ids; return outputs keyed by original id."""
+def _call_sliced(method, slices, store, cfg, ctxs, key, mode, shared):
+    """Call `method` per slice on masked examples (opaque ids, ordered by id) with that slice's own
+    context; return outputs keyed by original id."""
     preds = {}
-    for sl in slices:
+    for sl, ctx in zip(slices, ctxs):
         masked, back = [], {}
         for e in sl:
-            m = dataclasses.replace(mask_inputs(e, mode), example_id=opaque_id(e.example_id, salt))
+            m = dataclasses.replace(mask_inputs(e, mode), example_id=opaque_id(e.example_id, key))
+            if m.example_id in back:
+                raise ValueError("opaque id collision")
             masked.append(m)
             back[m.example_id] = e.example_id
+        masked.sort(key=lambda m: m.example_id)
         out = method(masked, store, cfg, ctx)
+        _share(ctx, ctxs, shared)
         unknown = [k for k in out if k not in back]
         if unknown:
             raise ValueError(f"method returned unknown example ids, e.g. {unknown[:3]}")
@@ -108,21 +113,42 @@ def _call_sliced(method, slices, store, cfg, ctx, salt, mode):
     return preds
 
 
-def evaluate(method, examples, store, cfg, seeds, context=RunContext):
+def _slice_contexts(context, store, slices, mode):
+    """One context per slice, so `allowed_video_ids` / direct vectors hold only that slice's seeds."""
+    return [context(store, allowed_video_ids=frozenset(
+        v for e in sl for v in mask_inputs(e, mode).meta.get("seed_video_ids") or ())) for sl in slices]
+
+
+def _share(built, ctxs, shared):
+    """Reuse the expensive lazily built ranker and text encoder across the slice contexts."""
+    shared["ranker"] = shared.get("ranker") or getattr(built, "_ranker", None)
+    shared["encode"] = shared.get("encode") or built.encode_text
+    for c in ctxs:
+        if shared["ranker"] is not None and getattr(c, "_ranker", 1) is None:
+            c._ranker = shared["ranker"]
+        if shared["encode"] is not None and c.encode_text is None:
+            c.encode_text = shared["encode"]
+
+
+def evaluate(method, examples, store, cfg, seeds, *, key, context=RunContext):
     """Run `method` once per seed and per n_seeds slice on mode-masked inputs with opaque ids, and
-    score against the originals. Each seed reseeds random/numpy/torch and ctx.rng once. Direct seed
-    vectors are limited to the masked examples' seed_video_ids.
-    Returns (per_example, predictions of the first seed)."""
+    score against the originals. `key` (harness-only secret, e.g. the split hash) derives the ids.
+    Each seed reseeds random/numpy/torch and one rng shared by the slice contexts. Each slice has its
+    own context, so no run-wide seed-id set is visible. Returns (per_example, predictions of seed 1)."""
+    ids = [e.example_id for e in examples]
+    if len(set(ids)) != len(ids):
+        raise ValueError("duplicate example ids")
     slices = _slices(examples)
-    salt = cfg.get("seed", 0)
-    allowed = frozenset(v for e in examples for v in mask_inputs(e, cfg["mode"]).meta.get("seed_video_ids") or ())
-    runs, predictions, ctx = [], None, None
+    shared, ctxs = {}, None
+    runs, predictions = [], None
     for s in seeds:
         seed_everything(s)
-        if ctx is None:   # share lazily built ranker/encoder across seeds
-            ctx = context(store, allowed_video_ids=allowed)
-        ctx.rng = np.random.default_rng(s)
-        preds = _call_sliced(method, slices, store, cfg, ctx, salt, cfg["mode"])
+        if ctxs is None:
+            ctxs = _slice_contexts(context, store, slices, cfg["mode"])
+        rng = np.random.default_rng(s)
+        for c in ctxs:
+            c.rng = rng
+        preds = _call_sliced(method, slices, store, cfg, ctxs, key, cfg["mode"], shared)
         _check(preds, examples, len(store.ids))
         runs.append({e.example_id: score_example(preds[e.example_id], store, e, KS) for e in examples})
         if predictions is None:
@@ -171,7 +197,7 @@ def run_config(cfg, *, allow_dirty=False, test=False, repo="."):
     store = load_catalog(cfg["catalog"])
     cat_hash = catalog_hash(cfg["catalog"])
     seeds = [cfg["seed"] + i for i in range(int(cfg.get("sampling_seeds", 1)))]
-    per_example, predictions = evaluate(resolve_method(cfg["method"]), examples, store, cfg, seeds)
+    per_example, predictions = evaluate(resolve_method(cfg["method"]), examples, store, cfg, seeds, key=split_hash)
     agg = aggregate(per_example, n_boot=N_BOOT, seed=cfg["seed"], group_key="group")
     runtime = time.time() - t0
     run.write_json("predictions.json", predictions)
