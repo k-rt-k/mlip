@@ -1,6 +1,7 @@
 """Write MANIFEST.json ([{path, bytes, sha256}], sorted) for a data root.
 
-Usage: python scripts/babel/manifest.py DIR   (skips autoresearch/ and previews/)
+Usage: python scripts/babel/manifest.py DIR   (skips autoresearch/, previews/ and cache/:
+ the cache grows with every new text vector and would change the hash recorded in run provenance)
 """
 import json
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from autoresearch.provenance import file_hash  # noqa: E402
 
-SKIP = {"autoresearch", "previews"}
+SKIP = {"autoresearch", "previews", "cache"}
 
 
 def build(root: Path) -> list[dict]:

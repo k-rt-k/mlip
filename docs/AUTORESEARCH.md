@@ -32,6 +32,16 @@ Hidden songs and answer labels in `meta` are always stripped; the scorer keeps t
 drops seed keys before taking the top 50, so methods return `k_out + n_seeds` rows.
 `ctx.seed_vectors` uses direct YTM CLAP vectors only for the current run's seed video ids.
 
+Method protocol:
+- `evaluate` calls the method once per `meta["n_seeds"]` slice (examples without `n_seeds` form their
+  own slice), so the 5- and 20-seed examples of one playlist never share a call (asserted; a slice with
+  two examples of one group raises). Example ids are opaque (`x` + hash of seed and original id) and
+  `pid` / `source_example_id` are not in `meta`; outputs are mapped back to the originals for scoring.
+- Methods must be per-example pure: no information may flow between the examples of one call (no
+  transductive pooling of other examples' seeds, no cross-example statistics).
+- GPU-using experiments wrap their GPU work in `autoresearch.gpu_lock.gpu_slot("train" | "infer")`
+  (capacity 1 train + 2 infer; waits, `timeout=` raises `TimeoutError`).
+
 On MPD the "prompt" is the playlist title and the answers are the rest of that playlist, so MPD
 prompt mode is title-conditioned continuation, not a free-text request like the YTM prompts.
 

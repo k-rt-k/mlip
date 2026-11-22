@@ -8,6 +8,7 @@ touch is logged to autoresearch/test_touches.jsonl before the method runs. Confi
 `catalog: pool` (YTM clip pool) exists for the parity check only and is refused here.
 """
 import argparse
+import dataclasses
 import importlib
 import sys
 import time
@@ -19,7 +20,7 @@ from autoresearch import leaderboard
 from autoresearch.paths import data_path
 from autoresearch.provenance import config_hash, file_hash, load_config, seed_everything, start_run
 from evaluation.catalog_store import catalog_hash, load_catalog
-from evaluation.examples import for_mode, load_examples, mask_inputs
+from evaluation.examples import for_mode, load_examples, mask_inputs, opaque_id
 from evaluation.run_context import RunContext
 from evaluation.scoring import KS, META_FIELDS, aggregate, group_of, ranked_keys, score_example
 
@@ -75,19 +76,53 @@ def _average(runs: list[dict]) -> dict:
     return {eid: {m: _mean([r[eid][m] for r in runs]) for m in runs[0][eid]} for eid in runs[0]}
 
 
+def _slices(examples):
+    """Group examples by meta n_seeds (None, e.g. prompt-only YTM, is its own slice), in sorted order.
+    Raises if a slice holds two examples of one group: siblings could leak answers into each other."""
+    by_n = {}
+    for e in examples:
+        by_n.setdefault(e.meta.get("n_seeds"), []).append(e)
+    out = []
+    for n in sorted(by_n, key=lambda n: (n is not None, n or 0)):
+        groups = [group_of(e) for e in by_n[n]]
+        if len(set(groups)) != len(groups):
+            raise ValueError(f"slice n_seeds={n} has two examples of one group")
+        out.append(by_n[n])
+    return out
+
+
+def _call_sliced(method, slices, store, cfg, ctx, salt, mode):
+    """Call `method` per slice on masked examples with opaque ids; return outputs keyed by original id."""
+    preds = {}
+    for sl in slices:
+        masked, back = [], {}
+        for e in sl:
+            m = dataclasses.replace(mask_inputs(e, mode), example_id=opaque_id(e.example_id, salt))
+            masked.append(m)
+            back[m.example_id] = e.example_id
+        out = method(masked, store, cfg, ctx)
+        unknown = [k for k in out if k not in back]
+        if unknown:
+            raise ValueError(f"method returned unknown example ids, e.g. {unknown[:3]}")
+        preds.update({back[k]: v for k, v in out.items()})
+    return preds
+
+
 def evaluate(method, examples, store, cfg, seeds, context=RunContext):
-    """Run `method` once per seed on mode-masked inputs and score against the originals.
-    Each seed reseeds random/numpy/torch and ctx.rng. Direct seed vectors are limited to the masked
-    examples' seed_video_ids. Returns (per_example, predictions of the first seed)."""
-    masked = [mask_inputs(e, cfg["mode"]) for e in examples]
-    allowed = frozenset(v for e in masked for v in e.meta.get("seed_video_ids") or ())
+    """Run `method` once per seed and per n_seeds slice on mode-masked inputs with opaque ids, and
+    score against the originals. Each seed reseeds random/numpy/torch and ctx.rng once. Direct seed
+    vectors are limited to the masked examples' seed_video_ids.
+    Returns (per_example, predictions of the first seed)."""
+    slices = _slices(examples)
+    salt = cfg.get("seed", 0)
+    allowed = frozenset(v for e in examples for v in mask_inputs(e, cfg["mode"]).meta.get("seed_video_ids") or ())
     runs, predictions, ctx = [], None, None
     for s in seeds:
         seed_everything(s)
         if ctx is None:   # share lazily built ranker/encoder across seeds
             ctx = context(store, allowed_video_ids=allowed)
         ctx.rng = np.random.default_rng(s)
-        preds = method(masked, store, cfg, ctx)
+        preds = _call_sliced(method, slices, store, cfg, ctx, salt, cfg["mode"])
         _check(preds, examples, len(store.ids))
         runs.append({e.example_id: score_example(preds[e.example_id], store, e, KS) for e in examples})
         if predictions is None:

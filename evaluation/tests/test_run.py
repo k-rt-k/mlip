@@ -221,7 +221,15 @@ def test_stochastic_seeds_are_recorded_and_averaged(env, monkeypatch):
     run = _run(env, cfg)
     metrics = run.read_json("metrics.json")
     assert metrics["sampling_seeds"] == [7, 8, 9]
-    assert baselines._draws == [int(np.random.default_rng(s).integers(1 << 30)) for s in (7, 8, 9)]
+    # one reseed per sampling seed; the two n_seeds slices (2 then 5) continue the same rng stream
+    want_draws = []
+    for s in (7, 8, 9):
+        rng = np.random.default_rng(s)
+        want_draws.append(int(rng.integers(1 << 30)))
+        for _ in range(4):
+            rng.permutation(80)
+        want_draws.append(int(rng.integers(1 << 30)))
+    assert baselines._draws == want_draws
     # the average equals the mean of single-seed runs
     from evaluation.examples import load_examples
     from evaluation.scoring import score_example
@@ -284,7 +292,7 @@ def test_seeds_mode_method_sees_no_prompt_or_labels(env, monkeypatch):
     _run(env, env["config"](method="experiments.autoresearch.methods.baselines:spy", mode="seeds"))
     assert len(seen) == 8 and all(e.seed_ids and e.seed_keys for e in seen)
     assert all(e.prompt is None and not e.hidden_keys for e in seen)
-    assert all(set(e.meta) == {"pid", "n_seeds"} for e in seen)       # no title (= prompt), no labels
+    assert all(set(e.meta) == {"n_seeds"} for e in seen)       # no pid, title (= prompt) or labels
 
 
 def test_prompt_mode_method_sees_no_seeds_but_scorer_drops_them(env, monkeypatch):
@@ -302,7 +310,7 @@ def test_mask_inputs_ytm_meta():
                  "video_ids": {"seeds": ["v1", "v2"], "hidden": ["v9"]}})
     p = mask_inputs(e, "prompt")
     assert p.prompt == "p" and p.seed_ids == () and p.seed_keys == () and not p.hidden_keys
-    assert p.meta == {"n_seeds": 5, "source_example_id": 1}
+    assert p.meta == {"n_seeds": 5}
     s = mask_inputs(e, "seeds")
     assert s.prompt is None and s.seed_keys == e.seed_keys and s.meta["seed_video_ids"] == ["v1", "v2"]
     b = mask_inputs(e, "both")
@@ -381,7 +389,7 @@ def test_each_sampling_seed_reseeds_numpy_and_torch(env, monkeypatch):
     for s in (7, 8):
         np.random.seed(s); torch.manual_seed(s)
         want.append((int(np.random.randint(1 << 30)), int(torch.randint(1 << 30, (1,)))))
-    assert seen == want
+    assert seen[::2] == want and len(seen) == 4   # reseeded once per sampling seed, not per slice
 
 
 def test_test_touch_logged_before_method_runs(env, monkeypatch):
@@ -419,3 +427,4 @@ def test_direct_seed_vectors_scoped_to_run_inputs(monkeypatch):
     grabbed.clear()
     run_mod.evaluate(spy, [ex], store, {"mode": "prompt", "seed": 0}, [0])
     assert grabbed[0]._direct() == {}
+
