@@ -1,0 +1,12 @@
+# pop_rerank (seeds): popularity rerank grid point
+name: pop-rerank-seeds-can1000-bet1.0-pop100
+method: experiments.autoresearch.methods.pop:pop_rerank
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+query: centroid
+candidate_k: 1000
+beta: 1.0
+pop_floor: 100

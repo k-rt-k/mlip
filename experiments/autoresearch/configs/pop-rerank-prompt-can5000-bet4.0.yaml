@@ -1,0 +1,11 @@
+# pop_rerank (prompt): popularity rerank grid point
+name: pop-rerank-prompt-can5000-bet4.0
+method: experiments.autoresearch.methods.pop:pop_rerank
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+query: text
+candidate_k: 5000
+beta: 4.0

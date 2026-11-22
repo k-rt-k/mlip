@@ -1,0 +1,12 @@
+# pop_rerank (both): popularity rerank grid point
+name: pop-rerank-both-can20000-bet8.0
+method: experiments.autoresearch.methods.pop:pop_rerank
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+query: fusion
+candidate_k: 20000
+beta: 8.0
+text_weight: 0.8

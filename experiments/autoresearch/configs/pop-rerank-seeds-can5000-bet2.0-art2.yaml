@@ -1,0 +1,12 @@
+# pop_rerank (seeds): popularity rerank grid point
+name: pop-rerank-seeds-can5000-bet2.0-art2
+method: experiments.autoresearch.methods.pop:pop_rerank
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+query: centroid
+candidate_k: 5000
+beta: 2.0
+artist_cap: 2
