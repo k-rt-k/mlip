@@ -23,15 +23,12 @@ def ex(seed_ids, seed_keys, hidden):
 
 
 def brute(q, e, store):
+    """Key-level rank by the scorer's own order: position in scoring.ranked_keys over all (-score, row) rows."""
+    from evaluation.scoring import ranked_keys
     s = store.vectors @ q
-    bad = {store.row_of[i] for i in e.seed_ids} | {r for r, k in enumerate(store.keys) if k in e.seed_keys}
-    live = [r for r in range(len(s)) if r not in bad]
-    order = sorted(live, key=lambda r: (-s[r], r))
-    out = {}
-    for k in e.hidden_keys:
-        pos = [i for i, r in enumerate(order) if store.keys[r] == k]
-        out[k] = pos[0] + 1 if pos else None
-    return out
+    order = sorted(range(len(s)), key=lambda r: (-s[r], r))
+    keys = ranked_keys(order, store, e)
+    return {k: keys.index(k) + 1 if k in keys else None for k in e.hidden_keys}
 
 
 @pytest.fixture
@@ -52,11 +49,29 @@ def test_matches_bruteforce_numpy(case):
     assert got[1]["k7"] is None and got[1]["k3"] is not None
 
 
+def test_rank_le_k_agrees_with_scorer_hit_at_k(case):
+    from evaluation.scoring import ranked_keys
+    store, exs, q = case
+    got = hidden_ranks(q, exs, store, device="cpu")
+    for i, e in enumerate(exs):
+        order = [int(r) for r in np.argsort(-(store.vectors @ q[i]), kind="stable")]
+        for k in (1, 3, 5, 10, 30):
+            top = set(ranked_keys(order, store, e, k))
+            assert {h for h, r in got[i].items() if r is not None and r <= k} == top & e.hidden_keys
+
+
+def test_duplicate_keys_above_hidden_count_once(case):
+    store, _, _ = case
+    # q = row 5's vector: rows 5/15/30 share key k5 and rank at top by row; k3 must not be pushed down by them.
+    r = hidden_ranks(store.vectors[5:6], [ex([], [], ["k5", "k6"])], store, device="cpu")[0]
+    assert r == brute(store.vectors[5], ex([], [], ["k5", "k6"]), store) and r["k5"] == 1
+
+
 def test_ties_lower_row_first(case):
     store, _, _ = case
-    # q = vector of rows 3/7/20 (identical): their scores tie; k3 (rows 3,7) ranks 1, row 20 ('k20') ranks 3.
+    # rows 3/7/20 tie; rows 3,7 share key k3 (counted once) so k3 ranks 1 and k20 ranks 2.
     r = hidden_ranks(store.vectors[3:4], [ex([], [], ["k3", "k20"])], store, device="cpu")[0]
-    assert r == {"k3": 1, "k20": 3}
+    assert r == {"k3": 1, "k20": 2}
 
 
 def test_batches(case, monkeypatch):

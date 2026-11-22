@@ -99,12 +99,16 @@ def catalog_file(kind: str, data=None):
 POOL_FILES = ("clap.npz", "seed-youtube-clap.npz")
 
 
-def catalog_hash(kind: str, data=None) -> str | None:
-    """sha256 of the identifying file; "full+pool": sha256 over catalog.json's hash and each pool npz's hash."""
+def catalog_hash(kind: str, data=None, **key_inputs) -> str | None:
+    """sha256 of the identifying file; "full+pool": sha256 over the hashes of catalog.json, the pool npz
+    files and every file deciding the pool keys (deezer_map, lookup db, YTM dataset, references).
+    None when a needed file is missing (no pool npz at all counts as missing)."""
     root = data_path() if data is None else data
     if kind == "full+pool":
-        parts = [catalog_file("full", root)] + [root / "ytm-eval" / n for n in POOL_FILES if (root / "ytm-eval" / n).exists()]
-        if not parts[0].exists():
+        from evaluation.pool_keys import key_input_files
+        pool = [root / "ytm-eval" / n for n in POOL_FILES if (root / "ytm-eval" / n).exists()]
+        parts = [catalog_file("full", root)] + pool + key_input_files(root, **key_inputs)
+        if not pool or not all(p.exists() for p in parts):
             return None
         return hashlib.sha256("\n".join(file_hash(p) for p in parts).encode()).hexdigest()
     path = catalog_file(kind, root)
@@ -143,11 +147,17 @@ def _pool(root):
                         {i: r for r, i in enumerate(ids)})
 
 
-def _with_pool(store, pool):
-    """`store` followed by the pool rows whose recording key is absent from `store`."""
-    have = set(store.keys)
-    add = [r for r, k in enumerate(pool.keys) if k not in have]
+def _with_pool(store, pool, keys):
+    """`store` followed by pool rows (first per key) whose ytm_test recording key (`keys`, per pool row)
+    is absent from `store`. Peak memory ~2x the full matrix (concatenate copies it)."""
+    seen = set(store.keys)
+    add = []
+    for r, k in enumerate(keys):
+        if k not in seen:
+            seen.add(k)
+            add.append(r)
     pool = pool.subset(add)
+    pool.keys = [keys[r] for r in add]
     ids = store.ids + pool.ids
     return CatalogStore(ids, np.concatenate([store.vectors, pool.vectors]), store.keys + pool.keys,
                         np.concatenate([store.occurrences, pool.occurrences]), store.artists + pool.artists,
@@ -169,9 +179,11 @@ def load_direct_seed_vectors(data=None) -> dict[str, np.ndarray]:
     return out
 
 
-def load_catalog(kind="full", *, data=None, expect_total=FULL_TOTAL) -> CatalogStore:
+def load_catalog(kind="full", *, data=None, expect_total=FULL_TOTAL, **key_inputs) -> CatalogStore:
     """kind: "full" (1.03M MPD), "sub" (mpd-sub.json subset, full order), "pool" (YTM clips) or
-    "full+pool" (full, then pool rows whose key is not in full; added rows have occurrences 0)."""
+    "full+pool" (full, then pool rows keyed by `pool_keys.video_keys` (the ytm_test keyer) whose key is not
+    in full; added rows have occurrences 0). `key_inputs` (dataset, references, deezer_map, lookup) override
+    the default key files. Keying reads YTM track metadata, incl. held-out songs."""
     root = data_path() if data is None else data
     if kind == "pool":
         return _pool(root)
@@ -179,7 +191,10 @@ def load_catalog(kind="full", *, data=None, expect_total=FULL_TOTAL) -> CatalogS
     if kind == "full":
         return store
     if kind == "full+pool":
-        return _with_pool(store, _pool(root))
+        from evaluation.pool_keys import video_keys   # lazy: ytm_test imports this module
+        pool = _pool(root)
+        keys = video_keys([i[3:] for i in pool.ids], store, root, **key_inputs)
+        return _with_pool(store, pool, [keys[i[3:]] for i in pool.ids])
     if kind != "sub":
         raise ValueError(f"unknown catalog kind: {kind}")
     keep = set(json.loads((root / "splits" / "v1" / "mpd-sub.json").read_text()))

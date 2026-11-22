@@ -37,21 +37,30 @@ def test_load_eras_and_rows(tmp_path):
     pd.DataFrame([
         ("catalog:a1", "catalog", "a1", None, 2012, None, 2012, "2010-13"),
         ("catalog:a9", "catalog", "a9", None, 2008, "2008-05-01", 2008, "<=2009"),   # same key as a1
+        ("catalog:c3", "catalog", "c3", None, 2005, None, 2005, "<=2009"),           # same key as the row below
         ("catalog:b2", "catalog", "b2", None, None, None, None, None),
-        ("catalog:c3", "catalog", "c3", None, 2015, "2019-01-01", 2019, "2018-20"),
+        ("catalog:c3x", "catalog", "c3", None, 2005, "2019-01-01", 2019, "2018-20"),
         ("eval:v1", "eval", None, "v1", 2015, "2016-03-03", 2016, "2014-17"),        # keys to c3's isrc
         ("eval:v2", "eval", None, "v2", None, "2022-01-01", 2022, "2021+"),          # title-matches b2
         ("eval:v3", "eval", None, "v3", 1999, None, 1999, "<=2009"),                 # no match: yt:v3
     ], columns=["key", "source", "catalog_id", "video_id", "isrc_year", "deezer_date", "year", "era"]
     ).to_parquet(tmp_path / "eras" / "eras.parquet", index=False)
 
-    eras = load_eras(tmp_path, store=store, dataset=tmp_path / "ds.json", references=tmp_path / "ref.json",
-                     deezer_map=tmp_path / "deezer.json", lookup=tmp_path / "lookup.sqlite")
+    touches = tmp_path / "autoresearch" / "test_touches.jsonl"
+    cat = load_eras(tmp_path, store=store)                 # default: catalog rows only, no touch, no eval files read
+    assert not touches.exists()
+    assert set(cat.index) == {"isrc:USAAA0000001", "mpd:b2", "isrc:USAAA0000003"}
+    assert cat.loc["isrc:USAAA0000003"].deezer_year == 2019 and pd.isna(cat.loc["mpd:b2"].year)
+    eras = load_eras(tmp_path, store=store, include_eval=True, dataset=tmp_path / "ds.json",
+                     references=tmp_path / "ref.json", deezer_map=tmp_path / "deezer.json",
+                     lookup=tmp_path / "lookup.sqlite")
+    t = [json.loads(line) for line in touches.read_text().splitlines()]
+    assert len(t) == 1 and t[0]["event"] == "test_touch" and t[0]["name"] == "era_lookup" and t[0]["split"] == "ytm-test"
     assert list(eras.columns) == ["isrc_year", "deezer_year", "year", "era_isrc", "era_deezer", "era"]
     a = eras.loc["isrc:USAAA0000001"]                      # duplicate key: earliest of each column
     assert (a.isrc_year, a.year, a.era, a.era_isrc, a.deezer_year, a.era_deezer) == (2008, 2008, "<=2009", "<=2009", 2008, "<=2009")
     c = eras.loc["isrc:USAAA0000003"]                      # catalog + eval row merge
-    assert (c.isrc_year, c.deezer_year, c.year, c.era_deezer) == (2015, 2016, 2016, "2014-17")
+    assert (c.isrc_year, c.deezer_year, c.year, c.era_deezer, c.era) == (2005, 2016, 2016, "2014-17", "2014-17")  # year = deezer if known (not min of year)
     b = eras.loc["mpd:b2"]
     assert b.year == 2022 and b.era == "2021+" and pd.isna(b.isrc_year) and b.era_isrc is None
     assert eras.loc["yt:v3"].era == "<=2009"

@@ -1,7 +1,9 @@
-"""Exact rank of each hidden recording among the catalog rows a method may return.
+"""Exact key-level rank of each hidden recording among the catalog rows a method may return.
 
-Same candidate set and tie-break as `retrieval.gpu_rank` (seed rows/keys excluded, lower row wins
-ties), scored in exact fp32 (GPU torch when available, numpy otherwise; TF32 off).
+Candidate set and tie-break as `retrieval.gpu_rank` (seed rows/keys excluded, lower row wins ties),
+scored in exact fp32 (GPU torch when available, numpy otherwise; TF32 off). Rank = 1 + the number of
+distinct eligible recording keys whose best row beats the hidden key's best row, i.e. the position in
+`scoring._ranked` order, so `rank <= k` agrees with hit@k.
 """
 import numpy as np
 
@@ -28,15 +30,22 @@ def _excluded(ex, store, rows_of):
     return sorted(rows)
 
 
-def _rank_of_key(s, rows, drop):
-    """1-based rank of the best row in `rows` (minus `drop`) within score row `s`; None if none left."""
+def _unique_count(codes, mask, torch):
+    sel = codes[mask]
+    return int(torch.unique(sel).numel() if torch is not None else np.unique(sel).size)
+
+
+def _rank_of_key(s, rows, drop, codes, torch):
+    """1-based key-level rank of the best row in `rows` (minus `drop`) within score row `s`; None if none left."""
     rows = [r for r in rows if r not in drop]
     if not rows:
         return None
     vals = np.asarray(s[rows].cpu() if hasattr(s, "cpu") else s[rows])
     best = rows[int(np.argmax(vals))]          # argmax takes the first max; rows ascend => lower row
     sv = s[best]
-    return int((s > sv).sum()) + int((s[:best] == sv).sum()) + 1
+    above = s > sv
+    above[:best] |= s[:best] == sv             # equal score at a lower row also ranks first
+    return _unique_count(codes, above, torch) + 1
 
 
 def hidden_ranks(queries, examples, store, *, device=None):
@@ -47,6 +56,10 @@ def hidden_ranks(queries, examples, store, *, device=None):
     for r, k in enumerate(store.keys):
         rows_of.setdefault(k, []).append(r)
     torch, dev = _backend(device)
+    uniq = {k: n for n, k in enumerate(dict.fromkeys(store.keys))}
+    codes = np.fromiter((uniq[k] for k in store.keys), dtype=np.int64, count=len(store.keys))
+    if torch is not None:
+        codes = torch.as_tensor(codes).to(dev)
     if torch is None:
         mat = np.ascontiguousarray(store.vectors, dtype="float32")
     else:
@@ -71,7 +84,7 @@ def hidden_ranks(queries, examples, store, *, device=None):
                 if drop:
                     s[drop] = -np.inf
                 dset = set(drop)
-                out.append({k: _rank_of_key(s, rows_of.get(k, []), dset) for k in sorted(ex.hidden_keys)})
+                out.append({k: _rank_of_key(s, rows_of.get(k, []), dset, codes, torch) for k in sorted(ex.hidden_keys)})
     finally:
         if mm is not None:
             mm.allow_tf32 = prev
