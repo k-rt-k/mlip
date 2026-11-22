@@ -1,0 +1,8 @@
+# Sanity floor: global top-popular tracks, ignores inputs
+name: pop-popular-prompt
+method: experiments.autoresearch.methods.pop:popular
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
