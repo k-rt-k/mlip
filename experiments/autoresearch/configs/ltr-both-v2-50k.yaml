@@ -1,4 +1,4 @@
-# ltr: feature set 2 (relative features), 50k first-N train playlists, 400 iters lr 0.08 127 leaves
+# ltr: feature set 2 (relative features over mode candidates), 50k first-N train playlists, 400 iters lr 0.08 127 leaves
 name: ltr-both-v2-50k
 method: experiments.autoresearch.methods.ltr:ltr
 split: mpd-dev
@@ -6,4 +6,4 @@ mode: both
 catalog: full
 seed: 0
 k_out: 50
-checkpoint: autoresearch/checkpoints/ltr-170a5ed711f5
+checkpoint: autoresearch/checkpoints/ltr-51e29fb55480
