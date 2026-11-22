@@ -5,7 +5,7 @@ Writes predictions.json, per_example.json, metrics.json and log.txt into the run
 appends one leaderboard row. `split: ytm-test` or `mpd-test` is refused unless --test is passed; the
 touch is logged to autoresearch/test_touches.jsonl before the method runs. Config key
 `sampling_seeds` (default 1) runs the method once per seed `seed + i`, reseeding numpy/torch/random.
-`catalog: pool` (YTM clip pool) exists for the parity check only and is refused here.
+`catalog: pool` (YTM clip pool) exists for the parity check only and is refused here; `full+pool` is allowed.
 """
 import argparse
 import dataclasses
@@ -183,7 +183,7 @@ def run_config(cfg, *, allow_dirty=False, test=False, repo="."):
     """Validate, run, score, write artifacts and append the leaderboard row. Returns the RunDir."""
     if cfg["catalog"] == "pool":
         raise RunRefused("catalog 'pool' (YTM clip pool) is for the parity check only "
-                         "(experiments.autoresearch.parity_seed_only); use 'full' or 'sub'")
+                         "(experiments.autoresearch.parity_seed_only); use 'full', 'sub' or 'full+pool'")
     path = split_path(cfg["split"])
     test_touch = is_test_split(path)
     if test_touch and not test:

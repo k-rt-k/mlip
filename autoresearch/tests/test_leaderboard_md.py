@@ -32,3 +32,9 @@ def test_test_touches_counted_from_log_and_rows_without_double_counting():
     rows = [_row("t1", 0.1, test=True)]
     touches = [{"run_id": "t1"}, {"run_id": "crashed"}]
     assert "Test touches logged: 2" in md.render(rows, touches=touches, current=CURRENT)
+
+
+def test_render_tolerates_touch_without_run_id():
+    touches = [{"event": "test_touch", "name": "x", "split": "ytm-test", "time": "t1"},
+               {"event": "test_touch", "name": "x", "split": "ytm-test", "time": "t2"}]
+    assert "Test touches logged: 2" in md.render([], touches)

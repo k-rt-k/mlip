@@ -75,6 +75,9 @@ sub catalog with `m.columns(rows)` (the sub rows' indices into full) instead of 
   the nearest deciles. `SPLITS.json` records both histograms and `max_abs_share_diff`. `sub` numbers
   are higher than `full` and not comparable with it. `catalog_hash` = sha256 of `mpd-sub.json`.
 - `pool` (YTM clip pool) is for the parity check only; `evaluation.run` refuses it.
+- `full+pool`: full plus the YTM clip-pool rows, keyed by the ytm-test keyer (`evaluation.pool_keys`), whose
+  recording key is not in full (`occurrences` 0); keying reads YTM track metadata. `catalog_hash` = sha256 over
+  catalog.json, the pool npz files and the key inputs (deezer_map, lookup db, YTM dataset, references). Allowed in `evaluation.run`.
 
 ## Metrics
 - Primary: `precision@5`, with `hit_rate@5`, `ndcg@5` and `recall@50` alongside.

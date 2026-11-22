@@ -1,0 +1,999 @@
+{
+ "agreement": {
+  "all_songs": {
+   "era_agreement": 0.832696,
+   "n": 5918,
+   "n_both": 2355
+  },
+  "hidden": {
+   "era_agreement": 0.726862,
+   "n": 1530,
+   "n_both": 443
+  },
+  "reference": {
+   "era_agreement": 0.851535,
+   "n": 4484,
+   "n_both": 1987
+  }
+ },
+ "label_coverage": {
+  "all_songs": {
+   "deezer:absent": {
+    "ci": "bootstrap",
+    "hi": 0.311023,
+    "hits": 1507,
+    "lo": 0.287388,
+    "mean": 0.299305,
+    "n": 5035,
+    "n_groups": 5035,
+    "tiny": false
+   },
+   "deezer:in_catalog": {
+    "ci": "bootstrap",
+    "hi": 0.971687,
+    "hits": 848,
+    "lo": 0.946772,
+    "mean": 0.960362,
+    "n": 883,
+    "n_groups": 883,
+    "tiny": false
+   },
+   "isrc:absent": {
+    "ci": "bootstrap",
+    "hi": 0.311023,
+    "hits": 1507,
+    "lo": 0.287388,
+    "mean": 0.299305,
+    "n": 5035,
+    "n_groups": 5035,
+    "tiny": false
+   },
+   "isrc:in_catalog": {
+    "ci": "exact",
+    "hi": 1.0,
+    "hits": 883,
+    "lo": 0.995831,
+    "mean": 1.0,
+    "n": 883,
+    "n_groups": 883,
+    "tiny": false
+   }
+  },
+  "hidden": {
+   "deezer:absent": {
+    "ci": "bootstrap",
+    "hi": 0.322125,
+    "hits": 247,
+    "lo": 0.092184,
+    "mean": 0.186556,
+    "n": 1324,
+    "n_groups": 20,
+    "tiny": false
+   },
+   "deezer:in_catalog": {
+    "ci": "bootstrap",
+    "hi": 0.977901,
+    "hits": 196,
+    "lo": 0.925574,
+    "mean": 0.951456,
+    "n": 206,
+    "n_groups": 13,
+    "tiny": false
+   },
+   "isrc:absent": {
+    "ci": "bootstrap",
+    "hi": 0.322125,
+    "hits": 247,
+    "lo": 0.092184,
+    "mean": 0.186556,
+    "n": 1324,
+    "n_groups": 20,
+    "tiny": false
+   },
+   "isrc:in_catalog": {
+    "ci": "exact",
+    "hi": 1.0,
+    "hits": 206,
+    "lo": 0.752947,
+    "mean": 1.0,
+    "n": 206,
+    "n_groups": 13,
+    "tiny": false
+   }
+  },
+  "reference": {
+   "deezer:absent": {
+    "ci": "bootstrap",
+    "hi": 0.456228,
+    "hits": 1287,
+    "lo": 0.238886,
+    "mean": 0.342561,
+    "n": 3757,
+    "n_groups": 20,
+    "tiny": false
+   },
+   "deezer:in_catalog": {
+    "ci": "bootstrap",
+    "hi": 0.979109,
+    "hits": 700,
+    "lo": 0.939076,
+    "mean": 0.962861,
+    "n": 727,
+    "n_groups": 20,
+    "tiny": false
+   },
+   "isrc:absent": {
+    "ci": "bootstrap",
+    "hi": 0.456228,
+    "hits": 1287,
+    "lo": 0.238886,
+    "mean": 0.342561,
+    "n": 3757,
+    "n_groups": 20,
+    "tiny": false
+   },
+   "isrc:in_catalog": {
+    "ci": "exact",
+    "hi": 1.0,
+    "hits": 727,
+    "lo": 0.831567,
+    "mean": 1.0,
+    "n": 727,
+    "n_groups": 20,
+    "tiny": false
+   }
+  }
+ },
+ "overall": {
+  "all_songs": {
+   "ci": "bootstrap",
+   "hi": 0.157655,
+   "hits": 883,
+   "lo": 0.14025,
+   "mean": 0.149206,
+   "n": 5918,
+   "n_groups": 5918,
+   "tiny": false
+  },
+  "hidden": {
+   "ci": "bootstrap",
+   "hi": 0.220895,
+   "hits": 206,
+   "lo": 0.069188,
+   "mean": 0.134641,
+   "n": 1530,
+   "n_groups": 20,
+   "tiny": false
+  },
+  "reference": {
+   "ci": "bootstrap",
+   "hi": 0.239129,
+   "hits": 727,
+   "lo": 0.106132,
+   "mean": 0.162132,
+   "n": 4484,
+   "n_groups": 20,
+   "tiny": false
+  }
+ },
+ "sets": {
+  "all_songs": {
+   "deezer": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.681592,
+     "hits": 124,
+     "lo": 0.552239,
+     "mean": 0.616915,
+     "n": 201,
+     "n_groups": 201,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.722714,
+     "hits": 229,
+     "lo": 0.625369,
+     "mean": 0.675516,
+     "n": 339,
+     "n_groups": 339,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.217744,
+     "hits": 56,
+     "lo": 0.135647,
+     "mean": 0.176656,
+     "n": 317,
+     "n_groups": 317,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.056462,
+     "hits": 34,
+     "lo": 0.028858,
+     "mean": 0.04266,
+     "n": 797,
+     "n_groups": 797,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.614836,
+     "hits": 405,
+     "lo": 0.540656,
+     "mean": 0.577746,
+     "n": 701,
+     "n_groups": 701,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.096073,
+     "hits": 90,
+     "lo": 0.064632,
+     "mean": 0.08079,
+     "n": 1114,
+     "n_groups": 1114,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.013191,
+     "hits": 35,
+     "lo": 0.006736,
+     "mean": 0.009823,
+     "n": 3563,
+     "n_groups": 3563,
+     "tiny": false
+    }
+   },
+   "isrc": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.593721,
+     "hits": 116,
+     "lo": 0.465753,
+     "mean": 0.52968,
+     "n": 219,
+     "n_groups": 219,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.676012,
+     "hits": 200,
+     "lo": 0.573209,
+     "mean": 0.623053,
+     "n": 321,
+     "n_groups": 321,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.044843,
+     "hits": 5,
+     "lo": 0.004484,
+     "mean": 0.022422,
+     "n": 223,
+     "n_groups": 223,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.011268,
+     "hits": 4,
+     "lo": 0.001408,
+     "mean": 0.005634,
+     "n": 710,
+     "n_groups": 710,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.640131,
+     "hits": 558,
+     "lo": 0.575791,
+     "mean": 0.608506,
+     "n": 917,
+     "n_groups": 917,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.016077,
+     "hits": 9,
+     "lo": 0.004287,
+     "mean": 0.009646,
+     "n": 933,
+     "n_groups": 933,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "exact",
+     "hi": 0.001045,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 3528,
+     "n_groups": 3528,
+     "tiny": false
+    }
+   }
+  },
+  "hidden": {
+   "deezer": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.891935,
+     "hits": 35,
+     "lo": 0.516105,
+     "mean": 0.7,
+     "n": 50,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.816667,
+     "hits": 37,
+     "lo": 0.463396,
+     "mean": 0.649123,
+     "n": 57,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.413062,
+     "hits": 14,
+     "lo": 0.125,
+     "mean": 0.27451,
+     "n": 51,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.381044,
+     "hits": 12,
+     "lo": 0.016459,
+     "mean": 0.110092,
+     "n": 109,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.699363,
+     "hits": 98,
+     "lo": 0.399097,
+     "mean": 0.556818,
+     "n": 176,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.347518,
+     "hits": 26,
+     "lo": 0.057431,
+     "mean": 0.1625,
+     "n": 160,
+     "n_groups": 16,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.022071,
+     "hits": 10,
+     "lo": 0.002632,
+     "mean": 0.0092,
+     "n": 1087,
+     "n_groups": 20,
+     "tiny": false
+    }
+   },
+   "isrc": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.75,
+     "hits": 22,
+     "lo": 0.314241,
+     "mean": 0.52381,
+     "n": 42,
+     "n_groups": 11,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.781302,
+     "hits": 28,
+     "lo": 0.277708,
+     "mean": 0.571429,
+     "n": 49,
+     "n_groups": 10,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "exact",
+     "hi": 0.308497,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 23,
+     "n_groups": 10,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.076923,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.011364,
+     "n": 88,
+     "n_groups": 9,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.729604,
+     "hits": 155,
+     "lo": 0.491967,
+     "mean": 0.61753,
+     "n": 251,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.051316,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.009009,
+     "n": 111,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "exact",
+     "hi": 0.168433,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1077,
+     "n_groups": 20,
+     "tiny": false
+    }
+   }
+  },
+  "reference": {
+   "deezer": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.715133,
+     "hits": 92,
+     "lo": 0.464286,
+     "mean": 0.593548,
+     "n": 155,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.734866,
+     "hits": 198,
+     "lo": 0.548589,
+     "mean": 0.675768,
+     "n": 293,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.28573,
+     "hits": 49,
+     "lo": 0.086504,
+     "mean": 0.175,
+     "n": 280,
+     "n_groups": 19,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.083591,
+     "hits": 22,
+     "lo": 0.011181,
+     "mean": 0.032164,
+     "n": 684,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.656021,
+     "hits": 339,
+     "lo": 0.521652,
+     "mean": 0.589565,
+     "n": 575,
+     "n_groups": 17,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.161185,
+     "hits": 71,
+     "lo": 0.032453,
+     "mean": 0.073651,
+     "n": 964,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.019391,
+     "hits": 27,
+     "lo": 0.004847,
+     "mean": 0.010813,
+     "n": 2497,
+     "n_groups": 20,
+     "tiny": false
+    }
+   },
+   "isrc": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.630282,
+     "hits": 94,
+     "lo": 0.313519,
+     "mean": 0.519337,
+     "n": 181,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.701226,
+     "hits": 175,
+     "lo": 0.47915,
+     "mean": 0.629496,
+     "n": 278,
+     "n_groups": 18,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.055954,
+     "hits": 5,
+     "lo": 0.004149,
+     "mean": 0.024752,
+     "n": 202,
+     "n_groups": 18,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.013026,
+     "hits": 3,
+     "lo": 0.000773,
+     "mean": 0.004839,
+     "n": 620,
+     "n_groups": 16,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.672647,
+     "hits": 450,
+     "lo": 0.556513,
+     "mean": 0.613915,
+     "n": 733,
+     "n_groups": 17,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.026108,
+     "hits": 8,
+     "lo": 0.002518,
+     "mean": 0.009732,
+     "n": 822,
+     "n_groups": 19,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "exact",
+     "hi": 0.168433,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 2470,
+     "n_groups": 20,
+     "tiny": false
+    }
+   }
+  }
+ },
+ "worst_case": {
+  "all_songs": {
+   "deezer": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.048884,
+     "hits": 159,
+     "lo": 0.036397,
+     "mean": 0.042242,
+     "n": 3764,
+     "n_groups": 3764,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.075859,
+     "hits": 264,
+     "lo": 0.059969,
+     "mean": 0.067658,
+     "n": 3902,
+     "n_groups": 3902,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.028099,
+     "hits": 91,
+     "lo": 0.019072,
+     "mean": 0.023454,
+     "n": 3880,
+     "n_groups": 3880,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.019725,
+     "hits": 69,
+     "lo": 0.012156,
+     "mean": 0.015826,
+     "n": 4360,
+     "n_groups": 4360,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.112576,
+     "hits": 440,
+     "lo": 0.093574,
+     "mean": 0.103189,
+     "n": 4264,
+     "n_groups": 4264,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.03143,
+     "hits": 125,
+     "lo": 0.022236,
+     "mean": 0.026727,
+     "n": 4677,
+     "n_groups": 4677,
+     "tiny": false
+    }
+   },
+   "isrc": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.036296,
+     "hits": 116,
+     "lo": 0.025354,
+     "mean": 0.030958,
+     "n": 3747,
+     "n_groups": 3747,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.058989,
+     "hits": 200,
+     "lo": 0.0452,
+     "mean": 0.051962,
+     "n": 3849,
+     "n_groups": 3849,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.002666,
+     "hits": 5,
+     "lo": 0.000267,
+     "mean": 0.001333,
+     "n": 3751,
+     "n_groups": 3751,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.001888,
+     "hits": 4,
+     "lo": 0.000236,
+     "mean": 0.000944,
+     "n": 4238,
+     "n_groups": 4238,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.135658,
+     "hits": 558,
+     "lo": 0.115411,
+     "mean": 0.125534,
+     "n": 4445,
+     "n_groups": 4445,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.003362,
+     "hits": 9,
+     "lo": 0.000897,
+     "mean": 0.002017,
+     "n": 4461,
+     "n_groups": 4461,
+     "tiny": false
+    }
+   }
+  },
+  "hidden": {
+   "deezer": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.077861,
+     "hits": 45,
+     "lo": 0.017368,
+     "mean": 0.039578,
+     "n": 1137,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.081298,
+     "hits": 47,
+     "lo": 0.015946,
+     "mean": 0.041084,
+     "n": 1144,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.048196,
+     "hits": 24,
+     "lo": 0.007291,
+     "mean": 0.02109,
+     "n": 1138,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.042779,
+     "hits": 22,
+     "lo": 0.004827,
+     "mean": 0.018395,
+     "n": 1196,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.16235,
+     "hits": 108,
+     "lo": 0.033188,
+     "mean": 0.085511,
+     "n": 1263,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.0626,
+     "hits": 36,
+     "lo": 0.009214,
+     "mean": 0.028869,
+     "n": 1247,
+     "n_groups": 20,
+     "tiny": false
+    }
+   },
+   "isrc": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.044365,
+     "hits": 22,
+     "lo": 0.006213,
+     "mean": 0.01966,
+     "n": 1119,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.059114,
+     "hits": 28,
+     "lo": 0.005878,
+     "mean": 0.024867,
+     "n": 1126,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "exact",
+     "hi": 0.168433,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1100,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.003358,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.000858,
+     "n": 1165,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.210254,
+     "hits": 155,
+     "lo": 0.052708,
+     "mean": 0.116717,
+     "n": 1328,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.00327,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.000842,
+     "n": 1188,
+     "n_groups": 20,
+     "tiny": false
+    }
+   }
+  },
+  "reference": {
+   "deezer": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.082411,
+     "hits": 119,
+     "lo": 0.022522,
+     "mean": 0.044872,
+     "n": 2652,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.139737,
+     "hits": 225,
+     "lo": 0.043286,
+     "mean": 0.080645,
+     "n": 2790,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.046876,
+     "hits": 76,
+     "lo": 0.014676,
+     "mean": 0.027368,
+     "n": 2777,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.029047,
+     "hits": 49,
+     "lo": 0.007158,
+     "mean": 0.015404,
+     "n": 3181,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.180234,
+     "hits": 366,
+     "lo": 0.068316,
+     "mean": 0.119141,
+     "n": 3072,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.049496,
+     "hits": 98,
+     "lo": 0.014708,
+     "mean": 0.028316,
+     "n": 3461,
+     "n_groups": 20,
+     "tiny": false
+    }
+   },
+   "isrc": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.076463,
+     "hits": 94,
+     "lo": 0.013089,
+     "mean": 0.035458,
+     "n": 2651,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.120871,
+     "hits": 175,
+     "lo": 0.027701,
+     "mean": 0.063683,
+     "n": 2748,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.004116,
+     "hits": 5,
+     "lo": 0.000362,
+     "mean": 0.001871,
+     "n": 2672,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.00238,
+     "hits": 3,
+     "lo": 0.0,
+     "mean": 0.000971,
+     "n": 3090,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.206266,
+     "hits": 450,
+     "lo": 0.087098,
+     "mean": 0.140493,
+     "n": 3203,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.004953,
+     "hits": 8,
+     "lo": 0.000741,
+     "mean": 0.00243,
+     "n": 3292,
+     "n_groups": 20,
+     "tiny": false
+    }
+   }
+  }
+ }
+}

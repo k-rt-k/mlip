@@ -1,0 +1,340 @@
+"""Shared plumbing for the temporal-shift analyses: test-touch guard, era lookups, group-bootstrap
+rates, query building on masked inputs, and deterministic JSON/markdown/figure output."""
+import json
+import os
+from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+from autoresearch import leaderboard
+from autoresearch.paths import data_path
+from evaluation.examples import for_mode, load_examples, mask_inputs
+from evaluation.run import split_path
+from evaluation.scoring import _boot_ci, group_of
+from spotify.src.eras import ERAS
+
+REPO = Path(__file__).resolve().parents[2]
+OUT = REPO / "results" / "temporal"
+FIGS = OUT / "figures"
+N_BOOT = 1000
+SEED = 0
+ERA_ORDER = [label for label, _, _ in ERAS] + ["unknown"]
+IN_WINDOW = ("<=2009", "2010-13", "2014-17")      # eras inside the MPD catalog window (<= Nov 2017)
+POST_2017 = ("2018-20", "2021+")
+SOURCES = {"isrc": "era_isrc", "deezer": "era_deezer"}   # both era sources are always reported
+METHODS = {"seed_centroid": "seeds", "clap_text": "prompt"}  # method -> input mode
+
+
+def temporal_dir(*parts) -> Path:
+    """Large intermediates (never in Git)."""
+    p = data_path("temporal", *parts)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+_TOUCHED: list = []
+
+
+def touch_ytm(purpose: str) -> None:
+    """Log one ytm-test touch per process before any held-out song is read."""
+    if _TOUCHED:
+        return
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    leaderboard.log_test_touch({"run_id": f"temporal-{stamp}-{os.getpid()}", "name": "experiments.temporal",
+                                "split": "ytm-test", "purpose": purpose})
+    _TOUCHED.append(stamp)
+
+
+def load_split(name: str, mode: str | None = None):
+    """Examples of mpd-dev or ytm-test (touch logged first); mpd-test is refused."""
+    if name == "mpd-test":
+        raise PermissionError("mpd-test is never used by the temporal study")
+    if name == "ytm-test":
+        touch_ytm("temporal study: catalog gap / encoder gap / intervention")
+    ex = load_examples(split_path(name))
+    return for_mode(ex, mode) if mode else ex
+
+
+@lru_cache(maxsize=2)
+def eras(include_eval: bool):
+    """Era table indexed by recording key (`evaluation.era_lookup.load_eras`)."""
+    from evaluation.era_lookup import load_eras
+    if include_eval:
+        touch_ytm("temporal study: eval-song era labels")
+    return load_eras(include_eval=include_eval)
+
+
+def era_maps(include_eval: bool) -> dict[str, dict[str, str]]:
+    """{source: {key: era label}} for both era sources; missing labels are absent."""
+    df = eras(include_eval)
+    return {s: {k: v for k, v in df[col].items() if v is not None} for s, col in SOURCES.items()}
+
+
+def era_label(m: dict, key: str) -> str:
+    return m.get(key) or "unknown"
+
+
+SMALL_N = 30      # binary cells below this n (or with 0 / n hits) get an exact interval instead of the bootstrap
+TINY_N = 10       # cells below this n are flagged and kept out of summary sentences
+
+
+def exact_ci(k: float, n: float, alpha=0.05) -> tuple[float, float]:
+    """Clopper-Pearson interval for k successes of n (real-valued k, n allowed: effective counts)."""
+    from scipy.stats import beta
+    if n <= 0:
+        return (float("nan"), float("nan"))
+    lo = 0.0 if k <= 0 else float(beta.ppf(alpha / 2, k, n - k + 1))
+    hi = 1.0 if k >= n else float(beta.ppf(1 - alpha / 2, k + 1, n - k))
+    return lo, hi
+
+
+def _group_draws(groups, n_boot, seed):
+    labels = sorted(set(groups))
+    idx = {g: np.flatnonzero(np.asarray(groups) == g) for g in labels}
+    draw = np.random.default_rng(seed).integers(0, len(labels), size=(n_boot, len(labels)))
+    return [np.concatenate([idx[labels[j]] for j in d]) for d in draw]
+
+
+def boot_stat(values, groups, fn=np.mean, *, binary=False, n_boot=N_BOOT, seed=SEED) -> dict:
+    """{n, n_groups, mean(fn), lo, hi, ci}: 95% percentile CI resampling whole groups (`ci`="bootstrap").
+    Means use the scorer's `_boot_ci`. With `binary`, also `hits`; cells with 0 or n hits or n < SMALL_N
+    use a Clopper-Pearson interval on the effective sample (n_eff = number of groups, hits scaled to it:
+    conservative for clustered songs; `ci`="exact"). `tiny` marks n < TINY_N."""
+    v = np.asarray(values, dtype="float64")
+    groups = [str(g) for g in groups]
+    out = {"n": int(len(v)), "n_groups": len(set(groups)), "tiny": len(v) < TINY_N}
+    if not len(v):
+        return {**out, "mean": None, "lo": None, "hi": None, "ci": None}
+    if binary:
+        out["hits"] = int(v.sum())
+        if out["hits"] in (0, len(v)) or len(v) < SMALL_N:
+            n_eff = min(len(v), out["n_groups"])
+            lo, hi = exact_ci(out["hits"] * n_eff / len(v), n_eff)
+            return {**out, "mean": float(v.mean()), "lo": lo, "hi": hi, "ci": "exact"}
+    if fn is np.mean:
+        lo, hi = _boot_ci(v.reshape(-1, 1), groups, n_boot, seed)
+        lo, hi = float(lo[0]), float(hi[0])
+    else:
+        stats = [fn(v[rows]) for rows in _group_draws(groups, n_boot, seed)]
+        lo, hi = (float(x) for x in np.percentile(stats, [2.5, 97.5]))
+    return {**out, "mean": float(fn(v)), "lo": lo, "hi": hi, "ci": "bootstrap"}
+
+
+def boot_diff(values, groups, in_a, in_b, *, n_boot=N_BOOT, seed=SEED) -> dict:
+    """mean(values[in_a]) - mean(values[in_b]) with a 95% CI resampling the union of groups jointly
+    (keeps within-group pairing when a group contributes to both sides)."""
+    v = np.asarray(values, "float64")
+    a, b = np.asarray(in_a, bool), np.asarray(in_b, bool)
+    if not a.any() or not b.any():
+        return {"diff": None, "lo": None, "hi": None, "n_a": int(a.sum()), "n_b": int(b.sum())}
+    diffs = []
+    for rows in _group_draws([str(g) for g in groups], n_boot, seed):
+        ra, rb = rows[a[rows]], rows[b[rows]]
+        if len(ra) and len(rb):
+            diffs.append(v[ra].mean() - v[rb].mean())
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    return {"diff": float(v[a].mean() - v[b].mean()), "lo": float(lo), "hi": float(hi),
+            "n_a": int(a.sum()), "n_b": int(b.sum())}
+
+
+def boot_slope(x, y, groups, *, n_boot=N_BOOT, seed=SEED) -> dict:
+    """OLS slope of y on x with a 95% group-bootstrap CI."""
+    x, y = np.asarray(x, "float64"), np.asarray(y, "float64")
+    slope = lambda r: float(np.polyfit(x[r], y[r], 1)[0]) if np.ptp(x[r]) > 0 else np.nan
+    draws = [slope(r) for r in _group_draws([str(g) for g in groups], n_boot, seed)]
+    lo, hi = np.nanpercentile(draws, [2.5, 97.5])
+    return {"slope": slope(np.arange(len(x))), "lo": float(lo), "hi": float(hi), "n": int(len(x))}
+
+
+def by_era(records, field, source, *, fn=np.mean, binary=False, eras_=ERA_ORDER, group="group") -> dict:
+    """{era: boot_stat} of `field` over records whose era (by `source`) is each label; empty eras skipped."""
+    out = {}
+    for e in eras_:
+        sub = [r for r in records if r[SOURCES[source]] == e and r[field] is not None]
+        if sub:
+            out[e] = boot_stat([r[field] for r in sub], [r[group] for r in sub], fn, binary=binary)
+    return out
+
+
+def hidden_records(examples, maps, store_keys=None) -> list[dict]:
+    """One record per (example, hidden key, not a seed key): group, both era labels, in-catalog flag."""
+    present = set(store_keys) if store_keys is not None else None
+    out = []
+    for e in examples:
+        for k in sorted(set(e.hidden_keys) - set(e.seed_keys)):
+            r = {"example_id": e.example_id, "group": group_of(e), "key": k,
+                 **{SOURCES[s]: era_label(maps[s], k) for s in SOURCES}}
+            if present is not None:
+                r["in_catalog"] = k in present
+            out.append(r)
+    return out
+
+
+def build_queries(examples, mode, store, *, encode=None):
+    """Query vectors from mode-masked inputs via the baseline helpers. Returns (examples kept, (N, D))."""
+    from evaluation.run_context import RunContext
+    from experiments.autoresearch.methods.baselines import _text_queries, centroid
+    masked = [mask_inputs(e, mode) for e in examples]
+    allowed = frozenset(v for m in masked for v in m.meta.get("seed_video_ids") or ())
+    ctx = RunContext(store, allowed_video_ids=allowed, encode_text=encode)
+    if mode == "prompt":
+        q = _text_queries(masked, ctx)
+    else:
+        q = {m.example_id: centroid(ctx.seed_vectors(m)) for m in masked}
+    keep = [(e, q[m.example_id]) for e, m in zip(examples, masked) if q.get(m.example_id) is not None]
+    dim = store.vectors.shape[1]
+    return [e for e, _ in keep], np.asarray([v for _, v in keep], dtype="float32").reshape(len(keep), dim)
+
+
+def _clean(x):
+    if isinstance(x, float):
+        return None if np.isnan(x) else round(x, 6)
+    if isinstance(x, (np.floating,)):
+        return _clean(float(x))
+    if isinstance(x, (np.integer,)):
+        return int(x)
+    if isinstance(x, dict):
+        return {str(k): _clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_clean(v) for v in x]
+    return x
+
+
+def write_json(name: str, payload: dict) -> Path:
+    OUT.mkdir(parents=True, exist_ok=True)
+    p = OUT / f"{name}.json"
+    p.write_text(json.dumps(_clean(payload), indent=1, sort_keys=True) + "\n")
+    return p
+
+
+def write_md(name: str, text: str) -> Path:
+    OUT.mkdir(parents=True, exist_ok=True)
+    p = OUT / f"{name}.md"
+    p.write_text(text.rstrip() + "\n")
+    return p
+
+
+def fmt(s: dict | None, digits=3) -> str:
+    """'mean [lo, hi]' for a boot_stat dict, plus 'hits/n' for binary cells, '*' for exact CIs and
+    '(n<10)' for tiny cells; a `diff` dict prints 'diff [lo, hi]'."""
+    if not s or s.get("mean", s.get("diff")) is None:
+        return "-"
+    f = lambda x: "na" if x is None else f"{x:.{digits}f}"
+    out = f"{f(s.get('mean', s.get('diff')))} [{f(s['lo'])}, {f(s['hi'])}]"
+    if "hits" in s:
+        out += f" ({s['hits']}/{s['n']}{'*' if s.get('ci') == 'exact' else ''})"
+    if s.get("tiny"):
+        out += " (n<10)"
+    return out
+
+
+def md_table(headers, rows) -> str:
+    lines = ["| " + " | ".join(map(str, headers)) + " |", "|" + "---|" * len(headers)]
+    lines += ["| " + " | ".join(map(str, r)) + " |" for r in rows]
+    return "\n".join(lines)
+
+
+def era_table(tables: dict[str, dict], label="rate", digits=3) -> str:
+    """Markdown: one row per era, one column pair (value, n) per named per-era table."""
+    eras_ = [e for e in ERA_ORDER if any(e in t for t in tables.values())]
+    headers = ["era"] + [h for name in tables for h in (f"{name} {label}", "n")]
+    rows = [[e] + [c for t in tables.values() for c in (fmt(t.get(e), digits), (t.get(e) or {}).get("n", 0))]
+            for e in eras_]
+    return md_table(headers, rows)
+
+
+def bar_figure(name: str, series: dict[str, dict], title: str, ylabel: str, cats=None) -> Path:
+    """Grouped bars with 95% CI whiskers; `series` maps legend label -> {category: boot_stat}."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    cats = cats or [e for e in ERA_ORDER if any(e in s for s in series.values())]
+    width = 0.8 / max(len(series), 1)
+    fig, ax = plt.subplots(figsize=(max(5, 1.1 * len(cats) + 2), 3.6))
+    for i, (lab, s) in enumerate(series.items()):
+        xs = np.arange(len(cats)) + (i - (len(series) - 1) / 2) * width
+        m = [(s.get(c) or {}).get("mean") for c in cats]
+        y = np.array([np.nan if v is None else v for v in m])
+        lo = np.array([np.nan if (s.get(c) or {}).get("lo") is None else s[c]["lo"] for c in cats])
+        hi = np.array([np.nan if (s.get(c) or {}).get("hi") is None else s[c]["hi"] for c in cats])
+        ax.bar(xs, np.nan_to_num(y), width, label=lab)
+        ax.errorbar(xs, y, yerr=[np.clip(y - lo, 0, None), np.clip(hi - y, 0, None)], fmt="none", ecolor="k",
+                    capsize=2, lw=0.8)
+    ax.set_xticks(np.arange(len(cats)), cats)
+    ax.set_ylabel(ylabel)
+    ax.set_title(title, fontsize=10)
+    if len(series) > 1:
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    FIGS.mkdir(parents=True, exist_ok=True)
+    p = FIGS / f"{name}.png"
+    fig.savefig(p, dpi=110, metadata={"Software": None})
+    plt.close(fig)
+    return p
+
+
+class Shared:
+    """Lazily loaded resources reused across analyses in one run_all invocation."""
+
+    def __init__(self):
+        self._c = {}
+
+    def _get(self, name, make):
+        if name not in self._c:
+            self._c[name] = make()
+        return self._c[name]
+
+    def store(self, kind: str):
+        from evaluation.catalog_store import load_catalog
+        if kind == "full+pool":
+            touch_ytm("temporal study: full+pool catalog keys")
+        return self._get(f"store:{kind}", lambda: load_catalog(kind))
+
+    @property
+    def maps(self) -> dict:
+        """Era maps incl. eval songs (catalog keys keep their catalog labels)."""
+        return self._get("maps", lambda: era_maps(True))
+
+    def harness(self, name, spec, mode, extra) -> tuple[dict, dict]:
+        """(per_example, predictions) of `spec` on mpd-dev / full via `evaluation.run.evaluate` (masked inputs,
+        opaque ids, n_seeds slices; no leaderboard row). Cached on disk by split, config, catalog and method file."""
+        return self._get(f"harness:{name}", lambda: _harness(self, name, spec, mode, extra))
+
+    def encoder(self):
+        from evaluation.run_context import _default_encoder
+        return self._get("encoder", _default_encoder)
+
+
+def _harness(sh, name, spec, mode, extra):
+    import hashlib
+    import importlib
+    from autoresearch.gpu_lock import gpu_slot
+    from autoresearch.provenance import file_hash
+    from evaluation.run import evaluate, opaque_key, resolve_method
+    store, path = sh.store("full"), split_path("mpd-dev")
+    cfg = {"name": f"temporal-{name}", "mode": mode, "catalog": "full", "seed": 0, "k_out": 50, **extra}
+    mod_file = importlib.import_module(spec.partition(":")[0]).__file__
+    stamp = hashlib.sha256(json.dumps([file_hash(path), spec, cfg, file_hash(mod_file), len(store.ids),
+                                       hashlib.sha256("\n".join(store.ids).encode()).hexdigest()],
+                                      sort_keys=True).encode()).hexdigest()[:12]
+    cache = temporal_dir("harness", f"{name}-{stamp}.json")
+    if cache.exists():
+        d = json.loads(cache.read_text())
+        return d["per_example"], d["predictions"]
+    examples = load_split("mpd-dev", mode)
+    with gpu_slot("infer", label=cfg["name"]):
+        per_ex, preds = evaluate(resolve_method(spec), examples, store, cfg, [0], key=opaque_key(path))
+    cache.write_text(json.dumps({"per_example": per_ex, "predictions": preds}, sort_keys=True))
+    return per_ex, preds
+
+
+KNN_CONFIG = REPO / "experiments" / "autoresearch" / "configs" / "cooc-knn-seeds-a0.3-g0.5.yaml"
+
+
+def knn_spec() -> tuple[str, str, dict]:
+    """(method spec, mode, extra cfg) of the committed item_knn config (alpha .3, gamma .5)."""
+    from autoresearch.provenance import load_config
+    cfg = load_config(KNN_CONFIG)
+    return cfg["method"], cfg["mode"], {k: cfg[k] for k in ("alpha", "gamma")}

@@ -4,13 +4,21 @@ import time
 from pathlib import Path
 from typing import Iterable
 
-from deezer import API, LimitedSession, RateLimiter
 from evaluation.recordings import ISRC_RE
 
 ERAS = (("<=2009", None, 2009), ("2010-13", 2010, 2013), ("2014-17", 2014, 2017),
         ("2018-20", 2018, 2020), ("2021+", 2021, None))
 NOT_FOUND = 800  # Deezer code for an unknown track: permanent, so cached as None
 ATTEMPTS = 3
+
+
+def _deezer():
+    """The Deezer client module, imported lazily so `era_of` works without it (package or top-level path)."""
+    try:
+        from spotify.src import deezer
+    except ImportError:
+        import deezer
+    return deezer
 
 
 def isrc_year(isrc, *, max_year=2026):
@@ -52,7 +60,7 @@ def _load(cache):
 def _fetch_one(session, deezer_id):
     """Release date, or raise LookupError after repeated Deezer errors (not cached)."""
     for _ in range(ATTEMPTS):
-        body = session.get(f'{API}/track/{deezer_id}', timeout=30).json()
+        body = session.get(f'{_deezer().API}/track/{deezer_id}', timeout=30).json()
         error = body.get('error')
         if not error:
             return parse_date(body)
@@ -67,7 +75,9 @@ def fetch_release_dates(deezer_ids: Iterable[int], cache: Path, *, rps=8.0, sess
     """{deezer_id: date|None}; appends to a JSONL cache so reruns skip fetched IDs."""
     cache = Path(cache)
     cache.parent.mkdir(parents=True, exist_ok=True)
-    session = session or LimitedSession(RateLimiter(rps))
+    if session is None:
+        d = _deezer()
+        session = d.LimitedSession(d.RateLimiter(rps))
     done = _load(cache)
     out = {}
     with cache.open('a') as f:

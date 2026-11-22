@@ -427,3 +427,8 @@ def test_direct_seed_vectors_scoped_to_run_inputs(monkeypatch):
     run_mod.evaluate(spy, [ex], store, {"mode": "prompt", "seed": 0}, [0], key="k")
     assert grabbed[0]._direct() == {}
 
+
+def test_full_plus_pool_catalog_accepted(env):
+    run = _run(env, env["config"](catalog="full+pool"))
+    assert run.read_json("metrics.json")["catalog_n"] == len(env["store"].ids)
+    assert leaderboard.read()[0]["catalog"] == "full+pool"

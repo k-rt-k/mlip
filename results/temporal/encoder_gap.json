@@ -1,0 +1,3041 @@
+{
+ "mpd-dev": {
+  "clap_text": {
+   "deezer": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.004141,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.001595,
+      "hits": 4,
+      "lo": 0.0,
+      "mean": 0.000623,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.003942,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.004141,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.001595,
+      "hits": 4,
+      "lo": 0.0,
+      "mean": 0.000623,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.003942,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "era_hits": {
+      "2010-13": 0,
+      "2014-17": 4,
+      "<=2009": 0
+     },
+     "hits": 4,
+     "n": 13758,
+     "note": "not fitted: an era cell has fewer than 10 hits"
+    },
+    "median_rank": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 339093.0,
+      "lo": 280114.6625,
+      "mean": 306244.0,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 221534.975,
+      "lo": 170438.65,
+      "mean": 193514.0,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 369991.0,
+      "lo": 319442.0,
+      "mean": 346287.0,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    },
+    "mrr": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 2.9e-05,
+      "lo": 1.5e-05,
+      "mean": 2.1e-05,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.000334,
+      "lo": 4e-05,
+      "mean": 0.000147,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 2.1e-05,
+      "lo": 1e-05,
+      "mean": 1.5e-05,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    }
+   },
+   "isrc": {
+    "hit50": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.000153,
+      "hits": 3,
+      "lo": 0.0,
+      "mean": 6.8e-05,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.000676,
+      "hits": 30,
+      "lo": 0.000155,
+      "mean": 0.000379,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.000201,
+      "hits": 5,
+      "lo": 0.0,
+      "mean": 8.4e-05,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.000153,
+      "hits": 3,
+      "lo": 0.0,
+      "mean": 6.8e-05,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.000676,
+      "hits": 30,
+      "lo": 0.000155,
+      "mean": 0.000379,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.000201,
+      "hits": 5,
+      "lo": 0.0,
+      "mean": 8.4e-05,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "era_hits": {
+      "2010-13": 3,
+      "2014-17": 30,
+      "<=2009": 5
+     },
+     "hits": 38,
+     "n": 182680,
+     "note": "not fitted: an era cell has fewer than 10 hits"
+    },
+    "median_rank": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 307475.475,
+      "lo": 271206.8,
+      "mean": 288468.0,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 261185.4875,
+      "lo": 229861.3,
+      "mean": 245515.0,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 333067.175,
+      "lo": 292986.325,
+      "mean": 312607.0,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    },
+    "mrr": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 3.8e-05,
+      "lo": 2.5e-05,
+      "mean": 3.1e-05,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 9.1e-05,
+      "lo": 4.4e-05,
+      "mean": 6.4e-05,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 3.8e-05,
+      "lo": 2.4e-05,
+      "mean": 3e-05,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    }
+   },
+   "overall": {
+    "hit50": {
+     "ci": "bootstrap",
+     "hi": 0.000331,
+     "hits": 38,
+     "lo": 0.000112,
+     "mean": 0.000206,
+     "n": 184101,
+     "n_groups": 2000,
+     "tiny": false
+    },
+    "n": 184101
+   }
+  },
+  "item_knn": {
+   "deezer": {
+    "hit50": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.262522,
+      "hits": 665,
+      "lo": 0.216087,
+      "mean": 0.237755,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.392898,
+      "hits": 2409,
+      "lo": 0.355935,
+      "mean": 0.375468,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.272948,
+      "hits": 1152,
+      "lo": 0.232608,
+      "mean": 0.253465,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.262522,
+      "hits": 665,
+      "lo": 0.216087,
+      "mean": 0.237755,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.392898,
+      "hits": 2409,
+      "lo": 0.355935,
+      "mean": 0.375468,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.272948,
+      "hits": 1152,
+      "lo": 0.232608,
+      "mean": 0.253465,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "C": 10.0,
+     "coef": {
+      "era=2010-13": {
+       "hi": -0.047809,
+       "lo": -0.421318,
+       "mean": -0.23043
+      },
+      "era=2014-17": {
+       "hi": 0.092318,
+       "lo": -0.220227,
+       "mean": -0.061955
+      },
+      "log1p_occ": {
+       "hi": 1.761901,
+       "lo": 1.359191,
+       "mean": 1.53694
+      },
+      "seed_era_match": {
+       "hi": 0.785534,
+       "lo": 0.565375,
+       "mean": 0.685586
+      }
+     },
+     "dropped_constant": [],
+     "era_hits": {
+      "2010-13": 665,
+      "2014-17": 2409,
+      "<=2009": 1152
+     },
+     "hits": 4226,
+     "n": 13758,
+     "n_boot": 200,
+     "n_groups": 1705,
+     "odds_ratio": {
+      "era=2010-13": {
+       "hi": 0.953316,
+       "lo": 0.656182,
+       "mean": 0.794192
+      },
+      "era=2014-17": {
+       "hi": 1.096713,
+       "lo": 0.802337,
+       "mean": 0.939925
+      }
+     },
+     "pop": "linear"
+    },
+    "median_rank": {},
+    "mrr": {}
+   },
+   "isrc": {
+    "hit50": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.140166,
+      "hits": 5805,
+      "lo": 0.122108,
+      "mean": 0.131427,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.167495,
+      "hits": 12655,
+      "lo": 0.152477,
+      "mean": 0.159761,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.167971,
+      "hits": 9407,
+      "lo": 0.148647,
+      "mean": 0.158637,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.140166,
+      "hits": 5805,
+      "lo": 0.122108,
+      "mean": 0.131427,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.167495,
+      "hits": 12655,
+      "lo": 0.152477,
+      "mean": 0.159761,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.167971,
+      "hits": 9407,
+      "lo": 0.148647,
+      "mean": 0.158637,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "C": 10.0,
+     "coef": {
+      "era=2010-13": {
+       "hi": -0.004244,
+       "lo": -0.197172,
+       "mean": -0.099038
+      },
+      "era=2014-17": {
+       "hi": -0.283929,
+       "lo": -0.466598,
+       "mean": -0.391947
+      },
+      "log1p_occ": {
+       "hi": 1.465025,
+       "lo": 1.179729,
+       "mean": 1.316965
+      },
+      "seed_era_match": {
+       "hi": 0.85728,
+       "lo": 0.690648,
+       "mean": 0.76727
+      }
+     },
+     "dropped_constant": [],
+     "era_hits": {
+      "2010-13": 5805,
+      "2014-17": 12655,
+      "<=2009": 9407
+     },
+     "hits": 27867,
+     "n": 182680,
+     "n_boot": 200,
+     "n_groups": 2000,
+     "odds_ratio": {
+      "era=2010-13": {
+       "hi": 0.995765,
+       "lo": 0.821049,
+       "mean": 0.905708
+      },
+      "era=2014-17": {
+       "hi": 0.75282,
+       "lo": 0.627132,
+       "mean": 0.67574
+      }
+     },
+     "pop": "linear"
+    },
+    "median_rank": {},
+    "mrr": {}
+   },
+   "overall": {
+    "hit50": {
+     "ci": "bootstrap",
+     "hi": 0.157746,
+     "hits": 27981,
+     "lo": 0.146469,
+     "mean": 0.151987,
+     "n": 184101,
+     "n_groups": 2000,
+     "tiny": false
+    },
+    "n": 184101
+   },
+   "robustness": {
+    "fits": {
+     "all labelled / deezer": {
+      "decile": {
+       "era_hits": {
+        "2010-13": 665,
+        "2014-17": 2409,
+        "<=2009": 1152
+       },
+       "hits": 4226,
+       "n": 13758,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.889597,
+         "lo": 0.616872,
+         "mean": 0.751405
+        },
+        "era=2014-17": {
+         "hi": 0.88184,
+         "lo": 0.644177,
+         "mean": 0.755441
+        }
+       }
+      },
+      "hit50": {
+       "2010-13": {
+        "ci": "bootstrap",
+        "hi": 0.262522,
+        "hits": 665,
+        "lo": 0.216087,
+        "mean": 0.237755,
+        "n": 2797,
+        "n_groups": 889,
+        "tiny": false
+       },
+       "2014-17": {
+        "ci": "bootstrap",
+        "hi": 0.392898,
+        "hits": 2409,
+        "lo": 0.355935,
+        "mean": 0.375468,
+        "n": 6416,
+        "n_groups": 1135,
+        "tiny": false
+       },
+       "<=2009": {
+        "ci": "bootstrap",
+        "hi": 0.272948,
+        "hits": 1152,
+        "lo": 0.232608,
+        "mean": 0.253465,
+        "n": 4545,
+        "n_groups": 934,
+        "tiny": false
+       }
+      },
+      "linear": {
+       "era_hits": {
+        "2010-13": 665,
+        "2014-17": 2409,
+        "<=2009": 1152
+       },
+       "hits": 4226,
+       "n": 13758,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.953316,
+         "lo": 0.656182,
+         "mean": 0.794192
+        },
+        "era=2014-17": {
+         "hi": 1.096713,
+         "lo": 0.802337,
+         "mean": 0.939925
+        }
+       }
+      },
+      "none": {
+       "era_hits": {
+        "2010-13": 665,
+        "2014-17": 2409,
+        "<=2009": 1152
+       },
+       "hits": 4226,
+       "n": 13758,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 1.084158,
+         "lo": 0.770425,
+         "mean": 0.918655
+        },
+        "era=2014-17": {
+         "hi": 2.038312,
+         "lo": 1.539336,
+         "mean": 1.77124
+        }
+       }
+      },
+      "spline": {
+       "era_hits": {
+        "2010-13": 665,
+        "2014-17": 2409,
+        "<=2009": 1152
+       },
+       "hits": 4226,
+       "n": 13758,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.906592,
+         "lo": 0.624434,
+         "mean": 0.752184
+        },
+        "era=2014-17": {
+         "hi": 0.876942,
+         "lo": 0.647204,
+         "mean": 0.761605
+        }
+       }
+      }
+     },
+     "all labelled / isrc": {
+      "decile": {
+       "era_hits": {
+        "2010-13": 5805,
+        "2014-17": 12655,
+        "<=2009": 9407
+       },
+       "hits": 27867,
+       "n": 182680,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.981433,
+         "lo": 0.803365,
+         "mean": 0.890076
+        },
+        "era=2014-17": {
+         "hi": 0.657993,
+         "lo": 0.549586,
+         "mean": 0.590914
+        }
+       }
+      },
+      "hit50": {
+       "2010-13": {
+        "ci": "bootstrap",
+        "hi": 0.140166,
+        "hits": 5805,
+        "lo": 0.122108,
+        "mean": 0.131427,
+        "n": 44169,
+        "n_groups": 1904,
+        "tiny": false
+       },
+       "2014-17": {
+        "ci": "bootstrap",
+        "hi": 0.167495,
+        "hits": 12655,
+        "lo": 0.152477,
+        "mean": 0.159761,
+        "n": 79212,
+        "n_groups": 1807,
+        "tiny": false
+       },
+       "<=2009": {
+        "ci": "bootstrap",
+        "hi": 0.167971,
+        "hits": 9407,
+        "lo": 0.148647,
+        "mean": 0.158637,
+        "n": 59299,
+        "n_groups": 1783,
+        "tiny": false
+       }
+      },
+      "linear": {
+       "era_hits": {
+        "2010-13": 5805,
+        "2014-17": 12655,
+        "<=2009": 9407
+       },
+       "hits": 27867,
+       "n": 182680,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.995765,
+         "lo": 0.821049,
+         "mean": 0.905708
+        },
+        "era=2014-17": {
+         "hi": 0.75282,
+         "lo": 0.627132,
+         "mean": 0.67574
+        }
+       }
+      },
+      "none": {
+       "era_hits": {
+        "2010-13": 5805,
+        "2014-17": 12655,
+        "<=2009": 9407
+       },
+       "hits": 27867,
+       "n": 182680,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.888939,
+         "lo": 0.72524,
+         "mean": 0.80282
+        },
+        "era=2014-17": {
+         "hi": 1.108408,
+         "lo": 0.930422,
+         "mean": 1.009255
+        }
+       }
+      },
+      "spline": {
+       "era_hits": {
+        "2010-13": 5805,
+        "2014-17": 12655,
+        "<=2009": 9407
+       },
+       "hits": 27867,
+       "n": 182680,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.952622,
+         "lo": 0.779651,
+         "mean": 0.868675
+        },
+        "era=2014-17": {
+         "hi": 0.620879,
+         "lo": 0.510264,
+         "mean": 0.553804
+        }
+       }
+      }
+     },
+     "both labels / deezer": {
+      "decile": {
+       "era_hits": {
+        "2010-13": 665,
+        "2014-17": 2409,
+        "<=2009": 1151
+       },
+       "hits": 4225,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.870757,
+         "lo": 0.620543,
+         "mean": 0.751722
+        },
+        "era=2014-17": {
+         "hi": 0.887683,
+         "lo": 0.638329,
+         "mean": 0.755745
+        }
+       }
+      },
+      "hit50": {
+       "2010-13": {
+        "ci": "bootstrap",
+        "hi": 0.260232,
+        "hits": 665,
+        "lo": 0.216197,
+        "mean": 0.238095,
+        "n": 2793,
+        "n_groups": 887,
+        "tiny": false
+       },
+       "2014-17": {
+        "ci": "bootstrap",
+        "hi": 0.392898,
+        "hits": 2409,
+        "lo": 0.355935,
+        "mean": 0.375468,
+        "n": 6416,
+        "n_groups": 1135,
+        "tiny": false
+       },
+       "<=2009": {
+        "ci": "bootstrap",
+        "hi": 0.274535,
+        "hits": 1151,
+        "lo": 0.234754,
+        "mean": 0.253804,
+        "n": 4535,
+        "n_groups": 931,
+        "tiny": false
+       }
+      },
+      "linear": {
+       "era_hits": {
+        "2010-13": 665,
+        "2014-17": 2409,
+        "<=2009": 1151
+       },
+       "hits": 4225,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.928804,
+         "lo": 0.660488,
+         "mean": 0.79461
+        },
+        "era=2014-17": {
+         "hi": 1.094836,
+         "lo": 0.797216,
+         "mean": 0.9388
+        }
+       }
+      },
+      "none": {
+       "era_hits": {
+        "2010-13": 665,
+        "2014-17": 2409,
+        "<=2009": 1151
+       },
+       "hits": 4225,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 1.069638,
+         "lo": 0.776069,
+         "mean": 0.918743
+        },
+        "era=2014-17": {
+         "hi": 2.003575,
+         "lo": 1.54171,
+         "mean": 1.768085
+        }
+       }
+      },
+      "spline": {
+       "era_hits": {
+        "2010-13": 665,
+        "2014-17": 2409,
+        "<=2009": 1151
+       },
+       "hits": 4225,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.891089,
+         "lo": 0.627033,
+         "mean": 0.753296
+        },
+        "era=2014-17": {
+         "hi": 0.874851,
+         "lo": 0.646324,
+         "mean": 0.761525
+        }
+       }
+      }
+     },
+     "both labels / isrc": {
+      "decile": {
+       "era_hits": {
+        "2010-13": 679,
+        "2014-17": 2210,
+        "<=2009": 1336
+       },
+       "hits": 4225,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.964528,
+         "lo": 0.67489,
+         "mean": 0.824354
+        },
+        "era=2014-17": {
+         "hi": 0.815952,
+         "lo": 0.588062,
+         "mean": 0.697745
+        }
+       }
+      },
+      "hit50": {
+       "2010-13": {
+        "ci": "bootstrap",
+        "hi": 0.252599,
+        "hits": 679,
+        "lo": 0.209792,
+        "mean": 0.231425,
+        "n": 2934,
+        "n_groups": 882,
+        "tiny": false
+       },
+       "2014-17": {
+        "ci": "bootstrap",
+        "hi": 0.408144,
+        "hits": 2210,
+        "lo": 0.365854,
+        "mean": 0.386702,
+        "n": 5715,
+        "n_groups": 984,
+        "tiny": false
+       },
+       "<=2009": {
+        "ci": "bootstrap",
+        "hi": 0.282601,
+        "hits": 1336,
+        "lo": 0.242178,
+        "mean": 0.262218,
+        "n": 5095,
+        "n_groups": 997,
+        "tiny": false
+       }
+      },
+      "linear": {
+       "era_hits": {
+        "2010-13": 679,
+        "2014-17": 2210,
+        "<=2009": 1336
+       },
+       "hits": 4225,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 1.059097,
+         "lo": 0.752692,
+         "mean": 0.907315
+        },
+        "era=2014-17": {
+         "hi": 1.004345,
+         "lo": 0.733621,
+         "mean": 0.859911
+        }
+       }
+      },
+      "none": {
+       "era_hits": {
+        "2010-13": 679,
+        "2014-17": 2210,
+        "<=2009": 1336
+       },
+       "hits": 4225,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.974033,
+         "lo": 0.723109,
+         "mean": 0.847141
+        },
+        "era=2014-17": {
+         "hi": 1.991511,
+         "lo": 1.540596,
+         "mean": 1.774263
+        }
+       }
+      },
+      "spline": {
+       "era_hits": {
+        "2010-13": 679,
+        "2014-17": 2210,
+        "<=2009": 1336
+       },
+       "hits": 4225,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 0.998319,
+         "lo": 0.700888,
+         "mean": 0.855321
+        },
+        "era=2014-17": {
+         "hi": 0.803972,
+         "lo": 0.585743,
+         "mean": 0.700165
+        }
+       }
+      }
+     }
+    },
+    "reissue_share": {
+     "deezer_before_2014": 6,
+     "n_keys": 398,
+     "share": 0.015075
+    },
+    "verdict": {
+     "directions": {
+      "all labelled / deezer / decile": "lower",
+      "all labelled / deezer / linear": "none",
+      "all labelled / deezer / none": "higher",
+      "all labelled / deezer / spline": "lower",
+      "all labelled / isrc / decile": "lower",
+      "all labelled / isrc / linear": "lower",
+      "all labelled / isrc / none": "none",
+      "all labelled / isrc / spline": "lower",
+      "both labels / deezer / decile": "lower",
+      "both labels / deezer / linear": "none",
+      "both labels / deezer / none": "higher",
+      "both labels / deezer / spline": "lower",
+      "both labels / isrc / decile": "lower",
+      "both labels / isrc / linear": "none",
+      "both labels / isrc / none": "higher",
+      "both labels / isrc / spline": "lower"
+     },
+     "flexible_direction": "lower",
+     "flexible_or_range": [
+      0.553804,
+      0.761605
+     ],
+     "robust": false
+    }
+   }
+  },
+  "seed_centroid": {
+   "deezer": {
+    "hit50": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.006205,
+      "hits": 10,
+      "lo": 0.001416,
+      "mean": 0.003575,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.005841,
+      "hits": 27,
+      "lo": 0.002597,
+      "mean": 0.004208,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.005233,
+      "hits": 15,
+      "lo": 0.00154,
+      "mean": 0.0033,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.006205,
+      "hits": 10,
+      "lo": 0.001416,
+      "mean": 0.003575,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.005841,
+      "hits": 27,
+      "lo": 0.002597,
+      "mean": 0.004208,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.005233,
+      "hits": 15,
+      "lo": 0.00154,
+      "mean": 0.0033,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "C": 10.0,
+     "coef": {
+      "era=2010-13": {
+       "hi": 0.97943,
+       "lo": -1.205293,
+       "mean": 0.186094
+      },
+      "era=2014-17": {
+       "hi": 0.962542,
+       "lo": -0.337279,
+       "mean": 0.282551
+      },
+      "log1p_occ": {
+       "hi": 0.010417,
+       "lo": -0.51333,
+       "mean": -0.334256
+      },
+      "seed_era_match": {
+       "hi": 1.073592,
+       "lo": -0.003591,
+       "mean": 0.555283
+      }
+     },
+     "dropped_constant": [],
+     "era_hits": {
+      "2010-13": 10,
+      "2014-17": 27,
+      "<=2009": 15
+     },
+     "hits": 52,
+     "n": 13758,
+     "n_boot": 200,
+     "n_groups": 1705,
+     "odds_ratio": {
+      "era=2010-13": {
+       "hi": 2.662937,
+       "lo": 0.299604,
+       "mean": 1.204535
+      },
+      "era=2014-17": {
+       "hi": 2.618344,
+       "lo": 0.71371,
+       "mean": 1.326509
+      }
+     },
+     "pop": "linear"
+    },
+    "median_rank": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 66611.725,
+      "lo": 51183.0,
+      "mean": 58705.0,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 28899.1625,
+      "lo": 23306.1,
+      "mean": 25904.0,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 74562.9,
+      "lo": 60448.0875,
+      "mean": 67860.0,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    },
+    "mrr": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.001917,
+      "lo": 0.000276,
+      "mean": 0.000853,
+      "n": 2797,
+      "n_groups": 889,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.000964,
+      "lo": 0.00045,
+      "mean": 0.000681,
+      "n": 6416,
+      "n_groups": 1135,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.001478,
+      "lo": 0.000241,
+      "mean": 0.000748,
+      "n": 4545,
+      "n_groups": 934,
+      "tiny": false
+     }
+    }
+   },
+   "isrc": {
+    "hit50": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.006959,
+      "hits": 224,
+      "lo": 0.003603,
+      "mean": 0.005071,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.007312,
+      "hits": 508,
+      "lo": 0.005632,
+      "mean": 0.006413,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.007205,
+      "hits": 358,
+      "lo": 0.004888,
+      "mean": 0.006037,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.006959,
+      "hits": 224,
+      "lo": 0.003603,
+      "mean": 0.005071,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.007312,
+      "hits": 508,
+      "lo": 0.005632,
+      "mean": 0.006413,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.007205,
+      "hits": 358,
+      "lo": 0.004888,
+      "mean": 0.006037,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "C": 10.0,
+     "coef": {
+      "era=2010-13": {
+       "hi": 0.328409,
+       "lo": -0.419808,
+       "mean": -0.013163
+      },
+      "era=2014-17": {
+       "hi": 0.347186,
+       "lo": -0.134317,
+       "mean": 0.097231
+      },
+      "log1p_occ": {
+       "hi": -0.318328,
+       "lo": -0.505516,
+       "mean": -0.42203
+      },
+      "seed_era_match": {
+       "hi": 1.249427,
+       "lo": 0.802668,
+       "mean": 1.039096
+      }
+     },
+     "dropped_constant": [],
+     "era_hits": {
+      "2010-13": 224,
+      "2014-17": 508,
+      "<=2009": 358
+     },
+     "hits": 1090,
+     "n": 182680,
+     "n_boot": 200,
+     "n_groups": 2000,
+     "odds_ratio": {
+      "era=2010-13": {
+       "hi": 1.388757,
+       "lo": 0.657173,
+       "mean": 0.986923
+      },
+      "era=2014-17": {
+       "hi": 1.41508,
+       "lo": 0.874313,
+       "mean": 1.102115
+      }
+     },
+     "pop": "linear"
+    },
+    "median_rank": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 52459.925,
+      "lo": 45224.825,
+      "mean": 48524.0,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 32449.5,
+      "lo": 28096.275,
+      "mean": 30182.0,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 58033.55,
+      "lo": 49204.975,
+      "mean": 53591.0,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    },
+    "mrr": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.001258,
+      "lo": 0.000633,
+      "mean": 0.000933,
+      "n": 44169,
+      "n_groups": 1904,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.001385,
+      "lo": 0.000963,
+      "mean": 0.001164,
+      "n": 79212,
+      "n_groups": 1807,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.001222,
+      "lo": 0.000785,
+      "mean": 0.000992,
+      "n": 59299,
+      "n_groups": 1783,
+      "tiny": false
+     }
+    }
+   },
+   "overall": {
+    "hit50": {
+     "ci": "bootstrap",
+     "hi": 0.006689,
+     "hits": 1097,
+     "lo": 0.005332,
+     "mean": 0.005959,
+     "n": 184101,
+     "n_groups": 2000,
+     "tiny": false
+    },
+    "n": 184101
+   },
+   "robustness": {
+    "fits": {
+     "all labelled / deezer": {
+      "decile": {
+       "era_hits": {
+        "2010-13": 10,
+        "2014-17": 27,
+        "<=2009": 15
+       },
+       "hits": 52,
+       "n": 13758,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 3.641339,
+         "lo": 0.450025,
+         "mean": 1.434834
+        },
+        "era=2014-17": {
+         "hi": 2.373641,
+         "lo": 0.432995,
+         "mean": 0.951813
+        }
+       }
+      },
+      "hit50": {
+       "2010-13": {
+        "ci": "bootstrap",
+        "hi": 0.006205,
+        "hits": 10,
+        "lo": 0.001416,
+        "mean": 0.003575,
+        "n": 2797,
+        "n_groups": 889,
+        "tiny": false
+       },
+       "2014-17": {
+        "ci": "bootstrap",
+        "hi": 0.005841,
+        "hits": 27,
+        "lo": 0.002597,
+        "mean": 0.004208,
+        "n": 6416,
+        "n_groups": 1135,
+        "tiny": false
+       },
+       "<=2009": {
+        "ci": "bootstrap",
+        "hi": 0.005233,
+        "hits": 15,
+        "lo": 0.00154,
+        "mean": 0.0033,
+        "n": 4545,
+        "n_groups": 934,
+        "tiny": false
+       }
+      },
+      "linear": {
+       "era_hits": {
+        "2010-13": 10,
+        "2014-17": 27,
+        "<=2009": 15
+       },
+       "hits": 52,
+       "n": 13758,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 2.662937,
+         "lo": 0.299604,
+         "mean": 1.204535
+        },
+        "era=2014-17": {
+         "hi": 2.618344,
+         "lo": 0.71371,
+         "mean": 1.326509
+        }
+       }
+      },
+      "none": {
+       "era_hits": {
+        "2010-13": 10,
+        "2014-17": 27,
+        "<=2009": 15
+       },
+       "hits": 52,
+       "n": 13758,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 2.363648,
+         "lo": 0.32711,
+         "mean": 0.896113
+        },
+        "era=2014-17": {
+         "hi": 2.629895,
+         "lo": 0.659988,
+         "mean": 1.280803
+        }
+       }
+      },
+      "spline": {
+       "era_hits": {
+        "2010-13": 10,
+        "2014-17": 27,
+        "<=2009": 15
+       },
+       "hits": 52,
+       "n": 13758,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 2.585002,
+         "lo": 0.364056,
+         "mean": 1.055249
+        },
+        "era=2014-17": {
+         "hi": 2.260057,
+         "lo": 0.614668,
+         "mean": 1.02674
+        }
+       }
+      }
+     },
+     "all labelled / isrc": {
+      "decile": {
+       "era_hits": {
+        "2010-13": 224,
+        "2014-17": 508,
+        "<=2009": 358
+       },
+       "hits": 1090,
+       "n": 182680,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 1.524043,
+         "lo": 0.691178,
+         "mean": 1.049849
+        },
+        "era=2014-17": {
+         "hi": 1.457232,
+         "lo": 0.888974,
+         "mean": 1.169966
+        }
+       }
+      },
+      "hit50": {
+       "2010-13": {
+        "ci": "bootstrap",
+        "hi": 0.006959,
+        "hits": 224,
+        "lo": 0.003603,
+        "mean": 0.005071,
+        "n": 44169,
+        "n_groups": 1904,
+        "tiny": false
+       },
+       "2014-17": {
+        "ci": "bootstrap",
+        "hi": 0.007312,
+        "hits": 508,
+        "lo": 0.005632,
+        "mean": 0.006413,
+        "n": 79212,
+        "n_groups": 1807,
+        "tiny": false
+       },
+       "<=2009": {
+        "ci": "bootstrap",
+        "hi": 0.007205,
+        "hits": 358,
+        "lo": 0.004888,
+        "mean": 0.006037,
+        "n": 59299,
+        "n_groups": 1783,
+        "tiny": false
+       }
+      },
+      "linear": {
+       "era_hits": {
+        "2010-13": 224,
+        "2014-17": 508,
+        "<=2009": 358
+       },
+       "hits": 1090,
+       "n": 182680,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 1.388757,
+         "lo": 0.657173,
+         "mean": 0.986923
+        },
+        "era=2014-17": {
+         "hi": 1.41508,
+         "lo": 0.874313,
+         "mean": 1.102115
+        }
+       }
+      },
+      "none": {
+       "era_hits": {
+        "2010-13": 224,
+        "2014-17": 508,
+        "<=2009": 358
+       },
+       "hits": 1090,
+       "n": 182680,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 1.204553,
+         "lo": 0.539164,
+         "mean": 0.854258
+        },
+        "era=2014-17": {
+         "hi": 1.379387,
+         "lo": 0.825248,
+         "mean": 1.076613
+        }
+       }
+      },
+      "spline": {
+       "era_hits": {
+        "2010-13": 224,
+        "2014-17": 508,
+        "<=2009": 358
+       },
+       "hits": 1090,
+       "n": 182680,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 1.50352,
+         "lo": 0.744741,
+         "mean": 1.107855
+        },
+        "era=2014-17": {
+         "hi": 1.484341,
+         "lo": 0.91002,
+         "mean": 1.175115
+        }
+       }
+      }
+     },
+     "both labels / deezer": {
+      "decile": {
+       "era_hits": {
+        "2010-13": 10,
+        "2014-17": 27,
+        "<=2009": 15
+       },
+       "hits": 52,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 3.474192,
+         "lo": 0.531949,
+         "mean": 1.43143
+        },
+        "era=2014-17": {
+         "hi": 2.248936,
+         "lo": 0.536377,
+         "mean": 0.947338
+        }
+       }
+      },
+      "hit50": {
+       "2010-13": {
+        "ci": "bootstrap",
+        "hi": 0.006243,
+        "hits": 10,
+        "lo": 0.001418,
+        "mean": 0.00358,
+        "n": 2793,
+        "n_groups": 887,
+        "tiny": false
+       },
+       "2014-17": {
+        "ci": "bootstrap",
+        "hi": 0.005841,
+        "hits": 27,
+        "lo": 0.002597,
+        "mean": 0.004208,
+        "n": 6416,
+        "n_groups": 1135,
+        "tiny": false
+       },
+       "<=2009": {
+        "ci": "bootstrap",
+        "hi": 0.00527,
+        "hits": 15,
+        "lo": 0.001455,
+        "mean": 0.003308,
+        "n": 4535,
+        "n_groups": 931,
+        "tiny": false
+       }
+      },
+      "linear": {
+       "era_hits": {
+        "2010-13": 10,
+        "2014-17": 27,
+        "<=2009": 15
+       },
+       "hits": 52,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 2.70362,
+         "lo": 0.296621,
+         "mean": 1.206643
+        },
+        "era=2014-17": {
+         "hi": 2.59266,
+         "lo": 0.783564,
+         "mean": 1.32228
+        }
+       }
+      },
+      "none": {
+       "era_hits": {
+        "2010-13": 10,
+        "2014-17": 27,
+        "<=2009": 15
+       },
+       "hits": 52,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 2.528165,
+         "lo": 0.321952,
+         "mean": 0.895914
+        },
+        "era=2014-17": {
+         "hi": 2.59022,
+         "lo": 0.725692,
+         "mean": 1.278126
+        }
+       }
+      },
+      "spline": {
+       "era_hits": {
+        "2010-13": 10,
+        "2014-17": 27,
+        "<=2009": 15
+       },
+       "hits": 52,
+       "n": 13744,
+       "note": null,
+       "odds_ratio": {
+        "era=2010-13": {
+         "hi": 2.582204,
+         "lo": 0.349234,
+         "mean": 1.053181
+        },
+        "era=2014-17": {
+         "hi": 2.21265,
+         "lo": 0.670542,
+         "mean": 1.021058
+        }
+       }
+      }
+     },
+     "both labels / isrc": {
+      "decile": {
+       "era_hits": {
+        "2010-13": 9,
+        "2014-17": 27,
+        "<=2009": 16
+       },
+       "hits": 52,
+       "n": 13744,
+       "note": "not fitted: an era cell has fewer than 10 hits",
+       "odds_ratio": null
+      },
+      "hit50": {
+       "2010-13": {
+        "ci": "bootstrap",
+        "hi": 0.00582,
+        "hits": 9,
+        "lo": 0.001032,
+        "mean": 0.003067,
+        "n": 2934,
+        "n_groups": 882,
+        "tiny": false
+       },
+       "2014-17": {
+        "ci": "bootstrap",
+        "hi": 0.006739,
+        "hits": 27,
+        "lo": 0.003037,
+        "mean": 0.004724,
+        "n": 5715,
+        "n_groups": 984,
+        "tiny": false
+       },
+       "<=2009": {
+        "ci": "bootstrap",
+        "hi": 0.004758,
+        "hits": 16,
+        "lo": 0.001401,
+        "mean": 0.00314,
+        "n": 5095,
+        "n_groups": 997,
+        "tiny": false
+       }
+      },
+      "linear": {
+       "era_hits": {
+        "2010-13": 9,
+        "2014-17": 27,
+        "<=2009": 16
+       },
+       "hits": 52,
+       "n": 13744,
+       "note": "not fitted: an era cell has fewer than 10 hits",
+       "odds_ratio": null
+      },
+      "none": {
+       "era_hits": {
+        "2010-13": 9,
+        "2014-17": 27,
+        "<=2009": 16
+       },
+       "hits": 52,
+       "n": 13744,
+       "note": "not fitted: an era cell has fewer than 10 hits",
+       "odds_ratio": null
+      },
+      "spline": {
+       "era_hits": {
+        "2010-13": 9,
+        "2014-17": 27,
+        "<=2009": 16
+       },
+       "hits": 52,
+       "n": 13744,
+       "note": "not fitted: an era cell has fewer than 10 hits",
+       "odds_ratio": null
+      }
+     }
+    },
+    "reissue_share": {
+     "deezer_before_2014": 6,
+     "n_keys": 398,
+     "share": 0.015075
+    },
+    "verdict": {
+     "directions": {
+      "all labelled / deezer / decile": "none",
+      "all labelled / deezer / linear": "none",
+      "all labelled / deezer / none": "none",
+      "all labelled / deezer / spline": "none",
+      "all labelled / isrc / decile": "none",
+      "all labelled / isrc / linear": "none",
+      "all labelled / isrc / none": "none",
+      "all labelled / isrc / spline": "none",
+      "both labels / deezer / decile": "none",
+      "both labels / deezer / linear": "none",
+      "both labels / deezer / none": "none",
+      "both labels / deezer / spline": "none"
+     },
+     "flexible_direction": "none",
+     "flexible_or_range": [
+      0.947338,
+      1.175115
+     ],
+     "robust": false
+    }
+   }
+  }
+ },
+ "ytm-test": {
+  "clap_text": {
+   "deezer": {
+    "crosstab": {
+     "mpd row, labelled": {
+      "ci": "bootstrap",
+      "hi": 0.003529,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.00096,
+      "n": 1042,
+      "n_groups": 33,
+      "tiny": false
+     },
+     "mpd row, unknown": {
+      "ci": "exact",
+      "hi": 0.195064,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 44,
+      "n_groups": 17,
+      "tiny": false
+     },
+     "pool row, labelled": {
+      "ci": "bootstrap",
+      "hi": 0.001604,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.000582,
+      "n": 1718,
+      "n_groups": 36,
+      "tiny": false
+     },
+     "pool row, unknown": {
+      "ci": "exact",
+      "hi": 0.137185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 195,
+      "n_groups": 25,
+      "tiny": false
+     }
+    },
+    "hit50": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.017244,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.004167,
+      "n": 240,
+      "n_groups": 33,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.108881,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 392,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.108881,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 372,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.002611,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.00114,
+      "n": 877,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.119445,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 879,
+      "n_groups": 29,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "exact",
+      "hi": 0.105763,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 239,
+      "n_groups": 33,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.025808,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.006623,
+      "n": 151,
+      "n_groups": 29,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.115703,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 262,
+      "n_groups": 30,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.168433,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 74,
+      "n_groups": 20,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.231636,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 44,
+      "n_groups": 14,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.119445,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 511,
+      "n_groups": 29,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "exact",
+      "hi": 0.195064,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 44,
+      "n_groups": 17,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "era_hits": {
+      "2010-13": 1,
+      "2014-17": 0,
+      "2018-20": 0,
+      "2021+": 1,
+      "<=2009": 0
+     },
+     "hits": 2,
+     "n": 2760,
+     "note": "not fitted: an era cell has fewer than 10 hits"
+    },
+    "median_rank": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 164926.0,
+      "lo": 65478.1125,
+      "mean": 89514.0,
+      "n": 240,
+      "n_groups": 33,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 149167.0,
+      "lo": 50269.4375,
+      "mean": 88242.0,
+      "n": 392,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 151191.0,
+      "lo": 56263.75,
+      "mean": 98153.5,
+      "n": 372,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 134975.15,
+      "lo": 15796.75,
+      "mean": 46754.0,
+      "n": 877,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 161460.0,
+      "lo": 66984.0,
+      "mean": 105997.0,
+      "n": 879,
+      "n_groups": 29,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 84723.5,
+      "lo": 18911.0,
+      "mean": 32191.0,
+      "n": 239,
+      "n_groups": 33,
+      "tiny": false
+     }
+    },
+    "mrr": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.000424,
+      "lo": 2.1e-05,
+      "mean": 0.000124,
+      "n": 240,
+      "n_groups": 33,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.000103,
+      "lo": 2.6e-05,
+      "mean": 5.9e-05,
+      "n": 392,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 7.9e-05,
+      "lo": 2.9e-05,
+      "mean": 5.1e-05,
+      "n": 372,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.000394,
+      "lo": 4.1e-05,
+      "mean": 0.000215,
+      "n": 877,
+      "n_groups": 32,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 9.7e-05,
+      "lo": 2.9e-05,
+      "mean": 5.6e-05,
+      "n": 879,
+      "n_groups": 29,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 0.000558,
+      "lo": 0.000115,
+      "mean": 0.000302,
+      "n": 239,
+      "n_groups": 33,
+      "tiny": false
+     }
+    }
+   },
+   "isrc": {
+    "crosstab": {
+     "mpd row, labelled": {
+      "ci": "bootstrap",
+      "hi": 0.003419,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.000921,
+      "n": 1086,
+      "n_groups": 33,
+      "tiny": false
+     },
+     "pool row, labelled": {
+      "ci": "bootstrap",
+      "hi": 0.001604,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.000582,
+      "n": 1718,
+      "n_groups": 36,
+      "tiny": false
+     },
+     "pool row, unknown": {
+      "ci": "exact",
+      "hi": 0.137185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 195,
+      "n_groups": 25,
+      "tiny": false
+     }
+    },
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.112189,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 253,
+      "n_groups": 31,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.123436,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 362,
+      "n_groups": 28,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.123436,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 243,
+      "n_groups": 28,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.002793,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.00129,
+      "n": 775,
+      "n_groups": 25,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.002928,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.000854,
+      "n": 1171,
+      "n_groups": 30,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "exact",
+      "hi": 0.137185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 195,
+      "n_groups": 25,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.137185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 133,
+      "n_groups": 25,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.148185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 221,
+      "n_groups": 23,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.602365,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 5,
+      "n_groups": 4,
+      "tiny": true
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.602365,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 5,
+      "n_groups": 4,
+      "tiny": true
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.004645,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.001385,
+      "n": 722,
+      "n_groups": 29,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "era_hits": {
+      "2010-13": 0,
+      "2014-17": 0,
+      "2018-20": 0,
+      "2021+": 1,
+      "<=2009": 1
+     },
+     "hits": 2,
+     "n": 2804,
+     "note": "not fitted: an era cell has fewer than 10 hits"
+    },
+    "median_rank": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 152944.325,
+      "lo": 66729.95,
+      "mean": 93468.0,
+      "n": 253,
+      "n_groups": 31,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 138340.225,
+      "lo": 29422.15,
+      "mean": 69762.5,
+      "n": 362,
+      "n_groups": 28,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 145158.225,
+      "lo": 35071.9125,
+      "mean": 68772.0,
+      "n": 243,
+      "n_groups": 28,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 151323.075,
+      "lo": 14544.0,
+      "mean": 40749.0,
+      "n": 775,
+      "n_groups": 25,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 169176.8625,
+      "lo": 75598.8375,
+      "mean": 110099.0,
+      "n": 1171,
+      "n_groups": 30,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 80465.0,
+      "lo": 13821.0,
+      "mean": 24086.0,
+      "n": 195,
+      "n_groups": 25,
+      "tiny": false
+     }
+    },
+    "mrr": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 5.7e-05,
+      "lo": 2.6e-05,
+      "mean": 4e-05,
+      "n": 253,
+      "n_groups": 31,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.000125,
+      "lo": 2.8e-05,
+      "mean": 6.6e-05,
+      "n": 362,
+      "n_groups": 28,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.000221,
+      "lo": 2.8e-05,
+      "mean": 0.0001,
+      "n": 243,
+      "n_groups": 28,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.000411,
+      "lo": 3.8e-05,
+      "mean": 0.000227,
+      "n": 775,
+      "n_groups": 25,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.000125,
+      "lo": 2.9e-05,
+      "mean": 6.6e-05,
+      "n": 1171,
+      "n_groups": 30,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 0.00069,
+      "lo": 0.000132,
+      "mean": 0.000365,
+      "n": 195,
+      "n_groups": 25,
+      "tiny": false
+     }
+    }
+   },
+   "overall": {
+    "hit50": {
+     "ci": "bootstrap",
+     "hi": 0.001654,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.000667,
+     "n": 2999,
+     "n_groups": 40,
+     "tiny": false
+    },
+    "n": 2999
+   }
+  },
+  "seed_centroid": {
+   "deezer": {
+    "crosstab": {
+     "mpd row, labelled": {
+      "ci": "bootstrap",
+      "hi": 0.034725,
+      "hits": 7,
+      "lo": 0.008161,
+      "mean": 0.020468,
+      "n": 342,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "mpd row, unknown": {
+      "ci": "exact",
+      "hi": 0.459258,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 17,
+      "n_groups": 6,
+      "tiny": false
+     },
+     "pool row, labelled": {
+      "ci": "bootstrap",
+      "hi": 0.052754,
+      "hits": 10,
+      "lo": 0.0,
+      "mean": 0.023202,
+      "n": 431,
+      "n_groups": 16,
+      "tiny": false
+     },
+     "pool row, unknown": {
+      "ci": "bootstrap",
+      "hi": 0.355456,
+      "hits": 44,
+      "lo": 0.12177,
+      "mean": 0.240437,
+      "n": 183,
+      "n_groups": 20,
+      "tiny": false
+     }
+    },
+    "hit50": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.042254,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.011765,
+      "n": 85,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.06317,
+      "hits": 3,
+      "lo": 0.0,
+      "mean": 0.030303,
+      "n": 99,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.054545,
+      "hits": 2,
+      "lo": 0.0,
+      "mean": 0.021739,
+      "n": 92,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.04878,
+      "hits": 3,
+      "lo": 0.0,
+      "mean": 0.015544,
+      "n": 193,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.053873,
+      "hits": 8,
+      "lo": 0.0,
+      "mean": 0.026316,
+      "n": 304,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 0.32726,
+      "hits": 44,
+      "lo": 0.107345,
+      "mean": 0.22,
+      "n": 200,
+      "n_groups": 20,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.264648,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 59,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.102586,
+      "hits": 3,
+      "lo": 0.0,
+      "mean": 0.046875,
+      "n": 64,
+      "n_groups": 11,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.510729,
+      "hits": 2,
+      "lo": 0.000155,
+      "mean": 0.08,
+      "n": 25,
+      "n_groups": 7,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.647278,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.045455,
+      "n": 22,
+      "n_groups": 4,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.014019,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.005814,
+      "n": 172,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "exact",
+      "hi": 0.459258,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 17,
+      "n_groups": 6,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "era_hits": {
+      "2010-13": 1,
+      "2014-17": 3,
+      "2018-20": 2,
+      "2021+": 3,
+      "<=2009": 8
+     },
+     "hits": 17,
+     "n": 773,
+     "note": "not fitted: an era cell has fewer than 10 hits"
+    },
+    "median_rank": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 35782.0,
+      "lo": 4430.9125,
+      "mean": 11655.0,
+      "n": 85,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 35973.0,
+      "lo": 3714.2125,
+      "mean": 18474.0,
+      "n": 99,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 133439.0,
+      "lo": 9950.0,
+      "mean": 33085.5,
+      "n": 92,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 50510.0,
+      "lo": 11889.0,
+      "mean": 22629.0,
+      "n": 193,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 23321.0,
+      "lo": 5620.0,
+      "mean": 12562.5,
+      "n": 304,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 51220.0,
+      "lo": 511.0,
+      "mean": 5325.0,
+      "n": 200,
+      "n_groups": 20,
+      "tiny": false
+     }
+    },
+    "mrr": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.003619,
+      "lo": 0.000155,
+      "mean": 0.001283,
+      "n": 85,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.003588,
+      "lo": 0.000544,
+      "mean": 0.001644,
+      "n": 99,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.003249,
+      "lo": 5.8e-05,
+      "mean": 0.001408,
+      "n": 92,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.002894,
+      "lo": 0.000461,
+      "mean": 0.001676,
+      "n": 193,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.013802,
+      "lo": 0.000481,
+      "mean": 0.006356,
+      "n": 304,
+      "n_groups": 12,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 0.077544,
+      "lo": 0.023726,
+      "mean": 0.05125,
+      "n": 200,
+      "n_groups": 20,
+      "tiny": false
+     }
+    }
+   },
+   "isrc": {
+    "crosstab": {
+     "mpd row, labelled": {
+      "ci": "bootstrap",
+      "hi": 0.033006,
+      "hits": 7,
+      "lo": 0.007897,
+      "mean": 0.019499,
+      "n": 359,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "pool row, labelled": {
+      "ci": "bootstrap",
+      "hi": 0.052754,
+      "hits": 10,
+      "lo": 0.0,
+      "mean": 0.023202,
+      "n": 431,
+      "n_groups": 16,
+      "tiny": false
+     },
+     "pool row, unknown": {
+      "ci": "bootstrap",
+      "hi": 0.355456,
+      "hits": 44,
+      "lo": 0.12177,
+      "mean": 0.240437,
+      "n": 183,
+      "n_groups": 20,
+      "tiny": false
+     }
+    },
+    "hit50": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.088235,
+      "hits": 2,
+      "lo": 0.0,
+      "mean": 0.027778,
+      "n": 72,
+      "n_groups": 11,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.078958,
+      "hits": 3,
+      "lo": 0.0,
+      "mean": 0.035714,
+      "n": 84,
+      "n_groups": 10,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.206897,
+      "hits": 2,
+      "lo": 0.0,
+      "mean": 0.04878,
+      "n": 41,
+      "n_groups": 10,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.046933,
+      "hits": 2,
+      "lo": 0.0,
+      "mean": 0.012903,
+      "n": 155,
+      "n_groups": 9,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.04296,
+      "hits": 8,
+      "lo": 0.0,
+      "mean": 0.018265,
+      "n": 438,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 0.355456,
+      "hits": 44,
+      "lo": 0.12177,
+      "mean": 0.240437,
+      "n": 183,
+      "n_groups": 20,
+      "tiny": false
+     }
+    },
+    "hit50_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.308497,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 39,
+      "n_groups": 10,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.185243,
+      "hits": 3,
+      "lo": 0.02,
+      "mean": 0.065217,
+      "n": 46,
+      "n_groups": 7,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.975,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 2,
+      "n_groups": 1,
+      "tiny": true
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.032708,
+      "hits": 4,
+      "lo": 0.0,
+      "mean": 0.014706,
+      "n": 272,
+      "n_groups": 12,
+      "tiny": false
+     }
+    },
+    "logit": {
+     "era_hits": {
+      "2010-13": 2,
+      "2014-17": 3,
+      "2018-20": 2,
+      "2021+": 2,
+      "<=2009": 8
+     },
+     "hits": 17,
+     "n": 790,
+     "note": "not fitted: an era cell has fewer than 10 hits"
+    },
+    "median_rank": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 76213.175,
+      "lo": 13787.5,
+      "mean": 26467.0,
+      "n": 72,
+      "n_groups": 11,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 56659.0,
+      "lo": 3661.0,
+      "mean": 19873.5,
+      "n": 84,
+      "n_groups": 10,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 119542.0,
+      "lo": 7498.0,
+      "mean": 50849.0,
+      "n": 41,
+      "n_groups": 10,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 52591.5125,
+      "lo": 12751.5,
+      "mean": 18526.0,
+      "n": 155,
+      "n_groups": 9,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 23978.0,
+      "lo": 5456.0,
+      "mean": 10958.5,
+      "n": 438,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 53855.3375,
+      "lo": 376.4375,
+      "mean": 4779.0,
+      "n": 183,
+      "n_groups": 20,
+      "tiny": false
+     }
+    },
+    "mrr": {
+     "2010-13": {
+      "ci": "bootstrap",
+      "hi": 0.003285,
+      "lo": 6.6e-05,
+      "mean": 0.001177,
+      "n": 72,
+      "n_groups": 11,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.004459,
+      "lo": 0.000526,
+      "mean": 0.001784,
+      "n": 84,
+      "n_groups": 10,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.112911,
+      "lo": 3.2e-05,
+      "mean": 0.026664,
+      "n": 41,
+      "n_groups": 10,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.003487,
+      "lo": 5e-05,
+      "mean": 0.001757,
+      "n": 155,
+      "n_groups": 9,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.005925,
+      "lo": 0.000459,
+      "mean": 0.002455,
+      "n": 438,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "unknown": {
+      "ci": "bootstrap",
+      "hi": 0.084163,
+      "lo": 0.025969,
+      "mean": 0.055911,
+      "n": 183,
+      "n_groups": 20,
+      "tiny": false
+     }
+    }
+   },
+   "overall": {
+    "hit50": {
+     "ci": "bootstrap",
+     "hi": 0.110247,
+     "hits": 61,
+     "lo": 0.033296,
+     "mean": 0.062693,
+     "n": 973,
+     "n_groups": 20,
+     "tiny": false
+    },
+    "n": 973
+   }
+  }
+ }
+}

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from autoresearch.provenance import file_hash
-from evaluation.catalog_store import CatalogStore, load_catalog, train_occurrences
+from evaluation.catalog_store import CatalogStore, catalog_hash, load_catalog, train_occurrences
 from evaluation_app.retrieval_service import build_lookup
 from retrieval import EmbeddingCatalog, IndexConfig, RetrievalIndex
 
@@ -130,3 +130,62 @@ def test_train_occurrences_refuse_unverified_exclude(data):
     (data / "splits" / "v1" / "exclude_pids.json").write_text("[]")
     with pytest.raises(ValueError):
         train_occurrences(["a1"], data=data)
+
+
+def trk(vid, title, artist, dur=100):
+    return {"video_id": vid, "title": title, "artists": [artist], "duration_seconds": dur}
+
+
+@pytest.fixture
+def pool_files(data):
+    """Pool of 5 clips keyed by the real ytm_test keyer: v1 deezer-ISRC in full, v2 deezer-ISRC not in full,
+    v3 no metadata/match (yt key), v4 title-match to full's b2, v5 same new ISRC as v2."""
+    d = data / "ytm-eval"
+    d.mkdir()
+    np.savez(d / "clap.npz", ids=["v1", "v2", "v3"], vectors=np.eye(3, 12, dtype="float32") * 3)
+    np.savez(d / "seed-youtube-clap.npz", ids=["v4", "v5"], vectors=np.ones((2, 12), "float32"))
+    (d / "deezer_map.json").write_text(json.dumps({
+        "v1": {"status": "matched", "isrc": "USAAA0000001"}, "v2": {"status": "matched", "isrc": "USNEW0000009"},
+        "v5": {"status": "matched", "isrc": "USNEW0000009"}}))
+    (data / "ds.json").write_text(json.dumps({"examples": [
+        {"seed_tracks": [trk("v1", "x", "y"), trk("v4", "Beta", "Bob", 200)], "held_out_tracks": [trk("v2", "q", "r")]}]}))
+    (data / "ref.json").write_text(json.dumps({"prompts": [{"song_support": {"s": {"track": trk("v5", "z", "w")}}}]}))
+    return {"dataset": data / "ds.json", "references": data / "ref.json"}
+
+
+def test_full_plus_pool_uses_ytm_keyer_and_dedups_against_full(data, pool_files):
+    full = load_catalog("full", data=data, expect_total=4)
+    s = load_catalog("full+pool", data=data, expect_total=4, **pool_files)
+    assert s.ids == full.ids + ["yt:v2", "yt:v3"]          # v1, v4 already in full; v5 repeats v2's key
+    assert s.keys == full.keys + ["isrc:USNEW0000009", "yt:v3"]
+    assert s.occurrences.tolist() == [7, 0, 2, 0, 0, 0]
+    assert s.vectors.shape == (6, 12) and s.row_of["yt:v2"] == 4
+    np.testing.assert_allclose(np.linalg.norm(s.vectors, axis=1), 1, atol=1e-5)
+
+
+def test_full_plus_pool_hash_covers_pool_and_key_inputs(data, pool_files):
+    import hashlib
+    h = catalog_hash("full+pool", data, **pool_files)
+    parts = [data / "serving" / "index" / "catalog.json", data / "ytm-eval" / "clap.npz",
+             data / "ytm-eval" / "seed-youtube-clap.npz", data / "ytm-eval" / "deezer_map.json",
+             data / "serving" / "evaluation-app-lookup.sqlite", pool_files["dataset"], pool_files["references"]]
+    assert h == hashlib.sha256("\n".join(file_hash(p) for p in parts).encode()).hexdigest()
+    for p in parts[1:]:                                    # each pool/key input changes the hash
+        old = p.read_bytes()
+        p.write_bytes(old + b" ")
+        assert catalog_hash("full+pool", data, **pool_files) != h, p.name
+        p.write_bytes(old)
+    assert catalog_hash("full", data) == file_hash(parts[0])
+
+
+def test_full_plus_pool_hash_none_without_pool(data, pool_files):
+    for n in ("clap.npz", "seed-youtube-clap.npz"):
+        (data / "ytm-eval" / n).unlink()
+    assert catalog_hash("full+pool", data, **pool_files) is None
+
+
+def test_default_key_inputs_resolve_against_repo_not_cwd(tmp_path, monkeypatch):
+    from evaluation.pool_keys import REPO, key_input_files
+    monkeypatch.chdir(tmp_path)
+    ds, refs = key_input_files(tmp_path)[2:]
+    assert ds.is_absolute() and ds.is_relative_to(REPO) and refs.is_relative_to(REPO)
