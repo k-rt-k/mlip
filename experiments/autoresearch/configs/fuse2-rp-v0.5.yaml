@@ -1,0 +1,14 @@
+# fuse2: rp3beta+pknn rrf v=0.5
+name: fuse2-rp-v0.5
+method: experiments.autoresearch.methods.fuse2:rp3_pknn
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+beta: 0.1
+rho: 0
+norm: rrf
+K: 2000
+p: 2
+v: 0.5
