@@ -1,0 +1,11 @@
+# Title lookup, counts / occ^0.3
+name: title-match-a03
+method: experiments.autoresearch.methods.title:title_match
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.3
+m: 20
+p: 1.0

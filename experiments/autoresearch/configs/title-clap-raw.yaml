@@ -1,0 +1,9 @@
+# CLAP text with template raw
+name: title-clap-raw
+method: experiments.autoresearch.methods.title:clap_template
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+template: raw

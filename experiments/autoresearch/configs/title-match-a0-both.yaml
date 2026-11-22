@@ -1,0 +1,11 @@
+# Pure-title baseline in both mode (seeds ignored except for exclusion)
+name: title-match-a0-both
+method: experiments.autoresearch.methods.title:title_match
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.0
+m: 20
+p: 1.0
