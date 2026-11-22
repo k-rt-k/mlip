@@ -1,0 +1,9 @@
+# ltr: HGB reranker (n=20k train playlists, 300 iters, lr 0.1, 63 leaves) over knn/title/CLAP union
+name: ltr-prompt-n20k
+method: experiments.autoresearch.methods.ltr:ltr
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/ltr-c742e50154e8
