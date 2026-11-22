@@ -60,6 +60,9 @@ def test_load_eras_and_rows(tmp_path):
     assert re.fullmatch(r"era_lookup-\d{8}T\d{12}", t[0]["run_id"])
     from experiments.autoresearch.leaderboard_md import render
     assert "Test touches logged: 1" in render([], t)
+    load_eras(tmp_path, store=store, include_eval=True, touch_logged=True, dataset=tmp_path / "ds.json",
+              references=tmp_path / "ref.json", deezer_map=tmp_path / "deezer.json", lookup=tmp_path / "lookup.sqlite")
+    assert len(touches.read_text().splitlines()) == 1     # caller already logged its touch: no second one
     assert list(eras.columns) == ["isrc_year", "deezer_year", "year", "era_isrc", "era_deezer", "era"]
     a = eras.loc["isrc:USAAA0000001"]                      # duplicate key: earliest of each column
     assert (a.isrc_year, a.year, a.era, a.era_isrc, a.deezer_year, a.era_deezer) == (2008, 2008, "<=2009", "<=2009", 2008, "<=2009")

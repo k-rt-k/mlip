@@ -50,9 +50,8 @@ def _full_vectors(root, index_dir, expect_total):
     index = RetrievalIndex.load(index_dir)
     assert index.index.ntotal == expect_total and list(index.ids) == ids
     vectors = index.index.reconstruct_n(0, index.index.ntotal).astype("float32")
-    npy.parent.mkdir(parents=True, exist_ok=True)
-    np.save(npy, vectors)
-    stamp.write_text(digest)
+    _atomic_save(npy, vectors)   # parallel workers on a cold cache never read a partial file
+    _atomic_write_text(stamp, digest)
     return ids, vectors
 
 
@@ -62,6 +61,16 @@ def _atomic_save(path, arr):
     with os.fdopen(fd, "wb") as f:
         np.save(f, arr)
     os.chmod(tmp, 0o644)   # mkstemp creates 0600
+    os.replace(tmp, path)
+
+
+def _atomic_write_text(path, text: str):
+    """tmp + rename for small stamp files (a torn JSON read would crash a reader)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, 0o644)
     os.replace(tmp, path)
 
 
@@ -83,7 +92,7 @@ def train_occurrences(ids: list[str], *, data=None, archive=None, splits_dir=Non
         return np.load(npy)
     counts = count_occurrences(iter_train_playlists(archive, splits_dir=splits_dir), ids)
     _atomic_save(npy, counts)
-    stamp_path.write_text(json.dumps(stamp, indent=1, sort_keys=True))
+    _atomic_write_text(stamp_path, json.dumps(stamp, indent=1, sort_keys=True))
     return counts
 
 

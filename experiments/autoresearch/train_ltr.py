@@ -15,6 +15,7 @@ import time
 
 import numpy as np
 
+from autoresearch.checkpoints import atomic_dir
 from autoresearch.gpu_lock import gpu_slot
 from autoresearch.paths import data_path
 from autoresearch.provenance import config_hash, git_state
@@ -30,11 +31,38 @@ MODES = ("seeds", "both", "prompt")
 _G: dict = {}   # fork-shared state for feature workers
 
 
-def train_stamp(store) -> dict:
-    """The train-matrix cache stamp (exclude-list, archive and id-list sha256s) for this store."""
+STAMP_KEYS = ("archive_sha256", "exclude_pids_sha256", "ids_sha256")
+
+
+def _ids_sha(ids) -> str:
     import hashlib
-    ids_hash = hashlib.sha256("\n".join(store.ids).encode()).hexdigest()
-    return json.loads(data_path("cache", f"train-matrix-{ids_hash[:16]}.json").read_text())
+    return hashlib.sha256("\n".join(ids).encode()).hexdigest()
+
+
+def cache_stamp(ids) -> dict:
+    """The train-matrix cache stamp (exclude-list, archive and id-list sha256s) for this id list."""
+    return json.loads(data_path("cache", f"train-matrix-{_ids_sha(ids)[:16]}.json").read_text())
+
+
+def train_stamp(store) -> dict:
+    """Stamp a checkpoint records: the store's cache stamp plus its id count (`n_ids`)."""
+    return {**cache_stamp(store.ids), "n_ids": len(store.ids)}
+
+
+def check_train_stamp(ck: dict, store, path: str) -> None:
+    """Refuse unless store.ids STARTS WITH the checkpoint's id list (full+pool appends pool rows to full)
+    and the current cache stamp of that prefix matches (same exclude list and archive)."""
+    n = ck.get("n_ids")
+    if n is None:   # legacy checkpoints (no n_ids): the prefix before any `yt:` pool row
+        n = next((r for r, i in enumerate(store.ids) if i.startswith("yt:")), len(store.ids))
+    ids = list(store.ids[:n])
+    try:
+        cur = cache_stamp(ids) if len(ids) == n and _ids_sha(ids) == ck["ids_sha256"] else None
+    except FileNotFoundError:
+        cur = None
+    if cur is None or any(cur.get(k) != ck.get(k) for k in STAMP_KEYS):
+        raise RuntimeError(f"{path}: train-matrix stamp differs from the current cache "
+                           "(or the catalog ids do not start with the checkpoint's)")
 
 
 def sample_examples(tr, store, n, seed, min_len, seed_sizes, order="first"):
@@ -128,10 +156,10 @@ def build_features(fcfg, workers):
          "src": np.concatenate([r[2] for r in res]), "y": np.concatenate([r[3] for r in res]),
          "group": np.concatenate([np.full(len(r[0]), i, np.int32) for i, r in enumerate(res)]),
          "n_seeds": np.array([e[1] for e in exs], np.int32), "pl_row": np.array([e[0] for e in exs])}
-    out.mkdir(parents=True, exist_ok=True)
-    np.savez(path, **d)
-    (out / "config.json").write_text(json.dumps({**fcfg, "train_matrix_stamp": train_stamp(store)},
-                                                indent=1, sort_keys=True))
+    with atomic_dir(out) as tmp:
+        np.savez(tmp / "feats.npz", **d)
+        (tmp / "config.json").write_text(json.dumps({**fcfg, "train_matrix_stamp": train_stamp(store)},
+                                                    indent=1, sort_keys=True))
     print(f"features saved: {path} ({time.time() - t0:.0f}s, {len(d['y'])} rows)", flush=True)
     return d, out
 
@@ -196,6 +224,8 @@ def main(argv=None):
             "neg_frac": a.neg_frac, "seed": a.seed, **({"fset": a.fset, "rel_scope": "mode"} if a.fset != 1 else {})}
     fcfg.update({"fset": a.fset} if a.fset != 1 else {})   # fset 1 keeps the original hashes
     cfg = {"features": fcfg, "model": mcfg, "features_list": FEATURES if a.fset != 1 else FEATURES[:15]}
+    if data_path("autoresearch", "checkpoints", f"ltr-{config_hash(cfg)}").exists():
+        raise FileExistsError(f"ltr-{config_hash(cfg)} exists; checkpoints are never overwritten")
     git = git_state(".")
     d, fdir = build_features(fcfg, a.workers)
     stamp = json.loads((fdir / "config.json").read_text())["train_matrix_stamp"]
@@ -207,12 +237,12 @@ def main(argv=None):
             models[mode], stats[mode] = fit_mode(d, mode, mcfg)
             print(f"{mode}: {stats[mode]} ({time.time() - t0:.0f}s)", flush=True)
     out = data_path("autoresearch", "checkpoints", f"ltr-{config_hash(cfg)}")
-    out.mkdir(parents=True, exist_ok=True)
-    with open(out / "models.pkl", "wb") as f:
-        pickle.dump(models, f)
     meta = {"config": cfg, "train_matrix_stamp": stamp, "git": git, "stats": stats,
             "mode_features": {m: FEATURE_SETS[a.fset][m] for m in models}}
-    (out / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True))
+    with atomic_dir(out) as tmp:
+        with open(tmp / "models.pkl", "wb") as f:
+            pickle.dump(models, f)
+        (tmp / "meta.json").write_text(json.dumps(meta, indent=1, sort_keys=True))
     print(f"checkpoint: {out.relative_to(data_path())}", flush=True)
 
 

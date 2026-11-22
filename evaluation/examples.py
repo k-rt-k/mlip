@@ -68,10 +68,10 @@ def mask_inputs(ex: Example, mode) -> Example:
     seeds mode: prompt=None. prompt mode: seed_ids=(), seed_keys=() and no seed_video_ids;
     seed keys map to catalog rows and so count as seed inputs. Methods need not exclude
     seeds: the scorer drops seed keys before taking the top 50, so return k_out + n_seeds rows.
-    both mode: every input kept.
+    both mode: every input kept. `split` is blanked so a method cannot tell held-out splits apart.
     """
     allow_text, allow_seeds = {"prompt": (True, False), "seeds": (False, True), "both": (True, True)}[mode]
     meta = {k: v for k, v in ex.meta.items() if k in METHOD_META and (allow_seeds or k != "seed_video_ids")}
-    return Example(ex.example_id, ex.split, ex.prompt if allow_text else None,
+    return Example(ex.example_id, "", ex.prompt if allow_text else None,
                    ex.seed_ids if allow_seeds else (), ex.seed_keys if allow_seeds else (),
                    frozenset(), meta)

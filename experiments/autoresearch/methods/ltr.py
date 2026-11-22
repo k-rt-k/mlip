@@ -1,7 +1,7 @@
 """Learned reranker over the union of item_knn, title_match and CLAP (centroid / text) candidates.
 
 Config: `checkpoint` (dir relative to the data root, written by `experiments.autoresearch.train_ltr`).
-The checkpoint's train-matrix stamp must match the current cache stamp, or the method refuses.
+The catalog's ids must start with the checkpoint's id list (matching train-matrix stamp), or it refuses.
 Feature options (alpha, gamma, list sizes) come from the checkpoint so training and serving agree.
 """
 import json
@@ -22,17 +22,16 @@ THREADS = 8
 
 def load_checkpoint(path: str, store) -> tuple[dict, dict]:
     """(models by mode, meta), verified against the current train-matrix stamp and feature list."""
-    from experiments.autoresearch.train_ltr import train_stamp
-    hit = _CACHE.get(path)
+    from experiments.autoresearch.train_ltr import check_train_stamp
+    hit = _CACHE.get((path, id(store)))
     if hit is None:
         d = data_path(path)
         meta = json.loads((d / "meta.json").read_text())
-        if meta["train_matrix_stamp"] != train_stamp(store):
-            raise RuntimeError(f"{path}: train-matrix stamp differs from the current cache")
+        check_train_stamp(meta["train_matrix_stamp"], store, path)
         if meta["config"]["features_list"] != FEATURES[:len(meta["config"]["features_list"])]:
             raise RuntimeError(f"{path}: feature list is not a prefix of ltr_features.FEATURES")
         with open(d / "models.pkl", "rb") as f:
-            hit = _CACHE[path] = (pickle.load(f), meta)
+            hit = _CACHE[(path, id(store))] = (pickle.load(f), meta)
     return hit
 
 

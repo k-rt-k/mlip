@@ -2,8 +2,9 @@
 search; optional popularity rerank with pop_rerank's scoring (z-scored sim + beta*log1p(occ)).
 
 Config: `checkpoint` (dir relative to the data root, written by `experiments.autoresearch.train_adapter`),
-`candidate_k`, `beta` (0 = similarity order). The checkpoint's train-matrix stamp must match the
-current cache stamp and its CLAP revision the encoder's, or the method refuses.
+`candidate_k`, `beta` (0 = similarity order). The catalog's ids must start with the checkpoint's id list
+(full+pool extends full) with a matching train-matrix cache stamp, and its CLAP revision must be the
+encoder's, or the method refuses.
 """
 import json
 
@@ -18,24 +19,23 @@ from experiments.autoresearch.methods.title import normalize
 _CACHE: dict = {}
 
 
-def check_meta(meta: dict, stamp: dict, path: str) -> None:
-    """Refuse checkpoints trained on another train matrix or CLAP revision."""
-    if meta["train_matrix_stamp"] != stamp:
-        raise RuntimeError(f"{path}: train-matrix stamp differs from the current cache")
+def check_meta(meta: dict, store, path: str) -> None:
+    """Refuse checkpoints trained on another train matrix (id prefix) or CLAP revision."""
+    from experiments.autoresearch.train_ltr import check_train_stamp
+    check_train_stamp(meta["train_matrix_stamp"], store, path)
     if meta["config"].get("clap_revision") != CLAP_REVISION:
         raise RuntimeError(f"{path}: CLAP revision differs from the text encoder's")
 
 
 def load_checkpoint(path: str, store) -> dict:
-    """Adapter weights (+ arch), verified against the current train-matrix stamp."""
-    from experiments.autoresearch.train_ltr import train_stamp
-    hit = _CACHE.get(path)
+    """Adapter weights (+ arch), verified against the store (cached per path and store)."""
+    hit = _CACHE.get((path, id(store)))
     if hit is None:
         d = data_path(path)
         meta = json.loads((d / "meta.json").read_text())
-        check_meta(meta, train_stamp(store), path)
+        check_meta(meta, store, path)
         with np.load(d / "weights.npz") as w:
-            hit = _CACHE[path] = {**{k: w[k].astype("float64") for k in w.files}, "arch": meta["config"]["arch"]}
+            hit = _CACHE[(path, id(store))] = {**{k: w[k].astype("float64") for k in w.files}, "arch": meta["config"]["arch"]}
     return hit
 
 

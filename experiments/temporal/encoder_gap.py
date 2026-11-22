@@ -230,6 +230,7 @@ def run(sh) -> dict:
               "before 2014. The post-2017 encoder question stays unresolved for lack of power (ytm-test seed_centroid "
               "post-2017 hits: " + ", ".join(f"{v['hits']}/{v['n']}" for v in new if v) + "). Unlabelled "
               f"pool songs are retrieved far more often ({fmt(ct.get('pool row, unknown'), 2)}) than labelled pool songs "
-              f"({fmt(ct.get('pool row, labelled'), 2)}) or MPD rows ({fmt(ct.get('mpd row, labelled'), 2)}); this is "
-              "unexplained.")
+              f"({fmt(ct.get('pool row, labelled'), 2)}) or MPD rows ({fmt(ct.get('mpd row, labelled'), 2)}), likely an "
+              "artifact of the answer-enriched pool: it holds only YTM eval songs (few distractors), and its clips come "
+              "from the same YTM embedding pipeline as the seed vectors, while MPD rows come from Deezer previews.")
     return {"answer": answer, "figures": figs}

@@ -5,7 +5,8 @@ Writes predictions.json, per_example.json, metrics.json and log.txt into the run
 appends one leaderboard row. `split: ytm-test` or `mpd-test` is refused unless --test is passed; the
 touch is logged to autoresearch/test_touches.jsonl before the method runs. Config key
 `sampling_seeds` (default 1) runs the method once per seed `seed + i`, reseeding numpy/torch/random.
-`catalog: pool` (YTM clip pool) exists for the parity check only and is refused here; `full+pool` is allowed.
+`catalog: pool` (YTM clip pool) exists for the parity check only and is refused here; `full+pool` is allowed
+but reads ytm-test metadata, so on any other split it logs a touch too (row `test_touch` stays false).
 """
 import argparse
 import dataclasses
@@ -193,9 +194,12 @@ def run_config(cfg, *, allow_dirty=False, test=False, repo="."):
     t0 = time.time()
     run = start_run(cfg, repo=repo, allow_dirty=allow_dirty)
     prov = run.read_json("provenance.json")
+    touch = {"run_id": run.run_id, "name": cfg["name"], "split": cfg["split"], "sha": prov["sha"],
+             "dirty": prov["dirty"]}
     if test_touch:   # logged before anything runs, so a crash still counts as a touch
-        leaderboard.log_test_touch({"run_id": run.run_id, "name": cfg["name"], "split": cfg["split"],
-                                    "sha": prov["sha"], "dirty": prov["dirty"]})
+        leaderboard.log_test_touch(touch)
+    elif cfg["catalog"] == "full+pool":   # pool rows are keyed with held-out ytm-test track metadata
+        leaderboard.log_test_touch({**touch, "reason": "full+pool reads ytm-test metadata"})
     seed_everything(cfg["seed"])
     split_hash = file_hash(path)
     examples = for_mode(load_examples(path), cfg["mode"])

@@ -109,7 +109,10 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
     md = ["# Intervention: adding the YTM pool songs missing from MPD (full vs full+pool), ytm-test", "",
           "Song-level hit@50 = top-50 membership in the harness predictions; n = hidden-song instances (example x "
           "song). 95% group-bootstrap CIs; `*` = Clopper-Pearson on the effective n (groups). Remaining loss = "
-          "reachable songs still missed: a retrieval gap of the CLAP ranker, not an identified encoder effect.", ""]
+          "reachable songs still missed: a retrieval gap of the CLAP ranker, not an identified encoder effect.", "",
+          "Caveat: the added pool holds only YTM eval songs (seeds, hidden songs, references), so `full+pool` is an "
+          "answer-enriched catalog with almost no distractors; its numbers are an upper bound on what adding missing "
+          "songs recovers. Pool rows are also distinguishable (popularity 0, empty artist).", ""]
     for m in METHODS:
         r, h = res[m], res[m]["harness_overall"]
         o = r["overall"]
@@ -146,7 +149,8 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
               f"{min(rem):.0%}-{max(rem):.0%} of reachable songs in every labelled era. Era differences in this residual "
               f"cannot be resolved (post-2017 minus <=2009 among reachable, ISRC: {fmt(d)}), and "
               f"{1 - o['reachable_full_pool']['mean']:.0%} of hidden songs remain unreachable even with the pool. "
-              "clap_text recovers nothing.")
+              "clap_text recovers nothing. These with-pool numbers are an upper bound: the pool holds only YTM "
+              "eval songs (an answer-enriched catalog).")
     e = {s: (sc[s]["hit_full"].get("<=2009"), sc[s]["post2017"]["hit_full"]) for s in SOURCES}
     topic = ("seed_centroid finds " + "; ".join(
         f"{s}: {n['hits']}/{n['n']} post-2017 hidden songs vs {old['hits']}/{old['n']} <=2009" for s, (old, n) in e.items())
