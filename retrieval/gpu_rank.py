@@ -46,23 +46,26 @@ class NumpyExactIndex:
 
 
 class GpuExactIndex:
-    """Vectors resident on the GPU (fp16 by default); scoring in chunks.
+    """Vectors resident on the GPU (float32 by default); scoring in chunks.
 
-    Ties: top-k runs on float32 `score - row*1e-9`, so equal scores prefer the
-    lower row. This trades exactness below ~1e-9 (and below float32 resolution
-    near the score, ~6e-8) for determinism; fp16 storage adds ~1e-3 error.
+    Scores are float32. Ties are resolved exactly like NumpyExactIndex: topk
+    finds the k-th score, every candidate scoring >= it is gathered (boundary
+    ties may exceed k), then sorted by (-score, row) and cut to k. So equal
+    float32 scores always return the lower row first, and reruns are
+    bit-identical. dtype="float16" stores vectors in fp16 (half the memory,
+    ~1e-3 score error; ties are then those of the fp16 matmul output).
     """
 
-    def __init__(self, vectors, *, device="cuda", dtype="float16"):
+    def __init__(self, vectors, *, device="cuda", dtype="float32"):
         import torch
         self._t = torch
         self.device = device
         self.dtype = getattr(torch, dtype)
         self.vectors = torch.as_tensor(np.ascontiguousarray(vectors, "float32")).to(device, self.dtype)
-        self._tiebreak = torch.arange(len(vectors), device=device, dtype=torch.float32) * 1e-9
 
     def search(self, queries, k, *, exclude=None, mask=None):
         t = self._t
+        inf = float("inf")
         q = np.asarray(queries, dtype="float32")
         n = self.vectors.shape[0]
         kk = min(k, n)
@@ -73,19 +76,25 @@ class GpuExactIndex:
         with t.no_grad():
             for lo in range(0, len(q), step):
                 qc = t.as_tensor(q[lo:lo + step]).to(self.device, self.dtype)
-                s = (qc @ self.vectors.T).float() - self._tiebreak
+                s = (qc @ self.vectors.T).float()
                 if bad is not None:
-                    s[:, bad] = -float("inf")
+                    s[:, bad] = -inf
                 if exclude is not None:
-                    ri, ci = zip(*[(i, c) for i in range(len(qc)) for c in exclude[lo + i]]) \
-                        if any(exclude[lo:lo + len(qc)]) else ((), ())
-                    if ri:
-                        s[t.tensor(ri, device=self.device), t.tensor(ci, device=self.device)] = -float("inf")
-                top, idx = t.topk(s, kk, dim=1)
-                ok = t.isfinite(top)
-                top = top + self._tiebreak[idx]  # undo the tie-break offset
-                scores[lo:lo + len(qc), :kk] = t.where(ok, top, -float("inf")).cpu().numpy()
-                rows[lo:lo + len(qc), :kk] = t.where(ok, idx, -1).cpu().numpy()
+                    pairs = [(i, c) for i in range(len(qc)) for c in exclude[lo + i]]
+                    if pairs:
+                        ri, ci = zip(*pairs)
+                        s[t.tensor(ri, device=self.device), t.tensor(ci, device=self.device)] = -inf
+                thr = t.topk(s, kk, dim=1).values[:, -1:]
+                qi, ri = t.nonzero((s >= thr) & t.isfinite(s), as_tuple=True)
+                sv = s[qi, ri].cpu().numpy()
+                qi, ri = qi.cpu().numpy(), ri.cpu().numpy()
+                order = np.lexsort((ri, -sv, qi))  # by query, -score, row
+                qi, ri, sv = qi[order], ri[order], sv[order]
+                first = np.searchsorted(qi, np.arange(len(qc)))
+                pos = np.arange(len(qi)) - first[qi]
+                keep = pos < k
+                scores[lo + qi[keep], pos[keep]] = sv[keep]
+                rows[lo + qi[keep], pos[keep]] = ri[keep]
         return scores, rows
 
     def scores(self, queries, rows):

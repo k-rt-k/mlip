@@ -43,15 +43,44 @@ def test_scores():
     assert np.allclose(out[1], q[1] @ v[[3, 4]].T)
 
 
-def test_gpu_matches_numpy():
+def _cuda():
     torch = pytest.importorskip("torch")
     if not torch.cuda.is_available():
         pytest.skip("CUDA unavailable")
+
+
+def test_gpu_float32_matches_numpy():
+    _cuda()
     v, q = unit(5000, 64), unit(50, 64, seed=6)
     ex = [{int(i)} for i in range(50)]
     mask = np.arange(5000) % 3 != 0
     gs, gr = GpuExactIndex(v).search(q, 10, exclude=ex, mask=mask)
     ns, nr = NumpyExactIndex(v).search(q, 10, exclude=ex, mask=mask)
-    assert np.abs(gs - ns).max() < 1e-3
-    assert (gr == nr).mean() > 0.95  # fp16 may swap near-ties
-    assert np.abs(GpuExactIndex(v).scores(q, nr) - NumpyExactIndex(v).scores(q, nr)).max() < 1e-3
+    assert (gr == nr).all() and np.abs(gs - ns).max() < 1e-5
+    assert np.abs(GpuExactIndex(v).scores(q, nr) - NumpyExactIndex(v).scores(q, nr)).max() < 1e-5
+
+
+def test_gpu_float16_close_to_numpy():
+    _cuda()
+    v, q = unit(5000, 64), unit(50, 64, seed=6)
+    gs, gr = GpuExactIndex(v, dtype="float16").search(q, 10)
+    ns, nr = NumpyExactIndex(v).search(q, 10)
+    assert np.abs(gs - ns).max() < 1e-3 and (gr == nr).mean() > 0.95
+
+
+def test_gpu_ties_ascending_and_match_numpy():
+    _cuda()
+    v = np.tile(unit(1, 64, seed=3), (5000, 1))
+    q = unit(3, 64, seed=4)
+    _, gr = GpuExactIndex(v).search(q, 10)
+    _, nr = NumpyExactIndex(v).search(q, 10)
+    assert (gr == np.arange(10)).all() and (gr == nr).all()
+
+
+def test_gpu_rerun_identical():
+    _cuda()
+    v, q = unit(5000, 64), unit(50, 64, seed=6)
+    idx = GpuExactIndex(v)
+    s1, r1 = idx.search(q, 10)
+    s2, r2 = idx.search(q, 10)
+    assert (r1 == r2).all() and (s1 == s2).all()
