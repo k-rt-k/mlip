@@ -2,6 +2,7 @@
 import hashlib
 import json
 import random
+import secrets
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -100,7 +101,8 @@ def start_run(cfg: dict, *, repo=".", allow_dirty=False, root=None) -> RunDir:
     if state["dirty"] and not allow_dirty:
         raise RuntimeError("dirty tree")
     chash = config_hash(cfg)
-    run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{chash[:6]}-{state['sha'][:7]}"
+    # Microseconds + random suffix keep ids unique when parallel workers start identical configs.
+    run_id = (f"{datetime.now():%Y%m%d-%H%M%S-%f}-{chash[:6]}-{state['sha'][:7]}-{secrets.token_hex(2)}")
     root = Path(root) if root else data_path("autoresearch", "runs")
     run = RunDir(path=root / run_id, run_id=run_id)
     run.path.mkdir(parents=True, exist_ok=False)

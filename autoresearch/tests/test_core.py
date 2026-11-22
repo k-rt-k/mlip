@@ -60,3 +60,11 @@ def test_start_run_allows_ignored_file(tmp_path):
     (repo / "out.log").write_text("x")
     assert provenance.git_state(repo)["dirty"] is False
     provenance.start_run(_cfg(), repo=repo, root=tmp_path / "runs")
+
+def test_start_run_same_second_identical_config_distinct_ids(tmp_path):
+    repo = _repo(tmp_path / "r")
+    cfg = {"name": "t", "method": "m", "split": "s", "mode": "seeds", "catalog": "full", "seed": 3}
+    ids = {provenance.start_run(cfg, repo=repo, root=tmp_path / "runs").run_id for _ in range(5)}
+    assert len(ids) == 5
+    sha = provenance.git_state(repo)["sha"][:7]
+    assert all(provenance.config_hash(cfg)[:6] in i and sha in i for i in ids)
