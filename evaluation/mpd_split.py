@@ -10,7 +10,7 @@ from pathlib import Path
 
 from autoresearch.paths import data_path
 from autoresearch.provenance import file_hash
-from evaluation.examples import Example, save_examples
+from evaluation.examples import Example, load_examples, save_examples
 from evaluation.mpd_playlists import Playlist, iter_playlists, occurrences
 from evaluation.recordings import recording_key
 from spotify.src.mpd import normalise
@@ -61,22 +61,40 @@ def build_split(archive, catalog_ids: set[str], key_of: dict[str, str], *, n_dev
             "exclude_pids": sorted(dev + test)}
 
 
-def build_subset(examples, key_rows: dict[str, list[str]], occ: dict[str, int], *,
-                 n_distractors=60000, seed=SEED) -> list[str]:
-    """All seed/hidden catalog IDs plus equal per-popularity-decile random distractors."""
+def need_set(examples, key_rows: dict[str, list[str]]) -> set[str]:
+    """Catalog rows that a seed or hidden key of any given example maps to (plus seed_ids)."""
     need = set()
     for e in examples:
         need.update(e.seed_ids)
-        for k in e.hidden_keys:
+        for k in (*e.seed_keys, *e.hidden_keys):
             need.update(key_rows.get(k, ()))
+    return need
+
+
+def decile_hist(ids, catalog_ids, occ: dict[str, int]) -> list[int]:
+    """Counts of `ids` per popularity decile of the full catalog (rank by (occurrences, id))."""
+    ranked = sorted(catalog_ids, key=lambda i: (occ.get(i, 0), i))
+    pos = {i: n for n, i in enumerate(ranked)}
+    hist = [0] * 10
+    for i in ids:
+        hist[min(9, pos[i] * 10 // len(ranked))] += 1
+    return hist
+
+
+def build_subset(examples, key_rows: dict[str, list[str]], *, target_total=100_000,
+                 seed=SEED) -> list[str]:
+    """mpd-sub = need-set + uniform random distractors, sorted.
+
+    `examples` must include mpd-dev, mpd-test and ytm-test so every evaluated song is reachable.
+    The need-set (seeds/hidden of those examples) is popularity-skewed inherently; distractors are
+    drawn uniformly from the remaining catalog so they mirror the full catalog's popularity mix.
+    Distractors fill the subset up to target_total; none are added if the need-set already exceeds it.
+    """
+    need = need_set(examples, key_rows)
     catalog = sorted({i for rows in key_rows.values() for i in rows} | need)
-    ranked = sorted(catalog, key=lambda i: (occ.get(i, 0), i))
-    size, rng = len(ranked) / 10, random.Random(seed)
-    picked = set(need)
-    for d in range(10):
-        pool = [i for i in ranked[round(d * size):round((d + 1) * size)] if i not in need]
-        picked.update(rng.sample(pool, min(n_distractors // 10, len(pool))))
-    return sorted(picked)
+    pool = [i for i in catalog if i not in need]
+    n = max(0, min(target_total - len(need), len(pool)))
+    return sorted(need | set(random.Random(seed).sample(pool, n)))
 
 
 def _load_lookup(lookup_sqlite: Path):
@@ -94,7 +112,7 @@ def main(argv=None):
     ap.add_argument("--archive", type=Path, default=data_path("mpd", "archive.zip"))
     ap.add_argument("--n-dev", type=int, default=2000)
     ap.add_argument("--n-test", type=int, default=2000)
-    ap.add_argument("--n-distractors", type=int, default=60000)
+    ap.add_argument("--target-total", type=int, default=100_000, help="mpd-sub size when the need-set is smaller")
     ap.add_argument("--seed", type=int, default=SEED)
     a = ap.parse_args(argv)
     ids = json.loads(data_path("serving", "index", "catalog.json").read_text())
@@ -104,9 +122,17 @@ def main(argv=None):
     key_rows = {}
     for i in ids:
         key_rows.setdefault(key_of[i], []).append(i)
+    ytm_path = a.out / "ytm-test.jsonl"
+    if not ytm_path.exists():
+        raise SystemExit(f"{ytm_path} not found: run `python -m evaluation.ytm_test --out {a.out}` first")
+    ytm = load_examples(ytm_path)
     occ = occurrences(data_path("mpd", "catalog.sqlite"))
-    sub = build_subset(split["dev"] + split["test"], key_rows, occ,
-                       n_distractors=a.n_distractors, seed=a.seed)
+    all_ex = split["dev"] + split["test"] + ytm
+    sub = build_subset(all_ex, key_rows, target_total=a.target_total, seed=a.seed)
+    need = need_set(all_ex, key_rows)
+    distractors = set(sub) - need
+    counts = {name: {str(n): sum(1 for e in split[name] if e.meta["n_seeds"] == n) for n in (5, 20)}
+              for name in ("dev", "test")}
     a.out.mkdir(parents=True, exist_ok=True)
     save_examples(split["dev"], a.out / "mpd-dev.jsonl")
     save_examples(split["test"], a.out / "mpd-test.jsonl")
@@ -115,7 +141,11 @@ def main(argv=None):
     files = ["mpd-dev.jsonl", "mpd-test.jsonl", "exclude_pids.json", "mpd-sub.json"]
     (a.out / "SPLITS.json").write_text(json.dumps({
         "files": {f: file_hash(a.out / f) for f in files},
-        "params": {"n_dev": a.n_dev, "n_test": a.n_test, "n_distractors": a.n_distractors,
+        "counts": counts,
+        "subset": {"size": len(sub), "need_set": len(need), "distractors": len(distractors),
+                   "distractor_decile_hist": decile_hist(distractors, ids, occ),
+                   "need_set_decile_hist": decile_hist(need, ids, occ)},
+        "params": {"n_dev": a.n_dev, "n_test": a.n_test, "target_total": a.target_total,
                    "seed": a.seed, "seed_sizes": [5, 20], "min_len": 30, "min_covered": 25,
                    "archive": str(a.archive)}}, indent=2, sort_keys=True))
 

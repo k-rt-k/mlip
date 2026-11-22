@@ -6,7 +6,7 @@ from collections import Counter
 import pytest
 
 from evaluation.examples import Example, for_mode, load_examples, save_examples
-from evaluation.mpd_split import build_split, build_subset
+from evaluation.mpd_split import build_split, build_subset, decile_hist, need_set
 
 N_PL = 40
 
@@ -86,28 +86,52 @@ def test_ineligible_never_appear(archive, catalog):
     assert len(pids) == 32 and set(s["exclude_pids"]) == pids
 
 
-def test_subset(archive, catalog):
+def _subset_inputs(archive, catalog, filler=4000):
     ids, key_of = catalog
-    s = _build(archive, catalog)
-    exs = s["dev"] + s["test"]
-    ids = ids | {f"f{i}" for i in range(4000)}  # filler so every decile has distractors
+    exs = _build(archive, catalog)["dev"]
+    ids = ids | {f"f{i}" for i in range(filler)}
     key_rows = {}
     for i in sorted(ids):
         key_rows.setdefault(key_of.get(i, "mpd:" + i), []).append(i)
-    occ = {i: k for k, i in enumerate(sorted(ids))}
-    sub = build_subset(exs, key_rows, occ, n_distractors=100, seed=1)
+    return exs, key_rows
+
+
+def test_subset_includes_ytm_and_need(archive, catalog):
+    exs, key_rows = _subset_inputs(archive, catalog)
+    ytm = Example("ytm:1", "ytm-test", None, ("f1",), ("kf2",), frozenset({"kf3"}), {})
+    key_rows.update({"kf2": ["f2"], "kf3": ["f3", "f4"]})
+    sub = build_subset(exs + [ytm], key_rows, target_total=200, seed=1)
     assert sub == sorted(set(sub))
-    need = {i for e in exs for i in e.seed_ids}
-    for e in exs:
-        for k in e.hidden_keys:
-            need.update(key_rows.get(k, []))
-    assert need <= set(sub)
-    extra = set(sub) - need
-    order = sorted(occ, key=lambda i: (occ[i], i))
-    size = len(order) // 10  # 5600 ids divide evenly
-    deciles = Counter(min(order.index(i) // size, 9) for i in extra)
-    assert len(deciles) == 10 and max(deciles.values()) - min(deciles.values()) <= 1
-    assert sub == build_subset(exs, key_rows, occ, n_distractors=100, seed=1)
+    assert {"f1", "f2", "f3", "f4"} <= set(sub)
+    assert need_set(exs, key_rows) <= set(sub)
+
+
+def test_subset_total_and_oversized_need(archive, catalog):
+    exs, key_rows = _subset_inputs(archive, catalog)
+    need = need_set(exs, key_rows)
+    assert len(build_subset(exs, key_rows, target_total=len(need) + 300, seed=1)) == len(need) + 300
+    assert set(build_subset(exs, key_rows, target_total=len(need) - 1, seed=1)) == need
+
+
+def test_subset_distractors_flat_over_deciles():
+    n = 100_000
+    ids = [f"c{i:06d}" for i in range(n)]
+    key_rows = {f"k{i}": [i_] for i, i_ in enumerate(ids)}
+    occ = {i: k for k, i in enumerate(ids)}
+    ex = Example("e", "mpd-dev", "p", (ids[0],), ("k0",), frozenset({"k1"}), {})
+    sub = build_subset([ex], key_rows, target_total=20_000, seed=3)
+    dist = set(sub) - need_set([ex], key_rows)
+    hist = decile_hist(dist, ids, occ)
+    mean = sum(hist) / 10
+    assert all(abs(h - mean) <= 0.1 * mean for h in hist), hist
+
+
+def test_subset_deterministic(archive, catalog):
+    exs, key_rows = _subset_inputs(archive, catalog)
+    t = len(need_set(exs, key_rows)) + 300
+    a = build_subset(exs, key_rows, target_total=t, seed=1)
+    assert a == build_subset(exs, key_rows, target_total=t, seed=1)
+    assert a != build_subset(exs, key_rows, target_total=t, seed=2)
 
 
 def test_example_io_and_modes(tmp_path):
