@@ -1,0 +1,11 @@
+# Title lookup (exact, TF-IDF fallback m=20 p=1), score = raw counts
+name: title-match-a0
+method: experiments.autoresearch.methods.title:title_match
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.0
+m: 20
+p: 1.0
