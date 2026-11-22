@@ -82,6 +82,20 @@ def test_cache_written_reused_and_invalidated(data):
     np.testing.assert_array_equal(a.vectors, c.vectors)
 
 
+def test_cache_and_stamp_writes_are_atomic(data, monkeypatch):
+    """The 2 GB vector cache and the stamp files go through tmp + rename (no torn reads)."""
+    import evaluation.catalog_store as cs
+    saved, texts = [], []
+    real_save, real_text = cs._atomic_save, cs._atomic_write_text
+    monkeypatch.setattr(cs, "_atomic_save", lambda path, arr: (saved.append(path.name), real_save(path, arr)))
+    monkeypatch.setattr(cs, "_atomic_write_text",
+                        lambda path, text: (texts.append(path.name), real_text(path, text)))
+    load_catalog("full", data=data, expect_total=4)
+    assert "catalog-full.npy" in saved and "occurrences-train.npy" in saved
+    assert {"catalog-full.npy.sha256", "occurrences-train.json"} <= set(texts)
+    assert not list((data / "cache").glob("*.tmp"))
+
+
 def test_sub_preserves_full_order(data):
     (data / "splits" / "v1" / "mpd-sub.json").write_text(json.dumps(["c3", "a1"]))
     s = load_catalog("sub", data=data, expect_total=4)

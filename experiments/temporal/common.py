@@ -63,7 +63,7 @@ def eras(include_eval: bool):
     from evaluation.era_lookup import load_eras
     if include_eval:
         touch_ytm("temporal study: eval-song era labels")
-    return load_eras(include_eval=include_eval)
+    return load_eras(include_eval=include_eval, touch_logged=include_eval)   # touch_ytm above counts once
 
 
 def era_maps(include_eval: bool) -> dict[str, dict[str, str]]:
@@ -326,7 +326,8 @@ def _harness(sh, name, spec, mode, extra):
     examples = load_split("mpd-dev", mode)
     with gpu_slot("infer", label=cfg["name"]):
         per_ex, preds = evaluate(resolve_method(spec), examples, store, cfg, [0], key=opaque_key(path))
-    cache.write_text(json.dumps({"per_example": per_ex, "predictions": preds}, sort_keys=True))
+    from evaluation.catalog_store import _atomic_write_text
+    _atomic_write_text(cache, json.dumps({"per_example": per_ex, "predictions": preds}, sort_keys=True))
     return per_ex, preds
 
 

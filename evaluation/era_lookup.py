@@ -11,13 +11,14 @@ from evaluation.pool_keys import video_keys
 from spotify.src.eras import era_of
 
 
-def load_eras(data=None, *, store=None, include_eval=False, **key_inputs):
+def load_eras(data=None, *, store=None, include_eval=False, touch_logged=False, **key_inputs):
     """DataFrame indexed by recording key: isrc_year, deezer_year, year, era_isrc, era_deezer, era.
 
     Catalog rows map catalog_id -> `store.keys` (store defaults to the full catalog; for eval rows it must
     be the FULL catalog, as in `ytm_test`). `include_eval=False` (default) labels catalog rows only and
     never touches ytm-test. `include_eval=True` first logs a ytm-test touch (the eval keys need the YTM
-    track metadata, incl. held-out songs), then maps eval video_id -> the `ytm_test.song_key` key;
+    track metadata, incl. held-out songs; skipped when the caller passes `touch_logged=True` because it
+    already logged one), then maps eval video_id -> the `ytm_test.song_key` key;
     `key_inputs` (dataset, references, deezer_map, lookup) override the default paths.
     When several rows share a key the EARLIEST year of each column is kept (a recording's first
     release); `year` is then recomputed as deezer_year if known else isrc_year (label_eras rule).
@@ -26,7 +27,7 @@ def load_eras(data=None, *, store=None, include_eval=False, **key_inputs):
     df = pd.read_parquet(root / "eras" / "eras.parquet")
     if not include_eval:
         df = df[df.source == "catalog"]
-    else:
+    elif not touch_logged:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
         leaderboard.log_test_touch({"run_id": f"era_lookup-{stamp}", "name": "era_lookup", "split": "ytm-test",
                                     "purpose": "era labels for eval songs (key metadata)"},

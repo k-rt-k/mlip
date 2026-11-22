@@ -66,7 +66,8 @@ def _save(path: Path, m: TrainMatrix, stamp: dict):
     _atomic_save_npz(path, dict(indptr=m.X.indptr, indices=m.X.indices, shape=np.array(m.X.shape),
                                 pids=m.pids, modified_at=m.modified_at, titles_blob=blob,
                                 title_offsets=offsets))
-    path.with_suffix(".json").write_text(json.dumps(stamp, indent=1, sort_keys=True))
+    from evaluation.catalog_store import _atomic_write_text   # lazy: catalog_store is heavier
+    _atomic_write_text(path.with_suffix(".json"), json.dumps(stamp, indent=1, sort_keys=True))
 
 
 def _atomic_save_npz(path: Path, arrays: dict):
