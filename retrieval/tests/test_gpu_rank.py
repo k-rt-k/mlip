@@ -84,3 +84,21 @@ def test_gpu_rerun_identical():
     s1, r1 = idx.search(q, 10)
     s2, r2 = idx.search(q, 10)
     assert (r1 == r2).all() and (s1 == s2).all()
+
+
+def test_gpu_search_disables_tf32_and_restores_flag(monkeypatch):
+    _cuda()
+    import torch
+    from retrieval.gpu_rank import GpuExactIndex
+    seen, real_topk = [], torch.topk
+    monkeypatch.setattr(torch, "topk", lambda *a, **k: (seen.append(torch.backends.cuda.matmul.allow_tf32),
+                                                        real_topk(*a, **k))[1])
+    prev = torch.backends.cuda.matmul.allow_tf32
+    torch.backends.cuda.matmul.allow_tf32 = True
+    try:
+        v = np.random.default_rng(0).normal(size=(50, 8)).astype("float32")
+        GpuExactIndex(v).search(v[:3], 5)
+        assert seen and not any(seen)
+        assert torch.backends.cuda.matmul.allow_tf32 is True
+    finally:
+        torch.backends.cuda.matmul.allow_tf32 = prev

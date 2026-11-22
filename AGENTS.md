@@ -59,6 +59,7 @@ team changes direction. Do not treat historical docs as current requirements.
 - `llm/` — zero-shot generation, catalog resolution, and tests
 - `evaluation/` — partial-playlist metrics, recording-identity metrics, and evaluation runners
 - `retrieval/` — shared CPU FAISS search, catalog preparation, persistence, and ANN benchmarks
+- `autoresearch/` — autoresearch harness core (run provenance, leaderboard, CLAP text cache); runner/splits/scorer in `evaluation/`, configs/methods/compare/rerun in `experiments/autoresearch/`; protocol in `docs/AUTORESEARCH.md`
 - `experiments/retrieval/` — run-specific prompt-retrieval diagnostics; ongoing learned-model code remains in the feature worktree
 - `evaluation_app/` — Playlist Lab paired-study web app and participant results analysis
 - `deploy/aws/` — EC2/CloudFront deployment for the app; operations in `docs/AWS_OPERATIONS.md` and `scripts/operations/`

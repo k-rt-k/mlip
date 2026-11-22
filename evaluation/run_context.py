@@ -28,7 +28,8 @@ class RunContext:
     store: CatalogStore
     rng: np.random.Generator = field(default_factory=lambda: np.random.default_rng(0))
     encode_text: Callable[[list[str]], np.ndarray] | None = None   # default: cached CLAP TextEncoder
-    direct_seeds: dict[str, np.ndarray] | None = None              # default: load_direct_seed_vectors()
+    direct_seeds: dict[str, np.ndarray] | None = None              # default: run-scoped, see _direct
+    allowed_video_ids: frozenset = frozenset()                     # seed video ids of this run's inputs
     _ranker: object = field(default=None, init=False, repr=False)
 
     @property
@@ -45,8 +46,11 @@ class RunContext:
         return np.asarray(self.encode_text(list(texts)), dtype="float32")
 
     def _direct(self) -> dict:
+        """Direct CLAP vectors for this run's seed video ids only. The ytm-eval files also hold
+        hidden/reference songs, so the full map is filtered before it is stored on the context."""
         if self.direct_seeds is None:
-            self.direct_seeds = load_direct_seed_vectors()
+            ids = self.allowed_video_ids
+            self.direct_seeds = {v: x for v, x in load_direct_seed_vectors().items() if v in ids} if ids else {}
         return self.direct_seeds
 
     def seed_vectors(self, ex: Example) -> np.ndarray:

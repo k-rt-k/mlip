@@ -11,6 +11,7 @@ dependencies = [
     "faiss-cpu==1.13.2",
     "numpy>=1.25,<3",
     "flask>=3.1,<4",
+    "pyyaml>=6",
 ]
 
 [dependency-groups]
@@ -20,7 +21,6 @@ gpu = [
     "torch==2.14.1",
     "transformers>=4.45",
     "librosa>=0.10",
-    "pyyaml>=6",
     "pandas>=2",
     "pyarrow>=15",
 ]

@@ -64,6 +64,15 @@ class GpuExactIndex:
         self.vectors = torch.as_tensor(np.ascontiguousarray(vectors, "float32")).to(device, self.dtype)
 
     def search(self, queries, k, *, exclude=None, mask=None):
+        """TF32 matmuls are disabled for the call (exact float32 scores), then the flag is restored."""
+        mm = self._t.backends.cuda.matmul
+        prev, mm.allow_tf32 = mm.allow_tf32, False
+        try:
+            return self._search(queries, k, exclude=exclude, mask=mask)
+        finally:
+            mm.allow_tf32 = prev
+
+    def _search(self, queries, k, *, exclude=None, mask=None):
         t = self._t
         inf = float("inf")
         q = np.asarray(queries, dtype="float32")

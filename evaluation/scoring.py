@@ -143,12 +143,20 @@ def aggregate(per_example: dict[str, dict], *, n_boot=1000, seed=0, group_key=No
     return out
 
 
-def paired_delta(a_per_ex, b_per_ex, metric, *, n_boot=1000, seed=0, group_key=None) -> dict:
+def paired_delta(a_per_ex, b_per_ex, metric, *, n_boot=1000, seed=0, group_key=None, n_seeds=None) -> dict:
     """mean(a - b) on `metric` over the same examples, with a paired group-bootstrap 95% CI.
-    Examples where either side is None (empty top 5, guardrails only) are skipped."""
+
+    Both runs must have the same example IDs, and (with `group_key`) the same group and n_seeds per
+    example. `n_seeds` restricts to that seed-count slice. Examples where either side is None
+    (empty top 5, guardrails only) are skipped."""
     if set(a_per_ex) != set(b_per_ex):
         raise ValueError("paired_delta needs the same example IDs in both runs")
-    ids = [i for i in sorted(a_per_ex) if a_per_ex[i][metric] is not None and b_per_ex[i][metric] is not None]
+    for field in ((group_key,) if group_key else ()) + ("n_seeds",):
+        bad = [i for i in a_per_ex if a_per_ex[i].get(field) != b_per_ex[i].get(field)]
+        if bad:
+            raise ValueError(f"paired_delta: {field} differs between runs for {len(bad)} examples, e.g. {bad[:3]}")
+    ids = [i for i in sorted(a_per_ex) if (n_seeds is None or a_per_ex[i].get("n_seeds") == n_seeds)
+           and a_per_ex[i][metric] is not None and b_per_ex[i][metric] is not None]
     if not ids:
         return {"delta": None, "lo": None, "hi": None}
     diff = np.array([[a_per_ex[i][metric] - b_per_ex[i][metric]] for i in ids], dtype="float64")

@@ -1,17 +1,35 @@
 """Catalog store tests on a tiny fake index (never the real 1M-track one)."""
 import json
 import sqlite3
+import zipfile
 
 import numpy as np
 import pytest
 
-from evaluation.catalog_store import CatalogStore, load_catalog
+from autoresearch.provenance import file_hash
+from evaluation.catalog_store import CatalogStore, load_catalog, train_occurrences
 from evaluation_app.retrieval_service import build_lookup
 from retrieval import EmbeddingCatalog, IndexConfig, RetrievalIndex
 
 ROWS = [("a1", "Alpha", "Ann", 100, "USAAA0000001"), ("b2", "Beta", "Bob", 200, None),
         ("c3", "Gamma", "Cy", 300, "us-aaa-0000003"), ("d4", "Delta", "Di", 150, "")]
-OCC = {"a1": 7, "c3": 2}
+OCC = {"a1": 7, "c3": 2}   # train-only counts; pid 9 (held out) adds b2 x5 and a1 x3, never counted
+
+
+def _write_mpd(root, exclude=(9,)):
+    pls = [{"pid": 1, "name": "x", "modified_at": 0,
+            "tracks": [{"track_uri": f"spotify:track:{t}"} for t in ["a1"] * 4 + ["c3"]]},
+           {"pid": 2, "name": "y", "modified_at": 0,
+            "tracks": [{"track_uri": f"spotify:track:{t}"} for t in ["a1"] * 3 + ["c3", "zz"]]},
+           {"pid": 9, "name": "held", "modified_at": 0,
+            "tracks": [{"track_uri": f"spotify:track:{t}"} for t in ["b2"] * 5 + ["a1"] * 3]}]
+    (root / "mpd").mkdir(exist_ok=True)
+    with zipfile.ZipFile(root / "mpd" / "archive.zip", "w") as z:
+        z.writestr("data/mpd.slice.0-999.json", json.dumps({"playlists": pls}))
+    sp = root / "splits" / "v1"
+    sp.mkdir(parents=True, exist_ok=True)
+    (sp / "exclude_pids.json").write_text(json.dumps(list(exclude)))
+    (sp / "SPLITS.json").write_text(json.dumps({"files": {"exclude_pids.json": file_hash(sp / "exclude_pids.json")}}))
 
 
 @pytest.fixture
@@ -27,10 +45,11 @@ def data(tmp_path):
     con.commit(); con.close()
     build_lookup(src, tmp_path / "serving" / "evaluation-app-lookup.sqlite")
     (tmp_path / "mpd").mkdir()
-    con = sqlite3.connect(tmp_path / "mpd" / "catalog.sqlite")
+    con = sqlite3.connect(tmp_path / "mpd" / "catalog.sqlite")   # dev/test-inclusive counts: never used
     con.execute("CREATE TABLE tracks (id TEXT, occurrences INTEGER)")
-    con.executemany("INSERT INTO tracks VALUES (?,?)", OCC.items())
+    con.executemany("INSERT INTO tracks VALUES (?,?)", [("a1", 999), ("b2", 999)])
     con.commit(); con.close()
+    _write_mpd(tmp_path)
     return tmp_path
 
 
@@ -64,7 +83,6 @@ def test_cache_written_reused_and_invalidated(data):
 
 
 def test_sub_preserves_full_order(data):
-    (data / "splits" / "v1").mkdir(parents=True)
     (data / "splits" / "v1" / "mpd-sub.json").write_text(json.dumps(["c3", "a1"]))
     s = load_catalog("sub", data=data, expect_total=4)
     assert s.ids == ["a1", "c3"] and s.row_of == {"a1": 0, "c3": 1}
@@ -92,3 +110,22 @@ def test_direct_seed_vectors_merge_order_and_normalise(tmp_path):
     out = load_direct_seed_vectors(tmp_path)
     np.testing.assert_allclose(out["v1"], [0.6, 0.8], atol=1e-6)   # clap.npz wins
     np.testing.assert_allclose(out["v2"], [0, 1.0], atol=1e-6)
+
+
+def test_train_occurrences_cache_built_stamped_and_invalidated(data):
+    ids = ["a1", "b2", "c3", "d4"]
+    assert train_occurrences(ids, data=data).tolist() == [7, 0, 2, 0]
+    npy = data / "cache" / "occurrences-train.npy"
+    stamp = json.loads((data / "cache" / "occurrences-train.json").read_text())
+    assert npy.exists() and set(stamp) == {"exclude_pids_sha256", "archive_sha256", "ids_sha256"}
+    np.save(npy, np.full(4, 42, "int64"))                    # cache hit returns the cached array
+    assert train_occurrences(ids, data=data).tolist() == [42] * 4
+    _write_mpd(data, exclude=(9, 2))                          # new exclude list => stale stamp => rebuild
+    assert train_occurrences(ids, data=data).tolist() == [4, 0, 1, 0]
+    assert train_occurrences(["c3", "a1"], data=data).tolist() == [1, 4]   # ids change => rebuild
+
+
+def test_train_occurrences_refuse_unverified_exclude(data):
+    (data / "splits" / "v1" / "exclude_pids.json").write_text("[]")
+    with pytest.raises(ValueError):
+        train_occurrences(["a1"], data=data)

@@ -132,3 +132,18 @@ def test_aggregate_skips_undefined_guardrails():
     assert b["guardrail_n"] == 0 and b["artist_unique@5"] == {"mean": None, "lo": None, "hi": None}
     d = paired_delta(pe, {k: {**v, "artist_unique@5": 0.5} for k, v in pe.items()}, "artist_unique@5")
     assert d["delta"] == pytest.approx(np.mean([0.2, 0.3, 0.4, 0.5]))
+
+
+def test_paired_delta_requires_matching_groups():
+    pe = _per_example()
+    regrouped = {k: {**v, "group": "other"} for k, v in pe.items()}
+    with pytest.raises(ValueError, match="group"):
+        paired_delta(pe, regrouped, "precision@5", group_key="group")
+
+
+def test_paired_delta_per_n_seeds_slice():
+    pe = {f"e{i}": {"n_seeds": 5 if i % 2 else 20, "group": f"g{i // 2}", "precision@5": 0.0} for i in range(8)}
+    b = {k: {**v, "precision@5": 0.2 if v["n_seeds"] == 5 else 0.0} for k, v in pe.items()}
+    assert paired_delta(b, pe, "precision@5", group_key="group", n_seeds=5)["delta"] == pytest.approx(0.2)
+    assert paired_delta(b, pe, "precision@5", group_key="group", n_seeds=20)["delta"] == pytest.approx(0.0)
+    assert paired_delta(b, pe, "precision@5", group_key="group")["delta"] == pytest.approx(0.1)

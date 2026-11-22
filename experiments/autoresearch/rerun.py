@@ -1,7 +1,9 @@
 """Reproduce a logged run in a detached worktree at its recorded commit and compare metrics.
 
 CLI: python -m experiments.autoresearch.rerun <run_id> [--keep] [--allow-test-rerun]
-Fails loudly if uv.lock, the data MANIFEST or the split file changed since the original run.
+Refuses dirty runs, and runs whose inputs changed since the original: uv.lock (recorded hash, and
+the lock at the recorded sha vs the current one), the installed-package env_hash, the data MANIFEST,
+the split file and the catalog file (catalog_hash).
 Exact metric match for CPU runs; |delta| <= 1e-6 when provenance records CUDA. The rerun appends its own
 leaderboard row (name prefixed `rerun:`); rerunning a test-touch run is a new logged test touch.
 """
@@ -17,7 +19,8 @@ from pathlib import Path
 
 from autoresearch import leaderboard
 from autoresearch.paths import data_path
-from autoresearch.provenance import file_hash
+from autoresearch.provenance import env_hash, file_hash
+from evaluation.catalog_store import catalog_hash
 from evaluation.run import split_path
 
 CUDA_TOL = 1e-6
@@ -40,14 +43,33 @@ def _hash_or_none(p):
     return file_hash(p) if Path(p).exists() else None
 
 
+def _lock_at(repo, sha):
+    r = subprocess.run(["git", "-C", str(repo), "show", f"{sha}:uv.lock"], capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
 def check_hashes(prov: dict, row: dict, repo) -> None:
-    """Compare recorded lock, manifest and split hashes against current files."""
-    cur = {"uv.lock": (prov.get("uv_lock_hash"), _hash_or_none(Path(repo) / "uv.lock")),
+    """Refuse dirty runs and any recorded lock, environment, manifest, split or catalog hash that
+    differs from the current state."""
+    bad = []
+    if prov.get("dirty") or row.get("dirty"):
+        bad.append("run is dirty (uncommitted code), so its sha does not reproduce it")
+    lock = Path(repo) / "uv.lock"
+    if _lock_at(repo, prov["sha"]) != (lock.read_bytes() if lock.exists() else None):
+        bad.append(f"uv.lock at {prov['sha'][:7]} differs from the current uv.lock: dependencies changed "
+                   "since the run (experiments must not change dependencies)")
+    if prov.get("env_hash") is None:
+        bad.append("no env_hash recorded (run predates environment tracking)")
+    elif prov["env_hash"] != env_hash():
+        bad.append("env_hash differs: the installed packages differ from the run's environment "
+                   "(run `uv sync --group gpu` against the recorded uv.lock)")
+    cur = {"uv.lock": (prov.get("uv_lock_hash"), _hash_or_none(lock)),
            "manifest": (prov.get("data_manifest_hash"), _hash_or_none(data_path("MANIFEST.json"))),
-           "split": (row.get("split_hash"), _hash_or_none(split_path(row["split"])))}
-    bad = [f"{k}: recorded {a} != current {b}" for k, (a, b) in cur.items() if a != b]
+           "split": (row.get("split_hash"), _hash_or_none(split_path(row["split"]))),
+           "catalog": (row.get("catalog_hash"), catalog_hash(row.get("catalog", "full")))}
+    bad += [f"{k}: recorded {a} != current {b}" for k, (a, b) in cur.items() if a is None or a != b]
     if bad:
-        raise HashMismatch("hash mismatch (" + "; ".join(bad) + ")")
+        raise HashMismatch("refusing rerun (" + "; ".join(bad) + ")")
 
 
 def max_diff(a, b) -> float:
@@ -65,10 +87,9 @@ def max_diff(a, b) -> float:
     return 0.0 if a == b else float("inf")
 
 
-def _run_eval(cfg_path, worktree, *, test, sampling_seeds) -> Path:
-    """Run evaluation.run inside the worktree; return the new run directory."""
-    cmd = [sys.executable, "-m", "evaluation.run", "--config", str(cfg_path),
-           "--sampling-seeds", str(sampling_seeds)] + (["--test"] if test else [])
+def _run_eval(cfg_path, worktree, *, test) -> Path:
+    """Run evaluation.run inside the worktree (sampling seeds come from the config); return the run dir."""
+    cmd = [sys.executable, "-m", "evaluation.run", "--config", str(cfg_path)] + (["--test"] if test else [])
     out = subprocess.run(cmd, cwd=worktree, check=True, capture_output=True, text=True).stdout
     return Path(re.search(r"^run dir: (.+)$", out, re.M).group(1))
 
@@ -105,7 +126,7 @@ def rerun(run_id, *, keep=False, allow_test_rerun=False, repo=".") -> RerunResul
         _link_into(repo, wt)
         cfg_path = tmp / "config.json"             # JSON is valid YAML; kept outside the tree
         cfg_path.write_text(json.dumps({**cfg, "name": f"rerun:{cfg['name']}"}))
-        new_dir = _run_eval(cfg_path, wt, test=test, sampling_seeds=len(metrics["sampling_seeds"]))
+        new_dir = _run_eval(cfg_path, wt, test=test)
         new = json.loads((Path(new_dir) / "metrics.json").read_text())
     finally:
         if not keep:

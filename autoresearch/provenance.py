@@ -1,12 +1,14 @@
 """Run directories with config, git, lockfile, data and environment provenance."""
 import hashlib
 import json
+import os
 import random
 import secrets
 import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import datetime
+from importlib import metadata
 from pathlib import Path
 
 import yaml
@@ -49,7 +51,15 @@ def git_state(repo=".") -> dict:
     return {"sha": sha, "dirty": dirty}
 
 
+def env_hash() -> str:
+    """sha256 over the sorted `name==version` lines of every installed distribution."""
+    pins = sorted(f"{d.metadata['Name']}=={d.version}" for d in metadata.distributions())
+    return hashlib.sha256("\n".join(pins).encode()).hexdigest()
+
+
 def seed_everything(seed: int) -> None:
+    # cuBLAS needs a fixed workspace for deterministic GEMMs; must be set before the first CUDA call.
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     random.seed(seed)
     try:
         import numpy as np
@@ -78,9 +88,9 @@ def _env_versions() -> dict:
 def _nvidia_driver():
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
-                             capture_output=True, text=True, check=True).stdout.strip()
+                             capture_output=True, text=True, check=True, timeout=10).stdout.strip()
         return out or None
-    except (OSError, subprocess.CalledProcessError):
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
         return None
 
 
@@ -112,6 +122,6 @@ def start_run(cfg: dict, *, repo=".", allow_dirty=False, root=None) -> RunDir:
         **state, "config_hash": chash,
         "uv_lock_hash": file_hash(lock) if lock.exists() else None,
         "data_manifest_hash": file_hash(manifest) if manifest.exists() else None,
-        **_env_versions(), "nvidia_driver": _nvidia_driver(), "seed": cfg.get("seed"),
+        **_env_versions(), "env_hash": env_hash(), "nvidia_driver": _nvidia_driver(), "seed": cfg.get("seed"),
     })
     return run

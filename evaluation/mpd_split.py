@@ -11,7 +11,8 @@ from pathlib import Path
 from autoresearch.paths import data_path
 from autoresearch.provenance import file_hash
 from evaluation.examples import Example, load_examples, save_examples
-from evaluation.mpd_playlists import Playlist, iter_playlists, occurrences
+from evaluation.catalog_store import train_occurrences
+from evaluation.mpd_playlists import Playlist, iter_playlists
 from evaluation.recordings import recording_key
 from spotify.src.mpd import normalise
 
@@ -71,30 +72,80 @@ def need_set(examples, key_rows: dict[str, list[str]]) -> set[str]:
     return need
 
 
-def decile_hist(ids, catalog_ids, occ: dict[str, int]) -> list[int]:
-    """Counts of `ids` per popularity decile of the full catalog (rank by (occurrences, id))."""
+def popularity_deciles(catalog_ids, occ) -> dict[str, int]:
+    """Full-catalog popularity decile (0 = least popular) of each id, ranked by (occurrences, id)."""
     ranked = sorted(catalog_ids, key=lambda i: (occ.get(i, 0), i))
-    pos = {i: n for n, i in enumerate(ranked)}
+    return {i: min(9, n * 10 // len(ranked)) for n, i in enumerate(ranked)}
+
+
+def decile_hist(ids, catalog_ids, occ, deciles=None) -> list[int]:
+    """Counts of `ids` per popularity decile of the full catalog (rank by (occurrences, id))."""
+    deciles = deciles or popularity_deciles(catalog_ids, occ)
     hist = [0] * 10
     for i in ids:
-        hist[min(9, pos[i] * 10 // len(ranked))] += 1
+        hist[deciles[i]] += 1
     return hist
 
 
-def build_subset(examples, key_rows: dict[str, list[str]], *, target_total=100_000,
-                 seed=SEED) -> list[str]:
-    """mpd-sub = need-set + uniform random distractors, sorted.
+def _quotas(weights, n) -> list[int]:
+    """Split n proportionally to weights (largest remainder, ties to the lower decile)."""
+    total = sum(weights)
+    raw = [n * w / total for w in weights]
+    q = [int(x) for x in raw]
+    for d in sorted(range(len(q)), key=lambda d: (q[d] - raw[d], d))[:n - sum(q)]:
+        q[d] += 1
+    return q
+
+
+def _fill(quota, avail) -> list[int]:
+    """Cap each decile's quota at its available rows; move every shortfall to the nearest deciles
+    with spare rows (distance 1, 2, ...; the lower neighbour before the upper one)."""
+    take = [min(q, a) for q, a in zip(quota, avail)]
+    for d in range(10):
+        short = quota[d] - take[d]
+        for dist in range(1, 10):
+            for nb in (d - dist, d + dist):
+                if short and 0 <= nb < 10:
+                    extra = min(short, avail[nb] - take[nb])
+                    take[nb] += extra
+                    short -= extra
+    return take
+
+
+def build_subset(examples, key_rows: dict[str, list[str]], occ: dict[str, int], *,
+                 target_total=100_000, seed=SEED) -> list[str]:
+    """mpd-sub = need-set + popularity-stratified distractors, sorted.
 
     `examples` must include mpd-dev, mpd-test and ytm-test so every evaluated song is reachable.
-    The need-set (seeds/hidden of those examples) is popularity-skewed inherently; distractors are
-    drawn uniformly from the remaining catalog so they mirror the full catalog's popularity mix.
-    Distractors fill the subset up to target_total; none are added if the need-set already exceeds it.
+    `occ` is TRAIN-ONLY popularity (`catalog_store.train_occurrences`). Distractors fill the subset to
+    target_total (none if the need-set is already larger) and are drawn per full-catalog popularity
+    decile in proportion to the need-set's decile mix, from that decile's non-need rows, so
+    popularity does not reveal need-set membership. A decile without enough non-need rows gives all
+    of them and its shortfall moves to the nearest deciles (`_fill`). Seeded and deterministic.
     """
     need = need_set(examples, key_rows)
     catalog = sorted({i for rows in key_rows.values() for i in rows} | need)
-    pool = [i for i in catalog if i not in need]
-    n = max(0, min(target_total - len(need), len(pool)))
-    return sorted(need | set(random.Random(seed).sample(pool, n)))
+    deciles = popularity_deciles(catalog, occ)
+    pools = [[] for _ in range(10)]
+    for i in catalog:
+        if i not in need:
+            pools[deciles[i]].append(i)
+    n = max(0, min(target_total - len(need), sum(map(len, pools))))
+    weights = decile_hist(need, catalog, occ, deciles) if need else [len(p) for p in pools]
+    take = _fill(_quotas(weights, n), [len(p) for p in pools])
+    rng = random.Random(seed)
+    chosen = [i for pool, k in zip(pools, take) for i in rng.sample(pool, k)]
+    return sorted(need | set(chosen))
+
+
+def subset_stats(sub, need, catalog_ids, occ) -> dict:
+    """Decile histograms of need-set and distractors and the max absolute gap in decile shares."""
+    deciles = popularity_deciles(catalog_ids, occ)
+    nh = decile_hist(need, catalog_ids, occ, deciles)
+    dh = decile_hist(set(sub) - set(need), catalog_ids, occ, deciles)
+    share = lambda h: [x / (sum(h) or 1) for x in h]
+    return {"need_set_decile_hist": nh, "distractor_decile_hist": dh,
+            "max_abs_share_diff": max(abs(a - b) for a, b in zip(share(nh), share(dh)))}
 
 
 def _load_lookup(lookup_sqlite: Path):
@@ -126,25 +177,30 @@ def main(argv=None):
     if not ytm_path.exists():
         raise SystemExit(f"{ytm_path} not found: run `python -m evaluation.ytm_test --out {a.out}` first")
     ytm = load_examples(ytm_path)
-    occ = occurrences(data_path("mpd", "catalog.sqlite"))
-    all_ex = split["dev"] + split["test"] + ytm
-    sub = build_subset(all_ex, key_rows, target_total=a.target_total, seed=a.seed)
-    need = need_set(all_ex, key_rows)
-    distractors = set(sub) - need
     counts = {name: {str(n): sum(1 for e in split[name] if e.meta["n_seeds"] == n) for n in (5, 20)}
               for name in ("dev", "test")}
     a.out.mkdir(parents=True, exist_ok=True)
     save_examples(split["dev"], a.out / "mpd-dev.jsonl")
     save_examples(split["test"], a.out / "mpd-test.jsonl")
     (a.out / "exclude_pids.json").write_text(json.dumps(split["exclude_pids"]))
+    split_files = ["mpd-dev.jsonl", "mpd-test.jsonl", "exclude_pids.json"]
+    # Stage 1 SPLITS.json lets train_occurrences verify the new exclude list before counting.
+    (a.out / "SPLITS.json").write_text(json.dumps({"files": {f: file_hash(a.out / f) for f in split_files}}))
+    occ_arr = train_occurrences(ids, archive=a.archive, splits_dir=a.out)
+    occ = dict(zip(ids, occ_arr.tolist()))
+    all_ex = split["dev"] + split["test"] + ytm
+    sub = build_subset(all_ex, key_rows, occ, target_total=a.target_total, seed=a.seed)
+    need = need_set(all_ex, key_rows)
     (a.out / "mpd-sub.json").write_text(json.dumps(sub))
-    files = ["mpd-dev.jsonl", "mpd-test.jsonl", "exclude_pids.json", "mpd-sub.json"]
+    files = split_files + ["mpd-sub.json"]
     (a.out / "SPLITS.json").write_text(json.dumps({
         "files": {f: file_hash(a.out / f) for f in files},
+        "inputs": {"ytm-test.jsonl": file_hash(ytm_path)},
         "counts": counts,
-        "subset": {"size": len(sub), "need_set": len(need), "distractors": len(distractors),
-                   "distractor_decile_hist": decile_hist(distractors, ids, occ),
-                   "need_set_decile_hist": decile_hist(need, ids, occ)},
+        "subset": {"size": len(sub), "need_set": len(need), "distractors": len(set(sub) - need),
+                   "popularity": "train-only occurrences (cache/occurrences-train.npy)",
+                   "distractors_drawn": "per full-catalog popularity decile, in the need-set's decile mix",
+                   **subset_stats(sub, need, ids, occ)},
         "params": {"n_dev": a.n_dev, "n_test": a.n_test, "target_total": a.target_total,
                    "seed": a.seed, "seed_sizes": [5, 20], "min_len": 30, "min_covered": 25,
                    "archive": str(a.archive)}}, indent=2, sort_keys=True))

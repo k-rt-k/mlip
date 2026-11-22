@@ -140,6 +140,8 @@ def env(tmp_path, monkeypatch):
     store = _tiny_store()
     monkeypatch.setattr(run_mod, "load_catalog", lambda kind: store)
     monkeypatch.setattr(rc, "make_ranker", NumpyExactIndex)
+    (data / "serving" / "index").mkdir(parents=True)
+    (data / "serving" / "index" / "catalog.json").write_text(json.dumps(store.ids))
     repo = _repo(tmp_path / "repo")
 
     def config(**kw):
@@ -215,8 +217,8 @@ def _noisy(examples, store, cfg, ctx):
 def test_stochastic_seeds_are_recorded_and_averaged(env, monkeypatch):
     monkeypatch.setattr(baselines, "noisy", _noisy, raising=False)
     monkeypatch.setattr(baselines, "_draws", [], raising=False)
-    cfg = env["config"](method="experiments.autoresearch.methods.baselines:noisy", stochastic=True)
-    run = _run(env, cfg, "--sampling-seeds", "3")
+    cfg = env["config"](method="experiments.autoresearch.methods.baselines:noisy", sampling_seeds=3)
+    run = _run(env, cfg)
     metrics = run.read_json("metrics.json")
     assert metrics["sampling_seeds"] == [7, 8, 9]
     assert baselines._draws == [int(np.random.default_rng(s).integers(1 << 30)) for s in (7, 8, 9)]
@@ -330,3 +332,90 @@ def test_test_gate_catches_relative_paths_symlinks_and_copies(env):
             _run(env, env["config"](split=split))
     assert leaderboard.read() == []
     assert _run(env, env["config"](split="alias"), "--test").read_json("metrics.json")["test_touch"] is True
+
+
+# ---- final-review fixes -----------------------------------------------------------------
+
+def test_row_and_metrics_carry_dirty_and_catalog_hash(env):
+    from autoresearch.provenance import file_hash
+    run = _run(env, env["config"]())
+    want = file_hash(env["data"] / "serving" / "index" / "catalog.json")
+    row = leaderboard.read()[0]
+    assert row["dirty"] is False and row["catalog_hash"] == want
+    m = run.read_json("metrics.json")
+    assert m["dirty"] is False and m["catalog_hash"] == want
+    (env["repo"] / "f").write_text("changed")
+    run = _run(env, env["config"](name="d"), "--allow-dirty")
+    assert leaderboard.read()[1]["dirty"] is True and run.read_json("metrics.json")["dirty"] is True
+
+
+def test_sub_catalog_hash_is_mpd_sub_file(env, monkeypatch):
+    from autoresearch.provenance import file_hash
+    sub = env["data"] / "splits" / "v1" / "mpd-sub.json"
+    sub.write_text(json.dumps(env["store"].ids[:40]))
+    _run(env, env["config"](catalog="sub"))
+    assert leaderboard.read()[0]["catalog_hash"] == file_hash(sub)
+
+
+def test_pool_catalog_refused(env):
+    with pytest.raises(SystemExit, match="parity"):
+        _run(env, env["config"](catalog="pool"))
+    assert leaderboard.read() == []
+
+
+def test_sampling_seeds_cli_flag_removed(env):
+    with pytest.raises(SystemExit):
+        _run(env, env["config"](), "--sampling-seeds", "3")
+
+
+def test_each_sampling_seed_reseeds_numpy_and_torch(env, monkeypatch):
+    torch = pytest.importorskip("torch")
+    seen = []
+
+    def method(exs, store, cfg, ctx):
+        seen.append((int(np.random.randint(1 << 30)), int(torch.randint(1 << 30, (1,)))))
+        return {e.example_id: list(range(60)) for e in exs}
+    monkeypatch.setattr(baselines, "rs", method, raising=False)
+    _run(env, env["config"](method="experiments.autoresearch.methods.baselines:rs", sampling_seeds=2))
+    want = []
+    for s in (7, 8):
+        np.random.seed(s); torch.manual_seed(s)
+        want.append((int(np.random.randint(1 << 30)), int(torch.randint(1 << 30, (1,)))))
+    assert seen == want
+
+
+def test_test_touch_logged_before_method_runs(env, monkeypatch):
+    def boom(exs, store, cfg, ctx):
+        raise RuntimeError("method crashed")
+    monkeypatch.setattr(baselines, "boom", boom, raising=False)
+    cfg = env["config"](split="ytm-test", method="experiments.autoresearch.methods.baselines:boom")
+    with pytest.raises(RuntimeError, match="crashed"):
+        _run(env, cfg, "--test")
+    touches = leaderboard.read_test_touches()
+    assert len(touches) == 1 and touches[0]["split"] == "ytm-test" and leaderboard.read() == []
+
+
+def test_direct_seed_vectors_scoped_to_run_inputs(monkeypatch):
+    """A hidden song's (or another split's) direct vector is never reachable from ctx."""
+    store = _tiny_store()
+    vec = lambda i: _unit(np.eye(8)[i % 8] + 0.1)
+    pool = {"s1": vec(1), "s2": vec(2), "hidden9": vec(3), "other": vec(4)}
+    monkeypatch.setattr(rc, "load_direct_seed_vectors", lambda: dict(pool))
+    ex = Example("ytm:1", "ytm-test", "p", (), ("k1", "k2"), frozenset({"yt:hidden9"}),
+                 {"n_seeds": 2, "seed_video_ids": ["s1", "s2"],
+                  "video_ids": {"seeds": ["s1", "s2"], "hidden": ["hidden9"]}})
+    grabbed = []
+
+    def spy(exs, store, cfg, ctx):
+        for e in exs:
+            ctx.seed_vectors(e)
+        grabbed.append(ctx)
+        return {e.example_id: list(range(60)) for e in exs}
+    run_mod.evaluate(spy, [ex], store, {"mode": "seeds", "seed": 0}, [0])
+    ctx = grabbed[0]
+    assert set(ctx._direct()) == {"s1", "s2"}
+    flat = [v for v in vars(ctx).values() if isinstance(v, dict)]
+    assert all("hidden9" not in d and "other" not in d for d in flat)
+    grabbed.clear()
+    run_mod.evaluate(spy, [ex], store, {"mode": "prompt", "seed": 0}, [0])
+    assert grabbed[0]._direct() == {}

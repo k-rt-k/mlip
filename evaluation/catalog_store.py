@@ -1,13 +1,20 @@
-"""Full-catalog store (vectors, recording keys, popularity, artists) shared by all methods."""
+"""Full-catalog store (vectors, recording keys, popularity, artists) shared by all methods.
+
+Popularity (`occurrences`) is counted over TRAINING playlists only (mpd-dev/mpd-test excluded), so
+neither methods nor guardrails ever see counts that include held-out playlists.
+"""
+import hashlib
 import json
+import os
 import sqlite3
+import tempfile
 from dataclasses import dataclass
 
 import numpy as np
 
 from autoresearch.paths import data_path
 from autoresearch.provenance import file_hash
-from evaluation.mpd_playlists import occurrences
+from evaluation.mpd_playlists import count_occurrences, iter_train_playlists, load_exclude_pids
 from evaluation.recordings import recording_key
 from retrieval import RetrievalIndex
 from retrieval.catalog import normalized_vectors
@@ -49,6 +56,50 @@ def _full_vectors(root, index_dir, expect_total):
     return ids, vectors
 
 
+def _atomic_save(path, arr):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(fd, "wb") as f:
+        np.save(f, arr)
+    os.replace(tmp, path)
+
+
+def train_occurrences(ids: list[str], *, data=None, archive=None, splits_dir=None) -> np.ndarray:
+    """int64 training-playlist occurrence counts aligned to `ids` (one archive pass on a cache miss).
+
+    Cache: cache/occurrences-train.npy, stamped (occurrences-train.json) with the sha256 of
+    exclude_pids.json, of archive.zip (full hash, ~3 s for 5.6 GB) and of the id list; any change rebuilds.
+    """
+    root = data_path() if data is None else data
+    archive = root / "mpd" / "archive.zip" if archive is None else archive
+    splits_dir = root / "splits" / "v1" if splits_dir is None else splits_dir
+    load_exclude_pids(splits_dir)   # verifies exclude_pids.json against SPLITS.json
+    stamp = {"exclude_pids_sha256": file_hash(splits_dir / "exclude_pids.json"),
+             "archive_sha256": file_hash(archive),
+             "ids_sha256": hashlib.sha256("\n".join(ids).encode()).hexdigest()}
+    npy, stamp_path = root / "cache" / "occurrences-train.npy", root / "cache" / "occurrences-train.json"
+    if npy.exists() and stamp_path.exists() and json.loads(stamp_path.read_text()) == stamp:
+        return np.load(npy)
+    counts = count_occurrences(iter_train_playlists(archive, splits_dir=splits_dir), ids)
+    _atomic_save(npy, counts)
+    stamp_path.write_text(json.dumps(stamp, indent=1, sort_keys=True))
+    return counts
+
+
+def catalog_file(kind: str, data=None):
+    """File whose hash identifies a catalog: mpd-sub.json for "sub", serving/index/catalog.json for "full"."""
+    root = data_path() if data is None else data
+    files = {"full": root / "serving" / "index" / "catalog.json", "sub": root / "splits" / "v1" / "mpd-sub.json"}
+    if kind not in files:
+        raise ValueError(f"no catalog hash for kind {kind!r}")
+    return files[kind]
+
+
+def catalog_hash(kind: str, data=None) -> str | None:
+    path = catalog_file(kind, data)
+    return file_hash(path) if path.exists() else None
+
+
 def _lookup_meta(path):
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
@@ -61,9 +112,9 @@ def _lookup_meta(path):
 def _full(root, expect_total):
     ids, vectors = _full_vectors(root, root / "serving" / "index", expect_total)
     meta = _lookup_meta(root / "serving" / "evaluation-app-lookup.sqlite")
-    occ = occurrences(root / "mpd" / "catalog.sqlite")
+    occ = train_occurrences(ids, data=root)
     keys = [recording_key({"isrc": meta[i][0]}, "mpd:" + i) for i in ids]
-    return CatalogStore(ids, vectors, keys, np.array([occ.get(i, 0) for i in ids], dtype=np.int64),
+    return CatalogStore(ids, vectors, keys, occ,
                         [meta[i][1] or "" for i in ids], {i: n for n, i in enumerate(ids)})
 
 

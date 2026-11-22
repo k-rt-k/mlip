@@ -1,9 +1,11 @@
 """Score one method config end to end and log it to the leaderboard.
 
-CLI: python -m evaluation.run --config experiments/autoresearch/configs/<x>.yaml
-         [--allow-dirty] [--sampling-seeds 10] [--test]
+CLI: python -m evaluation.run --config experiments/autoresearch/configs/<x>.yaml [--allow-dirty] [--test]
 Writes predictions.json, per_example.json, metrics.json and log.txt into the run directory and
-appends one leaderboard row. `split: ytm-test` or `mpd-test` is refused unless --test is passed (a logged touch).
+appends one leaderboard row. `split: ytm-test` or `mpd-test` is refused unless --test is passed; the
+touch is logged to autoresearch/test_touches.jsonl before the method runs. Config key
+`sampling_seeds` (default 1) runs the method once per seed `seed + i`, reseeding numpy/torch/random.
+`catalog: pool` (YTM clip pool) exists for the parity check only and is refused here.
 """
 import argparse
 import importlib
@@ -16,13 +18,17 @@ import numpy as np
 from autoresearch import leaderboard
 from autoresearch.paths import data_path
 from autoresearch.provenance import config_hash, file_hash, load_config, seed_everything, start_run
-from evaluation.catalog_store import load_catalog
+from evaluation.catalog_store import catalog_hash, load_catalog
 from evaluation.examples import for_mode, load_examples, mask_inputs
 from evaluation.run_context import RunContext
 from evaluation.scoring import KS, META_FIELDS, aggregate, group_of, ranked_keys, score_example
 
 HELD_OUT = ("ytm-test", "mpd-test")   # held-out splits: need --test, logged as test touches
 N_BOOT = 1000
+
+
+class RunRefused(PermissionError):
+    """The config may not be scored by this harness (held-out split without --test, pool catalog)."""
 
 
 def split_path(split):
@@ -71,11 +77,15 @@ def _average(runs: list[dict]) -> dict:
 
 def evaluate(method, examples, store, cfg, seeds, context=RunContext):
     """Run `method` once per seed on mode-masked inputs and score against the originals.
-    Returns (per_example, predictions of the first seed)."""
+    Each seed reseeds random/numpy/torch and ctx.rng. Direct seed vectors are limited to the masked
+    examples' seed_video_ids. Returns (per_example, predictions of the first seed)."""
     masked = [mask_inputs(e, cfg["mode"]) for e in examples]
+    allowed = frozenset(v for e in masked for v in e.meta.get("seed_video_ids") or ())
     runs, predictions, ctx = [], None, None
     for s in seeds:
-        ctx = context(store) if ctx is None else ctx   # share lazily built ranker/encoder
+        seed_everything(s)
+        if ctx is None:   # share lazily built ranker/encoder across seeds
+            ctx = context(store, allowed_video_ids=allowed)
         ctx.rng = np.random.default_rng(s)
         preds = method(masked, store, cfg, ctx)
         _check(preds, examples, len(store.ids))
@@ -101,23 +111,31 @@ def _log_lines(run, cfg, test_touch, n_examples, split_hash, seeds, agg, runtime
     return lines
 
 
-def run_config(cfg, *, allow_dirty=False, sampling_seeds=10, test=False, repo="."):
+def run_config(cfg, *, allow_dirty=False, test=False, repo="."):
     """Validate, run, score, write artifacts and append the leaderboard row. Returns the RunDir."""
+    if cfg["catalog"] == "pool":
+        raise RunRefused("catalog 'pool' (YTM clip pool) is for the parity check only "
+                         "(experiments.autoresearch.parity_seed_only); use 'full' or 'sub'")
     path = split_path(cfg["split"])
     test_touch = is_test_split(path)
     if test_touch and not test:
-        raise PermissionError(f"split {cfg['split']} is a held-out file ({', '.join(HELD_OUT)}); requires --test (logged test touch)")
+        raise RunRefused(f"split {cfg['split']} is a held-out file ({', '.join(HELD_OUT)}); requires --test (logged test touch)")
     if not path.exists():
         raise FileNotFoundError(f"missing split file {path}")
     t0 = time.time()
     run = start_run(cfg, repo=repo, allow_dirty=allow_dirty)
+    prov = run.read_json("provenance.json")
+    if test_touch:   # logged before anything runs, so a crash still counts as a touch
+        leaderboard.log_test_touch({"run_id": run.run_id, "name": cfg["name"], "split": cfg["split"],
+                                    "sha": prov["sha"], "dirty": prov["dirty"]})
     seed_everything(cfg["seed"])
     split_hash = file_hash(path)
     examples = for_mode(load_examples(path), cfg["mode"])
     if not examples:
         raise ValueError(f"no {cfg['mode']} examples in {path}")
     store = load_catalog(cfg["catalog"])
-    seeds = [cfg["seed"] + i for i in range(sampling_seeds)] if cfg.get("stochastic") else [cfg["seed"]]
+    cat_hash = catalog_hash(cfg["catalog"])
+    seeds = [cfg["seed"] + i for i in range(int(cfg.get("sampling_seeds", 1)))]
     per_example, predictions = evaluate(resolve_method(cfg["method"]), examples, store, cfg, seeds)
     agg = aggregate(per_example, n_boot=N_BOOT, seed=cfg["seed"], group_key="group")
     runtime = time.time() - t0
@@ -125,6 +143,7 @@ def run_config(cfg, *, allow_dirty=False, sampling_seeds=10, test=False, repo=".
     run.write_json("per_example.json", per_example)
     run.write_json("metrics.json", {"aggregate": agg, "sampling_seeds": seeds, "test_touch": test_touch,
                                     "n_examples": len(examples), "split_hash": split_hash,
+                                    "catalog_hash": cat_hash, "dirty": prov["dirty"],
                                     "catalog_n": len(store.ids), "n_boot": N_BOOT,
                                     "meta_fields": list(META_FIELDS)})
     (run.path / "log.txt").write_text("\n".join(
@@ -132,7 +151,7 @@ def run_config(cfg, *, allow_dirty=False, sampling_seeds=10, test=False, repo=".
     leaderboard.append({
         "run_id": run.run_id, "name": cfg["name"], "method": cfg["method"], "mode": cfg["mode"],
         "split": cfg["split"], "catalog": cfg["catalog"], "config_hash": config_hash(cfg),
-        "sha": run.read_json("provenance.json")["sha"], "split_hash": split_hash,
+        "sha": prov["sha"], "dirty": prov["dirty"], "split_hash": split_hash, "catalog_hash": cat_hash,
         "catalog_n": len(store.ids), "test_touch": test_touch, "metrics": agg,
         "runtime_s": round(runtime, 2)})
     return run
@@ -142,15 +161,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
     ap.add_argument("--allow-dirty", action="store_true")
-    ap.add_argument("--sampling-seeds", type=int, default=10)
     ap.add_argument("--test", action="store_true", help=f"allow held-out splits {HELD_OUT} (logged test touch)")
     ap.add_argument("--repo", default=".", help="git repo whose state is recorded")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
     try:
-        run = run_config(cfg, allow_dirty=a.allow_dirty, sampling_seeds=a.sampling_seeds,
-                         test=a.test, repo=a.repo)
-    except PermissionError as err:
+        run = run_config(cfg, allow_dirty=a.allow_dirty, test=a.test, repo=a.repo)
+    except RunRefused as err:
         sys.exit(str(err))
     print((run.path / "log.txt").read_text(), end="")
     print(f"run dir: {run.path}")

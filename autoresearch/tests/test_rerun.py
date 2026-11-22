@@ -30,18 +30,22 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("MLIP_DATA", str(data))
     (data / "MANIFEST.json").write_text("{}")
     (data / "splits" / "v1" / f"{SPLIT}.jsonl").write_text("split")
+    (data / "serving" / "index").mkdir(parents=True)
+    (data / "serving" / "index" / "catalog.json").write_text('["a"]')
     cfg = {"name": "n", "method": "m:f", "split": SPLIT, "mode": "seeds", "catalog": "full", "seed": 0}
     run = provenance.start_run(cfg, repo=repo)
     metrics = {"aggregate": {"overall": {"precision@5": {"mean": 0.5, "lo": 0.4, "hi": 0.6}}},
                "sampling_seeds": [0], "test_touch": False}
     run.write_json("metrics.json", metrics)
-    leaderboard.append({"run_id": run.run_id, "name": "n", "split": SPLIT, "test_touch": False,
-                        "split_hash": provenance.file_hash(data / "splits" / "v1" / f"{SPLIT}.jsonl")})
+    leaderboard.append({"run_id": run.run_id, "name": "n", "split": SPLIT, "catalog": "full",
+                        "test_touch": False, "dirty": False,
+                        "split_hash": provenance.file_hash(data / "splits" / "v1" / f"{SPLIT}.jsonl"),
+                        "catalog_hash": provenance.file_hash(data / "serving" / "index" / "catalog.json")})
     return dict(repo=repo, data=data, run=run, metrics=metrics, cfg=cfg)
 
 
 def _stub(monkeypatch, tmp_path, metrics, calls=None):
-    def fake(cfg_path, worktree, *, test, sampling_seeds):
+    def fake(cfg_path, worktree, *, test):
         if calls is not None:
             calls.append(dict(cfg=json.loads(Path(cfg_path).read_text()), test=test, wt=Path(worktree)))
         d = tmp_path / "rerun-dir"; d.mkdir(exist_ok=True)
@@ -113,3 +117,45 @@ def test_test_touch_requires_explicit_flag(world, monkeypatch, tmp_path):
     assert not calls
     rerun.rerun(world["run"].run_id, repo=world["repo"], allow_test_rerun=True)
     assert calls[0]["test"] is True
+
+
+def _set_row(**kw):
+    rows = leaderboard.read(); rows[0].update(kw)
+    Path(leaderboard._default()).write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_dirty_run_refused(world, monkeypatch, tmp_path):
+    _stub(monkeypatch, tmp_path, world["metrics"])
+    world["run"].write_json("provenance.json", {**world["run"].read_json("provenance.json"), "dirty": True})
+    with pytest.raises(rerun.HashMismatch, match="dirty"):
+        rerun.rerun(world["run"].run_id, repo=world["repo"])
+
+
+def test_catalog_hash_mismatch_or_missing_refused(world, monkeypatch, tmp_path):
+    _stub(monkeypatch, tmp_path, world["metrics"])
+    (world["data"] / "serving" / "index" / "catalog.json").write_text('["b"]')
+    with pytest.raises(rerun.HashMismatch, match="catalog"):
+        rerun.rerun(world["run"].run_id, repo=world["repo"])
+    _set_row(catalog_hash=None)
+    with pytest.raises(rerun.HashMismatch, match="catalog"):
+        rerun.rerun(world["run"].run_id, repo=world["repo"])
+
+
+def test_lock_at_recorded_sha_must_match_current(world, monkeypatch, tmp_path):
+    _stub(monkeypatch, tmp_path, world["metrics"])
+    (world["repo"] / "uv.lock").write_text("lock-v2")
+    _git(world["repo"], "commit", "-qam", "deps")
+    with pytest.raises(rerun.HashMismatch, match=r"uv.lock at .* differs.*dependencies"):
+        rerun.rerun(world["run"].run_id, repo=world["repo"])
+
+
+def test_env_hash_mismatch_or_missing_refused(world, monkeypatch, tmp_path):
+    _stub(monkeypatch, tmp_path, world["metrics"])
+    monkeypatch.setattr(rerun, "env_hash", lambda: "other")
+    with pytest.raises(rerun.HashMismatch, match="installed packages"):
+        rerun.rerun(world["run"].run_id, repo=world["repo"])
+    monkeypatch.setattr(rerun, "env_hash", provenance.env_hash)
+    prov = world["run"].read_json("provenance.json"); prov.pop("env_hash")
+    world["run"].write_json("provenance.json", prov)
+    with pytest.raises(rerun.HashMismatch, match="env_hash"):
+        rerun.rerun(world["run"].run_id, repo=world["repo"])

@@ -1,11 +1,13 @@
 """Tests for the MPD playlist reader and popularity loader."""
 import json
-import sqlite3
 import zipfile
 
+import numpy as np
 import pytest
 
-from evaluation.mpd_playlists import Playlist, iter_playlists, occurrences
+from autoresearch.provenance import file_hash
+from evaluation.mpd_playlists import (Playlist, count_occurrences, iter_playlists, iter_train_playlists,
+                                      load_exclude_pids)
 
 
 def _pl(pid, uris, name="n", modified_at=5):
@@ -38,11 +40,39 @@ def test_slices_filter(archive):
     assert [p.pid for p in pls] == [1000]
 
 
-def test_occurrences(tmp_path):
-    db = tmp_path / "catalog.sqlite"
-    con = sqlite3.connect(db)
-    con.execute("CREATE TABLE tracks(id TEXT, occurrences INTEGER)")
-    con.executemany("INSERT INTO tracks VALUES(?,?)", [("A", 3), ("B", 1)])
-    con.commit()
-    con.close()
-    assert occurrences(db) == {"A": 3, "B": 1}
+def _splits(tmp_path, exclude, *, corrupt=False):
+    d = tmp_path / "splits"
+    d.mkdir(exist_ok=True)
+    (d / "exclude_pids.json").write_text(json.dumps(sorted(exclude)))
+    h = file_hash(d / "exclude_pids.json")
+    (d / "SPLITS.json").write_text(json.dumps({"files": {"exclude_pids.json": "0" * 64 if corrupt else h}}))
+    return d
+
+
+def test_train_playlists_exclude_dev_and_test(archive, tmp_path):
+    d = _splits(tmp_path, {1, 1000})       # e.g. 1 in dev, 1000 in test
+    assert [p.pid for p in iter_train_playlists(archive, splits_dir=d)] == [0]
+    assert load_exclude_pids(d) == {1, 1000}
+
+
+def test_train_playlists_refuse_hash_mismatch(archive, tmp_path):
+    d = _splits(tmp_path, {1}, corrupt=True)
+    with pytest.raises(ValueError, match="exclude_pids"):
+        iter_train_playlists(archive, splits_dir=d)
+
+
+def test_train_playlists_refuse_missing_files(archive, tmp_path):
+    d = _splits(tmp_path, {1})
+    (d / "exclude_pids.json").unlink()
+    with pytest.raises(FileNotFoundError):
+        iter_train_playlists(archive, splits_dir=d)
+    d = _splits(tmp_path, {1})
+    (d / "SPLITS.json").unlink()
+    with pytest.raises(FileNotFoundError):
+        iter_train_playlists(archive, splits_dir=d)
+
+
+def test_count_occurrences_counts_every_entry_like_build_catalog(archive, tmp_path):
+    d = _splits(tmp_path, {1})
+    got = count_occurrences(iter_train_playlists(archive, splits_dir=d), ["C", "B", "A", "Z"])
+    assert got.dtype == np.int64 and got.tolist() == [1, 1, 2, 0]   # A twice (duplicate kept); B only in pid 0
