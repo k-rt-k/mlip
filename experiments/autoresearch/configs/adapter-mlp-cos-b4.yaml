@@ -1,0 +1,11 @@
+# adapter_text (prompt): MLP-residual cosine-loss adapter on CLAP text of the normalised title, popularity rerank beta 4
+name: adapter-mlp-cos-b4
+method: experiments.autoresearch.methods.adapter:adapter_text
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/adapter-000a9ac37518
+candidate_k: 5000
+beta: 4
