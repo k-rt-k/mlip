@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import threading
+import time
 import unicodedata
 
 import faiss
@@ -154,7 +156,8 @@ class Catalog:
         return tracks
 
 
-def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15):
+def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, stack=None):
+    """`stack` (optional `StackRecommender`) enables POST /recommend_stack."""
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 128 * 1024
 
@@ -164,8 +167,12 @@ def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15):
             response = requests.get(encoder_url + "/health", timeout=2)
             response.raise_for_status()
         except requests.RequestException:
-            return {"ready": False}, 503
-        return {"ready": True, "tracks": len(catalog.rows), "method": catalog.index.config.method}
+            return {"ready": False, "stack": bool(stack and stack.ready)}, 503
+        body = {"ready": True, "tracks": len(catalog.rows), "method": catalog.index.config.method,
+                "stack": bool(stack and stack.ready)}
+        if stack is not None:
+            body["stack_branches"] = stack.branches
+        return body
 
     @app.post("/coverage")
     def coverage():
@@ -185,7 +192,37 @@ def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15):
         faiss.omp_set_num_threads(threads)
         return {"tracks": catalog.shortlist(query, data["seeds"], data["exclusions"], candidate_k, output_k)}
 
+    @app.post("/recommend_stack")
+    def recommend_stack():
+        if stack is None:
+            abort(404)
+        if not stack.ready:
+            abort(503)
+        from evaluation_app.stack_service import EncoderUnavailable
+        data = request.get_json()
+        try:
+            tracks = stack.recommend(data["prompt"], data["seeds"], data["exclusions"], output_k)
+        except EncoderUnavailable:
+            abort(503)
+        return {"tracks": tracks}
+
     return app
+
+
+def warm_in_background(stack, retry_seconds=10):
+    """Warm the stack off the main thread, retrying while the encoder service is still starting."""
+    from evaluation_app.stack_service import EncoderUnavailable
+
+    def loop():
+        while True:
+            try:
+                stack.warm()
+                print("stack ready", flush=True)
+                return
+            except EncoderUnavailable:
+                print("stack warm-up waiting for the encoder", flush=True)
+                time.sleep(retry_seconds)
+    threading.Thread(target=loop, daemon=True).start()
 
 
 def main():
@@ -197,6 +234,7 @@ def main():
     parser.add_argument("--encoder-url", default="http://127.0.0.1:8062")
     parser.add_argument("--port", type=int, default=8061)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--stack-data", type=Path, metavar="DIR", help="stack bundle; enables /recommend_stack")
     args = parser.parse_args()
     if args.build_lookup:
         build_lookup(args.build_lookup, args.lookup)
@@ -209,7 +247,13 @@ def main():
     elif index.config.method != "exact":
         parser.error("Serving requires an exact or HNSWFlat index.")
     catalog = Catalog(index, args.lookup, args.seed_embeddings)
-    make_worker(catalog, args.encoder_url.rstrip("/"), args.threads).run(host="127.0.0.1", port=args.port)
+    encoder_url = args.encoder_url.rstrip("/")
+    stack = None
+    if args.stack_data:
+        from evaluation_app.stack_service import StackRecommender, http_encoder
+        stack = StackRecommender(catalog, args.stack_data, http_encoder(encoder_url))
+        warm_in_background(stack)
+    make_worker(catalog, encoder_url, args.threads, stack=stack).run(host="127.0.0.1", port=args.port)
 
 
 if __name__ == "__main__":
