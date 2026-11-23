@@ -79,3 +79,68 @@ def test_refuse_unverified_exclude(data):
     (data / "splits" / "v1" / "exclude_pids.json").write_text("[]")
     with pytest.raises(ValueError):
         load_train_matrix(IDS, data=data)
+
+
+# --- verified preload (serving: no archive, no splits) ---
+import shutil  # noqa: E402
+
+from evaluation import train_matrix as tm  # noqa: E402
+from evaluation.train_matrix import (  # noqa: E402
+    cache_stamp, check_train_stamp, clear_preloaded, preload_train_cache, train_stamp)
+
+
+@pytest.fixture
+def served(data):
+    """Cache built from the archive, then archive and splits deleted; registry empty before and after."""
+    clear_preloaded()
+    built = load_train_matrix(IDS, data=data)
+    shutil.rmtree(data / "mpd"); shutil.rmtree(data / "splits")
+    yield data, built
+    clear_preloaded()
+
+
+class _Store:
+    ids = IDS
+
+
+def test_preload_without_archive_or_splits(served):
+    data, built = served
+    m = preload_train_cache(IDS, data=data)
+    assert (m.X != built.X).nnz == 0 and m.titles == built.titles and m.pids.tolist() == built.pids.tolist()
+
+
+def test_preload_wrong_ids_raises(served):
+    data, _ = served
+    with pytest.raises(FileNotFoundError):
+        preload_train_cache(IDS[:3], data=data)   # no cache for these ids: never built from the archive
+    stamp_path = next((data / "cache").glob("train-matrix-*.json"))
+    stamp = json.loads(stamp_path.read_text()); stamp["ids_sha256"] = "0" * 64
+    stamp_path.write_text(json.dumps(stamp))
+    with pytest.raises(ValueError):
+        preload_train_cache(IDS, data=data)
+
+
+def test_load_train_matrix_returns_preloaded_object(served):
+    data, _ = served
+    m = preload_train_cache(IDS, data=data)
+    assert load_train_matrix(IDS, data=data) is m   # no archive on disk
+
+
+def test_stamp_helpers_honour_registry(served):
+    data, _ = served
+    preload_train_cache(IDS, data=data)
+    stamp = cache_stamp(IDS)
+    ck = train_stamp(_Store())
+    assert ck == {**stamp, "n_ids": 4}
+    check_train_stamp(ck, _Store(), "ck")
+    with pytest.raises(RuntimeError):
+        check_train_stamp({**ck, "archive_sha256": "bad"}, _Store(), "ck")
+
+
+def test_registry_isolated_by_clear(served):
+    data, _ = served
+    preload_train_cache(IDS, data=data)
+    clear_preloaded()
+    assert not tm._PRELOADED
+    with pytest.raises(FileNotFoundError):   # real cache file read again: still present; archive absent
+        load_train_matrix(IDS, data=data)

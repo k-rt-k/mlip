@@ -23,6 +23,7 @@ from evaluation.catalog_store import load_catalog
 from evaluation.mpd_playlists import iter_train_playlists
 from evaluation.mpd_split import _eligible, _examples, _title_ok
 from evaluation.run_context import RunContext
+from evaluation.train_matrix import STAMP_KEYS, _ids_sha, cache_stamp, check_train_stamp, train_stamp  # noqa: F401
 from experiments.autoresearch.methods.baselines import centroid
 from experiments.autoresearch.methods.ltr_features import (
     DEFAULTS, FEATURE_SETS, FEATURES, MODE_SOURCES, add_relative, example_features, train_data)
@@ -31,40 +32,7 @@ MODES = ("seeds", "both", "prompt")
 _G: dict = {}   # fork-shared state for feature workers
 
 
-STAMP_KEYS = ("archive_sha256", "exclude_pids_sha256", "ids_sha256")
-
-
-def _ids_sha(ids) -> str:
-    import hashlib
-    return hashlib.sha256("\n".join(ids).encode()).hexdigest()
-
-
-def cache_stamp(ids) -> dict:
-    """The train-matrix cache stamp (exclude-list, archive and id-list sha256s) for this id list."""
-    return json.loads(data_path("cache", f"train-matrix-{_ids_sha(ids)[:16]}.json").read_text())
-
-
-def train_stamp(store) -> dict:
-    """Stamp a checkpoint records: the store's cache stamp plus its id count (`n_ids`)."""
-    return {**cache_stamp(store.ids), "n_ids": len(store.ids)}
-
-
-def check_train_stamp(ck: dict, store, path: str) -> None:
-    """Refuse unless store.ids STARTS WITH the checkpoint's id list (full+pool appends pool rows to full)
-    and the current cache stamp of that prefix matches (same exclude list and archive)."""
-    n = ck.get("n_ids")
-    if n is None:   # legacy checkpoints (no n_ids): the prefix before any `yt:` pool row
-        n = next((r for r, i in enumerate(store.ids) if i.startswith("yt:")), len(store.ids))
-    ids = list(store.ids[:n])
-    try:
-        cur = cache_stamp(ids) if len(ids) == n and _ids_sha(ids) == ck["ids_sha256"] else None
-    except FileNotFoundError:
-        cur = None
-    if cur is None or any(cur.get(k) != ck.get(k) for k in STAMP_KEYS):
-        raise RuntimeError(f"{path}: train-matrix stamp differs from the current cache "
-                           "(or the catalog ids do not start with the checkpoint's)")
-
-
+# moved to evaluation.train_matrix (serving preloads them); re-exported for existing importers
 def sample_examples(tr, store, n, seed, min_len, seed_sizes, order="first"):
     """[(row, n_seeds, seed rows, title, hidden keys)] for n sampled eligible train rows.
 
