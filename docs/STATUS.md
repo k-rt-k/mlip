@@ -36,19 +36,24 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 - **Limits.** MPD "prompts" are playlist titles (97.8% match a training title),
   so free-text quality rests on the 20 YTM prompts. ISRC and Deezer agree on era
   about 76% of the time; ~70% of YTM hidden songs have no era label.
+- **Report.** Draft in Overleaf `final_project.tex` (figures in
+  `figures/final_project/`); needs an Overleaf compile and team review.
 
 ## Final project: temporal distribution shift (topic submitted 2026-11-20)
 
 Committed study of the deployed retrieval arm, which ranks the MPD catalog
 (playlists from January 2010 to November 2017) with a pinned CLAP encoder.
-[Submitted answers](../milestones/final_project_topic.md). Analyses: Kartik; writeup owner unassigned.
+[Submitted answers](../milestones/final_project_topic.md). Analyses and report draft: Kartik.
 
 - [x] Label catalog and reference songs with release dates (ISRC year + Deezer
   dates; `~/mlip-data/eras`, 2026-11-22).
 - [x] Score retrieval by release era (hit rate, recall, catalog coverage),
   attribute losses to catalog vs encoder, and test word-usage shift
   ([results/temporal](../results/temporal/summary.md), 2026-11-22).
-- [ ] Write up the study and figures in the Overleaf report.
+- [x] Draft the report: `final_project.tex` in the Overleaf project (study,
+  figures, and the autoresearch model revision with its math; 2026-11-22).
+- [ ] Compile and review the report in Overleaf (set `final_project.tex` as the
+  main document; not compiled locally), and align it with the final-report rubric.
 - Seasonal variation (seasons, holidays) is assumed covered by the data and is
   not tested.
 

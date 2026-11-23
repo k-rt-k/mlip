@@ -18,7 +18,8 @@ deployed retrieval arm, CLAP over the Spotify MPD catalog (playlists Jan 2010 to
 Nov 2017), by song release era to test whether quality drops for newer music
 and newer word usage, and whether losses come from missing catalog songs or
 weaker CLAP matches. Era labels, per-era analyses and the word-usage test are done
-(`results/temporal/`); the Overleaf writeup remains. An autoresearch loop
+(`results/temporal/`); the report draft is Overleaf `final_project.tex`
+(awaiting an Overleaf compile and team review). An autoresearch loop
 (`docs/AUTORESEARCH.md`) replaced CLAP-only ranking offline with MPD
 co-occurrence + title matching + CLAP fallbacks (`methods/stack.py`).
 
