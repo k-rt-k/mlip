@@ -21,7 +21,8 @@ if [[ ! "$target" =~ ^ubuntu@[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then
     exit 1
 fi
 source_paths=(.python-version pyproject.toml uv.lock deploy/aws evaluation_app
-    baselines retrieval llm/src spotify/src youtube_music/src)
+    baselines retrieval llm/src spotify/src youtube_music/src
+    autoresearch evaluation experiments/__init__.py experiments/autoresearch)
 if ! git -C "$root" diff --quiet HEAD -- "${source_paths[@]}"; then
     printf 'Commit the deployment changes before uploading the app revision.\n' >&2
     exit 1
@@ -38,4 +39,9 @@ rsync -rt --relative --partial-dir=.rsync-partial \
     "$bundle/./SHA256SUMS" "$bundle/./evaluation-app-lookup.sqlite" "$bundle/./clap.npz" \
     "$bundle/./seed-youtube-clap.npz" "$bundle/./index/index.faiss" \
     "$bundle/./index/catalog.json" "$bundle/./index/metadata.json" "$target:/opt/playlist-lab/artifacts/"
+if [[ -r "$bundle/stack/SHA256SUMS" ]]; then
+    rsync -rt --partial-dir=.rsync-partial \
+        -e "ssh -o IdentitiesOnly=yes -i '$key'" \
+        "$bundle/stack/" "$target:/opt/playlist-lab/artifacts/stack/"
+fi
 printf 'Upload complete. On EC2 run sudo bash /opt/playlist-lab/app/deploy/aws/bootstrap.sh\n'

@@ -21,6 +21,9 @@ for file in index/index.faiss index/catalog.json index/metadata.json \
     fi
 done
 (cd "$artifacts" && sha256sum --check SHA256SUMS)
+if [[ -r "$artifacts/stack/SHA256SUMS" ]]; then
+    (cd "$artifacts/stack" && sha256sum --check SHA256SUMS)
+fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -35,6 +38,9 @@ export UV_PYTHON_DOWNLOADS=never
 cd "$app"
 "$uv" sync --frozen --no-dev --python /usr/bin/python3.12
 "$uv" pip install --python "$app/.venv/bin/python" 'waitress==3.0.2'
+# Stack arm serving imports scipy and scikit-learn; kept out of the lockfile.
+"$uv" pip install --python "$app/.venv/bin/python" \
+    'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
 
 "$uv" venv --allow-existing --python /usr/bin/python3.12 "$encoder"
 "$uv" pip install --python "$encoder/bin/python" \

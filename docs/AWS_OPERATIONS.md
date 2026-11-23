@@ -269,7 +269,7 @@ the Babel results backup independently.
 ```bash
 cd /home/sanaokar/Projects/10718/mlip
 git status --short
-git archive HEAD .python-version pyproject.toml uv.lock deploy/aws evaluation_app baselines retrieval llm/src spotify/src youtube_music/src > /tmp/playlist-lab-update.tar
+git archive HEAD .python-version pyproject.toml uv.lock deploy/aws evaluation_app baselines retrieval llm/src spotify/src youtube_music/src autoresearch evaluation experiments/__init__.py experiments/autoresearch > /tmp/playlist-lab-update.tar
 instance_id=$(aws --profile mlip --region us-east-1 cloudformation describe-stack-resource --stack-name playlist-lab-migration --logical-resource-id TrialInstance --query StackResourceDetail.PhysicalResourceId --output text)
 host=$(aws --profile mlip --region us-east-1 ec2 describe-instances --instance-ids "$instance_id" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
 aws --profile mlip --region us-east-1 ec2-instance-connect send-ssh-public-key --instance-id "$instance_id" --instance-os-user ubuntu --ssh-public-key "file://$HOME/.ssh/playlist-lab-aws.pub" --query Success --output text
@@ -285,7 +285,7 @@ syncs it again. The study database is outside this tree.
 ```bash
 cd /opt/playlist-lab/app
 backup_dir=$(sudo mktemp -d /opt/playlist-lab/source-backup.XXXXXXXX)
-sudo tar -cf "$backup_dir/source.tar" .python-version pyproject.toml uv.lock deploy/aws evaluation_app baselines retrieval llm/src spotify/src youtube_music/src
+sudo tar -cf "$backup_dir/source.tar" .python-version pyproject.toml uv.lock deploy/aws evaluation_app baselines retrieval llm/src spotify/src youtube_music/src autoresearch evaluation experiments/__init__.py experiments/autoresearch
 printf 'Rollback backup: %s\n' "$backup_dir/source.tar"
 tar -xf /tmp/playlist-lab-update.tar -C /opt/playlist-lab/app
 rm -f /tmp/playlist-lab-update.tar
@@ -321,7 +321,59 @@ Neither path touches `/var/lib/playlist-lab/live.sqlite`. Do not run
 `deploy/aws/bootstrap.sh` for a routine update: it reinstalls dependencies
 and also restarts the private acceptance service.
 
-## 8. End the study and remove AWS charges
+## 8. Stack recommender arm
+
+The `stack` arm (MPD co-occurrence, title matching, CLAP fallbacks) is served by
+the retrieval service from a checksummed bundle. The planned design is
+treatment `stack` against control `retrieval`. Do this between participant
+sessions; `upload-trial.sh` ships the new source packages and the bundle.
+
+1. On the DGX, export the bundle (~189 MB, includes `SHA256SUMS`) next to the
+   staged serving bundle:
+   `.venv/bin/python -m evaluation_app.stack_service export --out <bundle>/stack`
+2. Commit, then upload as in section 7 (or `deploy/aws/upload-trial.sh <bundle>
+   ubuntu@HOST KEY`); it rsyncs `<bundle>/stack/` to
+   `/opt/playlist-lab/artifacts/stack/`.
+3. On EC2, `bootstrap.sh` verifies the stack checksums and installs the pinned
+   scipy and scikit-learn. For a routine update, instead run the section 7
+   commands plus the same `uv pip install` pins, install
+   `playlist-lab-retrieval.service`, `playlist-lab-app.service`,
+   `playlist-lab-study.service`, and `playlist-lab-preview.service`, then restart.
+4. Check `curl -fsS http://127.0.0.1:8061/health`: `"stack": true` appears
+   after the ~10 s background warm-up (`TimeoutStartSec=600` covers startup).
+5. Design: the app units set `MLIP_STUDY_TREATMENT=stack` and
+   `MLIP_STUDY_CONTROLS=retrieval`; values in `/etc/playlist-lab/app.env`
+   override them (no secrets there). The preview unit has no env file; edit it.
+   Pilot sessions already in the live sqlite stay analysable:
+   `evaluation_app.results` reports each design separately (`by_design`,
+   schema_version 2).
+
+Rollback: remove `--stack-data` and the `MLIP_DATA` line from the retrieval
+unit, set `MLIP_STUDY_TREATMENT=retrieval` and
+`MLIP_STUDY_CONTROLS=llm,playlist_search` in `app.env` or the unit (preview:
+`retrieval` plus any control), `daemon-reload`, and restart the retrieval and
+app services.
+
+Pre-deploy gates (all must pass before participants see the arm):
+
+1. Export succeeds and `sha256sum --check SHA256SUMS` passes in the bundle.
+2. Full test suite passes on the committed revision.
+3. Local retrieval service with `--stack-data` reports `"stack": true` and
+   `/recommend_stack` returns tracks for a prompt and a prompt plus seeds.
+4. On the instance, memory and latency fit the 16 GB host (table below).
+5. One private round per arm completes end to end and the public page loads.
+
+Gate 4 numbers (m7i.xlarge):
+
+| Measure | Value |
+| --- | --- |
+| Retrieval-service RSS | TBD |
+| Startup / warm-up time | TBD |
+| `/recommend_stack` p50 latency | TBD |
+| `/recommend_stack` p95 latency | TBD |
+| Total RSS (all services) | TBD |
+
+## 9. End the study and remove AWS charges
 
 Use section 4 to export and verify JSON **and** SQLite, analyze screening
 counts, and place a second checked copy in private storage. Then stop the
