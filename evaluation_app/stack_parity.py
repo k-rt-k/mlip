@@ -1,17 +1,21 @@
 """Served stack vs harness parity on MPD-dev (run on the DGX; uses the local CLAP TextEncoder).
 
-python -m evaluation_app.stack_parity --bundle DIR --n 200 [--seed 0]
+python -m evaluation_app.stack_parity --bundle DIR --n 200 [--seed 0] [--free-text]
 
 Samples whole MPD-dev playlists (both n_seeds examples each) until >= n examples. Per mode
 (prompt, seeds, both): (a) the harness path, `stack` per n_seeds slice on masked inputs as
 `evaluation.run` calls it, over `load_catalog("full")` from the data root with the final
 `final-stack-<mode>-mpd-test.yaml` options; (b) the serving path, the same masked Examples one at
 a time through `StackRecommender` (bundle-loaded store, ctx and per-request cfg via `run_stack`).
-Prints per mode how many top-50 row lists differ; exits 1 if any differ.
+Prints per mode how many top-50 row lists differ and the serving branch counts; exits 1 if any differ.
+--free-text replaces every sampled prompt (both paths) with the frozen temporal trend prompts, term
+and paraphrase round-robin, so unmatched-title requests exercise the `none/adapter` fallback.
 """
 import argparse
+import dataclasses
 import gc
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +54,13 @@ def sample_playlists(examples, n, seed):
     return out
 
 
+def free_text(examples) -> list:
+    """Copies of `examples` with prompts taken round-robin from the trend (term, paraphrase) pairs."""
+    from experiments.temporal.word_usage import trend_pairs
+    texts = [text for pair in trend_pairs() for text in pair]
+    return [dataclasses.replace(e, prompt=texts[i % len(texts)]) for i, e in enumerate(examples)]
+
+
 def _context(encode, ranker):
     def make(store, allowed_video_ids=frozenset()):
         ctx = RunContext(store, encode_text=encode, allowed_video_ids=allowed_video_ids)
@@ -72,12 +83,17 @@ def harness_rows(examples, encode, key) -> dict:
     return out
 
 
-def serving_rows(examples, encode, bundle, root) -> dict:
-    """{mode: {example_id: rows}} through StackRecommender (switches MLIP_DATA to the bundle)."""
+def serving_rows(examples, encode, bundle, root) -> tuple[dict, dict]:
+    """({mode: {example_id: rows}}, {mode: branch counts}) through StackRecommender (switches
+    MLIP_DATA to the bundle)."""
     index = RetrievalIndex.load(root / "serving" / "index")
     rec = StackRecommender(Catalog(index, root / "serving" / "evaluation-app-lookup.sqlite"), bundle, encode)
-    return {mode: {e.example_id: rec.run(mask_inputs(e, mode)) for e in for_mode(examples, mode)}
-            for mode in MODES}
+    rows, branches = {}, {}
+    for mode in MODES:
+        before = Counter(rec.branches)
+        rows[mode] = {e.example_id: rec.run(mask_inputs(e, mode)) for e in for_mode(examples, mode)}
+        branches[mode] = dict(sorted((Counter(rec.branches) - before).items()))
+    return rows, branches
 
 
 def main():
@@ -85,21 +101,25 @@ def main():
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--n", type=int, default=200)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--free-text", action="store_true", help="replace prompts with trend prompts")
     args = parser.parse_args()
     root = data_root()                       # captured before load_bundle points MLIP_DATA at the bundle
     split = root / "splits" / "v1" / "mpd-dev.jsonl"
     examples = sample_playlists(load_examples(split), args.n, args.seed)
+    if args.free_text:
+        examples = free_text(examples)
     encode = TextEncoder(revision=CLAP_REVISION).encode   # cache dir fixed now, under the data root
     a = harness_rows(examples, encode, opaque_key(split))
     for mod in (adapter, cooc, title):       # drop the harness store before building the serving one
         mod._CACHE.clear()
     gc.collect()
-    b = serving_rows(examples, encode, args.bundle, root)
+    b, branches = serving_rows(examples, encode, args.bundle, root)
     failed = False
     for mode in MODES:
         diff = sorted(i for i in a[mode] if list(a[mode][i][:TOP]) != list(b[mode][i][:TOP]))
         failed |= bool(diff)
         print(f"{mode}: {len(diff)}/{len(a[mode])} top-{TOP} lists differ" + (f", e.g. {diff[:5]}" if diff else ""))
+        print(f"{mode} serving branches: {branches[mode]}")
     sys.exit(1 if failed else 0)
 
 

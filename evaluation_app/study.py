@@ -7,6 +7,8 @@ from pathlib import Path
 from secrets import choice, token_urlsafe
 import sqlite3
 
+from .results import TREATMENTS
+
 
 ARMS = ("retrieval", "llm", "playlist_search", "stack")
 SETUPS = ("paired", "manual")
@@ -71,6 +73,9 @@ class Study:
         if (treatment not in ARMS or not controls or treatment in controls
                 or not set(controls) <= set(ARMS) or len(set(controls)) != len(controls)):
             raise ValueError("Study needs a known treatment and distinct known controls excluding it.")
+        # results.py treats the first of TREATMENTS in a pair as the treatment.
+        if treatment not in TREATMENTS or (treatment == "retrieval" and "stack" in controls):
+            raise ValueError(f"Study treatment must be one of {TREATMENTS}; stack cannot control retrieval.")
         self.treatment, self.controls = treatment, controls
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)

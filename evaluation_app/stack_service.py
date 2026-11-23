@@ -196,11 +196,25 @@ def http_encoder(encoder_url: str):
     return encode
 
 
+def http_encoder_revision(encoder_url: str):
+    """Callable returning the CLAP revision the encoder service reports on /health (None if absent)."""
+    def revision():
+        try:
+            response = requests.get(encoder_url + "/health", timeout=5)
+            response.raise_for_status()
+            return response.json().get("revision")
+        except (requests.RequestException, ValueError, AttributeError) as error:
+            raise EncoderUnavailable(type(error).__name__) from None
+    return revision
+
+
 class StackRecommender:
     """`stack` over the worker's catalog; one request at a time (method caches are module-global)."""
 
-    def __init__(self, catalog, bundle_path, encode_text):
+    def __init__(self, catalog, bundle_path, encode_text, encoder_revision=None):
+        """`encoder_revision` (optional callable) returns the text encoder's CLAP revision, checked at warm-up."""
         self.catalog = catalog
+        self.encoder_revision = encoder_revision
         ids = list(catalog.index.ids)
         self.cfg = load_bundle(bundle_path, ids)
         index = catalog.index.index
@@ -213,6 +227,7 @@ class StackRecommender:
         self._count_lock = threading.Lock()          # guards `branches`, read by /health mid-request
         self._branches = Counter()
         self.ready = False
+        adapter.load_checkpoint(self.cfg["fallback_opts"]["checkpoint"], self.store)   # needs no encoder: fail startup
 
     @property
     def branches(self) -> dict:
@@ -228,8 +243,10 @@ class StackRecommender:
         return rows
 
     def warm(self) -> None:
-        """Build the lazy caches (train matrix, title TF-IDF, adapter) with one prompt and one seeds call."""
-        adapter.load_checkpoint(self.cfg["fallback_opts"]["checkpoint"], self.store)   # fail at startup
+        """Check the encoder's CLAP revision, then build the lazy caches (title TF-IDF, cooc) with one
+        prompt and one seeds call."""
+        if self.encoder_revision is not None and self.encoder_revision() != self.cfg["clap_revision"]:
+            raise ValueError("text encoder CLAP revision differs from stack.json clap_revision")
         n = min(5, len(self.store.ids))
         self.run(Example("serve", "", WARM_PROMPT, (), (), frozenset(), {"n_seeds": 0}))
         self.run(Example("serve", "", None, tuple(self.store.ids[:n]), tuple(self.store.keys[:n]),

@@ -13,7 +13,7 @@ import scipy.sparse as sp
 from autoresearch.text_cache import CLAP_REVISION
 from evaluation.train_matrix import STAMP_KEYS, TrainMatrix, _save, cache_stamp, clear_preloaded, load_train_matrix
 from evaluation_app import stack_service as S
-from evaluation_app.retrieval_service import Catalog, build_lookup, make_worker
+from evaluation_app.retrieval_service import Catalog, build_lookup, make_worker, warm_in_background
 from experiments.autoresearch.methods import adapter, cooc, title
 from retrieval import EmbeddingCatalog, IndexConfig, RetrievalIndex
 
@@ -220,7 +220,9 @@ def test_recommend_excludes_seeds_and_exclusions(rec):
 
 def test_recommend_output_k_and_prompt_only_branches(rec):
     assert len(rec.recommend("rock party", [], [], output_k=3)) == 3
+    before = rec.branches.get("none/adapter", 0)
     assert rec.recommend("zzqx unmatched words", [], [])   # adapter fallback
+    assert rec.branches["none/adapter"] == before + 1
     assert rec.recommend(None, [seed(1), seed(3)], [])
     assert sum(rec.branches.values()) >= 5 and "none/title" in rec.branches
 
@@ -228,6 +230,67 @@ def test_recommend_output_k_and_prompt_only_branches(rec):
 def test_run_stack_returns_rows_and_branches(rec):
     rows, branches = S.run_stack(_ex(None, 1), rec.store, rec.ctx, rec.cfg)
     assert rows and all(isinstance(r, int) for r in rows) and branches == {"warm/none": 1}
+
+
+def test_init_loads_adapter_checkpoint_before_warm_up(catalog, bundle, monkeypatch):
+    stack = S.StackRecommender(catalog, bundle, fake_encode)
+    assert not stack.ready and any(key[0] == CKPT for key in adapter._CACHE)
+
+    def broken(path, store):
+        raise ValueError("bad checkpoint")
+    monkeypatch.setattr(S.adapter, "load_checkpoint", broken)
+    with pytest.raises(ValueError, match="bad checkpoint"):
+        S.StackRecommender(catalog, bundle, fake_encode)
+
+
+def test_warm_checks_encoder_revision(catalog, bundle):
+    stack = S.StackRecommender(catalog, bundle, fake_encode, encoder_revision=lambda: "other")
+    with pytest.raises(ValueError, match="revision"):
+        stack.warm()
+    assert not stack.ready
+    stack = S.StackRecommender(catalog, bundle, fake_encode, encoder_revision=lambda: CLAP_REVISION)
+    stack.warm()
+    assert stack.ready
+
+
+def test_http_encoder_revision_reads_health(monkeypatch):
+    class Resp(_Ok):
+        def json(self):
+            return {"ready": True, "revision": "abc"}
+    monkeypatch.setattr(S.requests, "get", lambda url, timeout: Resp())
+    assert S.http_encoder_revision("http://enc")() == "abc"
+
+    def fail(*a, **k):
+        raise S.requests.ConnectionError("x")
+    monkeypatch.setattr(S.requests, "get", fail)
+    with pytest.raises(S.EncoderUnavailable):
+        S.http_encoder_revision("http://enc")()
+
+
+class _WarmStub:
+    def __init__(self, failures):
+        self.failures, self.ready = list(failures), False
+
+    def warm(self):
+        if self.failures:
+            raise self.failures.pop(0)
+        self.ready = True
+
+
+def test_warm_loop_retries_encoder_then_succeeds():
+    exits = []
+    stub = _WarmStub([S.EncoderUnavailable("starting"), S.EncoderUnavailable("starting")])
+    warm_in_background(stub, retry_seconds=0, exit=exits.append).join(5)
+    assert stub.ready and exits == []
+
+
+def test_warm_loop_exits_on_other_failures_without_logging_details(capsys):
+    exits = []
+    stub = _WarmStub([S.EncoderUnavailable("starting"), RuntimeError("private prompt text")])
+    warm_in_background(stub, retry_seconds=0, exit=exits.append).join(5)
+    out = capsys.readouterr()
+    assert exits == [1] and not stub.ready
+    assert "RuntimeError" in out.out + out.err and "private prompt text" not in out.out + out.err
 
 
 # --- worker -------------------------------------------------------------------------------

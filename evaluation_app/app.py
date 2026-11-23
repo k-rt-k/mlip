@@ -62,11 +62,18 @@ def create_app(db_path=None, *, setup="paired", rehearsal=False, backends=None,
     site = Flask(__name__)
     site.config.update(MAX_CONTENT_LENGTH=32 * 1024)
     default_db = "data/evaluation_app/preview.sqlite" if preview else "data/evaluation_app/study.sqlite"
+    from_env = [name for name, given in (("MLIP_STUDY_TREATMENT", treatment), ("MLIP_STUDY_CONTROLS", controls))
+                if given is None and os.getenv(name)]
     treatment = treatment or os.getenv("MLIP_STUDY_TREATMENT") or "stack"
     if controls is None:
         controls = [name.strip() for name in (os.getenv("MLIP_STUDY_CONTROLS") or "retrieval").split(",")
                     if name.strip()]
-    study = Study(db_path or os.getenv("MLIP_STUDY_DB", default_db), treatment=treatment, controls=controls)
+    try:
+        study = Study(db_path or os.getenv("MLIP_STUDY_DB", default_db), treatment=treatment, controls=controls)
+    except ValueError as error:
+        if not from_env:
+            raise
+        raise ValueError(f"{error} Check {' and '.join(from_env)}.") from None
     signer = URLSafeTimedSerializer(os.getenv("MLIP_STUDY_SIGNING_KEY") or token_bytes(32))
     arms = (treatment,) if preview else (treatment, *study.controls)
     if backends is None:

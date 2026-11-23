@@ -16,6 +16,13 @@ from retrieval import EmbeddingCatalog, IndexConfig, RetrievalIndex
 LEGACY = {"treatment": "retrieval", "controls": ("llm", "playlist_search")}
 
 
+@pytest.fixture(autouse=True)
+def default_design_env(monkeypatch):
+    """Tests that assume the default design must not read the ambient study env."""
+    monkeypatch.delenv("MLIP_STUDY_TREATMENT", raising=False)
+    monkeypatch.delenv("MLIP_STUDY_CONTROLS", raising=False)
+
+
 def start(client, arm=None):
     response = client.post("/api/session", json={"consent": True, "arm": arm})
     assert response.status_code == 200
@@ -298,9 +305,23 @@ def test_study_balances_configurable_controls_and_sides(tmp_path):
         Study(tmp_path / "q.sqlite", treatment="bogus", controls=("llm",))
 
 
-def test_default_design_serves_stack_against_retrieval(tmp_path, monkeypatch):
-    monkeypatch.setenv("MLIP_STUDY_TREATMENT", "stack")
-    monkeypatch.setenv("MLIP_STUDY_CONTROLS", "retrieval")
+@pytest.mark.parametrize("treatment, controls", [
+    ("llm", ("retrieval",)), ("playlist_search", ("llm",)), ("retrieval", ("stack",)),
+    ("retrieval", ("llm", "stack"))])
+def test_study_rejects_designs_results_cannot_analyse(tmp_path, treatment, controls):
+    with pytest.raises(ValueError):
+        Study(tmp_path / "q.sqlite", treatment=treatment, controls=controls)
+
+
+@pytest.mark.parametrize("name, value", [("MLIP_STUDY_TREATMENT", "bogus"), ("MLIP_STUDY_CONTROLS", "stack"),
+                                         ("MLIP_STUDY_CONTROLS", "retrieval,nope")])
+def test_invalid_study_env_names_the_variable(tmp_path, monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=name):
+        create_app(tmp_path / "s.sqlite", backends=RehearsalBackends())
+
+
+def test_default_design_serves_stack_against_retrieval(tmp_path):
     seen = []
 
     class Fake(RehearsalBackends):

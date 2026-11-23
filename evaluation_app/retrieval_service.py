@@ -209,8 +209,10 @@ def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, sta
     return app
 
 
-def warm_in_background(stack, retry_seconds=10):
-    """Warm the stack off the main thread, retrying while the encoder service is still starting."""
+def warm_in_background(stack, retry_seconds=10, exit=os._exit):
+    """Warm the stack off the main thread, retrying while the encoder service is still starting.
+    Any other failure exits the process (status 1) so systemd restarts it and the failure is visible;
+    only the exception type is logged (messages may carry request text)."""
     from evaluation_app.stack_service import EncoderUnavailable
 
     def loop():
@@ -222,7 +224,13 @@ def warm_in_background(stack, retry_seconds=10):
             except EncoderUnavailable:
                 print("stack warm-up waiting for the encoder", flush=True)
                 time.sleep(retry_seconds)
-    threading.Thread(target=loop, daemon=True).start()
+            except Exception as error:   # noqa: BLE001 - any warm-up failure must stop the service
+                print(f"stack warm-up failed ({type(error).__name__}); exiting", flush=True)
+                exit(1)
+                return
+    thread = threading.Thread(target=loop, daemon=True)
+    thread.start()
+    return thread
 
 
 def main():
@@ -250,8 +258,9 @@ def main():
     encoder_url = args.encoder_url.rstrip("/")
     stack = None
     if args.stack_data:
-        from evaluation_app.stack_service import StackRecommender, http_encoder
-        stack = StackRecommender(catalog, args.stack_data, http_encoder(encoder_url))
+        from evaluation_app.stack_service import StackRecommender, http_encoder, http_encoder_revision
+        stack = StackRecommender(catalog, args.stack_data, http_encoder(encoder_url),
+                                 encoder_revision=http_encoder_revision(encoder_url))
         warm_in_background(stack)
     make_worker(catalog, encoder_url, args.threads, stack=stack).run(host="127.0.0.1", port=args.port)
 
