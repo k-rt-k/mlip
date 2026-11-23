@@ -23,7 +23,8 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   floor .046. On `ytm-test` it scores .085 / .080 / .040 where every CLAP
   baseline scores 0. Recommendations are mainstream (median ~12k training
   playlists vs 8-25 for CLAP), addressing the "too obscure" feedback; randomised
-  sampling only lowered P@5. Not yet wired into `evaluation_app/`.
+  sampling only lowered P@5. Served as the Playlist Lab `stack` arm on branch
+  `feat/stack-arm` (deployment-ready, not yet deployed; see Field evaluation).
 - **Temporal study.** [results/temporal/summary.md](../results/temporal/summary.md)
   (`python -m experiments.temporal.run_all`). Newer songs are missing from the
   catalog (post-2017 YTM hidden songs present 1/111 by ISRC era vs 155/251 for
@@ -63,6 +64,14 @@ Due November 19, 2026, at 11:30pm. The assignment calls for revisions to the
 offline evaluation, a two-page randomized field evaluation design, and an
 end-to-end pilot with real participants.
 
+- **Stack arm (2026-11-23, branch `feat/stack-arm`, not yet deployed).** The
+  retrieval service serves `stack` at `/recommend_stack` from a checksummed
+  bundle (`evaluation_app/stack_service.py`); the study design is a deploy-time
+  setting (`MLIP_STUDY_TREATMENT`/`MLIP_STUDY_CONTROLS`), default `stack` vs
+  `retrieval`, and `evaluation_app.results` reports each design separately.
+  Deploy steps, rollback and DGX gate-4 numbers (5.5 GB retrieval RSS, 28 s
+  warm-up, p95 0.51 s) are in [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8;
+  remaining: deploy, re-measure on m7i, private round per arm.
 - **Private CPU hosting (2026-11-19).** Playlist Lab is installed on
   `playlist-lab-migration` in `us-east-1` with the full 1.03 million-track
   HNSW catalog. All six serving files passed checksum verification. OpenRouter

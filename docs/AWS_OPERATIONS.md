@@ -278,9 +278,15 @@ rm -f /tmp/playlist-lab-update.tar
 bash scripts/operations/connect.sh
 ```
 
-In the EC2 shell, record the printed backup path. `uv sync` can change the
-app environment; the rollback command restores the previous lockfile and
-syncs it again. The study database is outside this tree.
+In the EC2 shell, record the printed backup path. `uv sync --frozen` makes the
+app environment match the lockfile exactly, which removes the stack arm's
+scipy and scikit-learn; reinstall those pins after every sync (the retrieval
+service crash-loops without them). The unit files are reinstalled from the
+tree being deployed, so `--stack-data` is present only with code that accepts
+it. The rollback command restores the previous lockfile and units and syncs
+again. The study database is outside this tree. On the first deploy that adds
+the stack arm, `tar` reports "Cannot stat" for `autoresearch`, `evaluation`,
+and `experiments/...`; that is expected, since the old tree lacks them.
 
 ```bash
 cd /opt/playlist-lab/app
@@ -291,7 +297,8 @@ tar -xf /tmp/playlist-lab-update.tar -C /opt/playlist-lab/app
 rm -f /tmp/playlist-lab-update.tar
 /usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
 /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
-sudo install -m 0644 deploy/aws/playlist-lab-study.service /etc/systemd/system/
+/usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
+for unit in playlist-lab-retrieval.service playlist-lab-app.service playlist-lab-preview.service playlist-lab-study.service; do sudo install -m 0644 "deploy/aws/$unit" /etc/systemd/system/; done
 sudo install -m 0644 deploy/aws/playlist-lab-preview.nginx /etc/nginx/conf.d/playlist-lab-preview.conf
 sudo systemctl daemon-reload
 sudo nginx -t && sudo systemctl reload nginx
@@ -309,7 +316,8 @@ cd /opt/playlist-lab/app
 sudo tar -xf "$backup_dir/source.tar" -C /opt/playlist-lab/app
 /usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
 /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
-sudo install -m 0644 deploy/aws/playlist-lab-study.service /etc/systemd/system/
+/usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
+for unit in playlist-lab-retrieval.service playlist-lab-app.service playlist-lab-preview.service playlist-lab-study.service; do sudo install -m 0644 "deploy/aws/$unit" /etc/systemd/system/; done
 sudo install -m 0644 deploy/aws/playlist-lab-preview.nginx /etc/nginx/conf.d/playlist-lab-preview.conf
 sudo systemctl daemon-reload
 sudo nginx -t && sudo systemctl reload nginx
@@ -334,13 +342,20 @@ sessions; `upload-trial.sh` ships the new source packages and the bundle.
 2. Commit, then upload as in section 7 (or `deploy/aws/upload-trial.sh <bundle>
    ubuntu@HOST KEY`); it rsyncs `<bundle>/stack/` to
    `/opt/playlist-lab/artifacts/stack/`.
-3. On EC2, `bootstrap.sh` verifies the stack checksums and installs the pinned
-   scipy and scikit-learn. For a routine update, instead run the section 7
-   commands plus the same `uv pip install` pins, install
-   `playlist-lab-retrieval.service`, `playlist-lab-app.service`,
-   `playlist-lab-study.service`, and `playlist-lab-preview.service`, then restart.
+3. On EC2, `bootstrap.sh` requires and verifies the stack bundle and installs
+   the pinned scipy and scikit-learn. For a routine update, instead run the
+   section 7 update commands unchanged: they reinstall the pins after `uv sync`
+   and install the retrieval, app, preview, and study units before restarting.
+   The bundle must be in place first; the retrieval unit always loads it.
+   Check it with `(cd /opt/playlist-lab/artifacts/stack && sha256sum --check SHA256SUMS)`
+   and `sudo chmod -R a+rX /opt/playlist-lab/artifacts/stack`.
 4. Check `curl -fsS http://127.0.0.1:8061/health`: `"stack": true` appears
-   after the ~10 s background warm-up (`TimeoutStartSec=600` covers startup).
+   after the background warm-up (28 s on the DGX with 4 CPUs). Participant
+   sessions are refused until then. A warm-up failure other than a still-starting
+   encoder (bad checkpoint, encoder CLAP revision differing from `stack.json`)
+   exits the service so systemd restarts it; the journal names the exception type.
+   After a few free-text requests (e.g. a private round with an unusual prompt),
+   `stack_branches` in `/health` should show `none/adapter` > 0.
 5. Design: the app units set `MLIP_STUDY_TREATMENT=stack` and
    `MLIP_STUDY_CONTROLS=retrieval`; values in `/etc/playlist-lab/app.env`
    override them (no secrets there). The preview unit has no env file; edit it.
@@ -352,7 +367,8 @@ Rollback: remove `--stack-data` and the `MLIP_DATA` line from the retrieval
 unit, set `MLIP_STUDY_TREATMENT=retrieval` and
 `MLIP_STUDY_CONTROLS=llm,playlist_search` in `app.env` or the unit (preview:
 `retrieval` plus any control), `daemon-reload`, and restart the retrieval and
-app services.
+app services. A later section 7 update reinstalls the units from the tree, so
+commit the same unit change or roll the code back with section 7.
 
 Pre-deploy gates (all must pass before participants see the arm):
 
@@ -363,15 +379,18 @@ Pre-deploy gates (all must pass before participants see the arm):
 4. On the instance, memory and latency fit the 16 GB host (table below).
 5. One private round per arm completes end to end and the public page loads.
 
-Gate 4 numbers (m7i.xlarge):
+Gate 4 numbers, DGX Spark (aarch64), taskset 4 CPUs, OPENBLAS_NUM_THREADS=1,
+OMP_NUM_THREADS=4 — re-measure on m7i after deploy:
 
 | Measure | Value |
 | --- | --- |
-| Retrieval-service RSS | TBD |
-| Startup / warm-up time | TBD |
-| `/recommend_stack` p50 latency | TBD |
-| `/recommend_stack` p95 latency | TBD |
-| Total RSS (all services) | TBD |
+| Retrieval-service RSS with stack | 5.5 GB |
+| Encoder-service RSS | 1.2 GB |
+| Total RSS | ~6.7 GB (+ app) |
+| Stack ready after start | 28 s |
+| `/recommend_stack` latency (30 mixed requests) | p50 0.41 s, p95 0.51 s, max 0.53 s |
+| `/recommend` latency | p50 0.077 s, p95 0.087 s |
+| Full study panel incl. YouTube Music resolution | 1.1-2.7 s |
 
 ## 9. End the study and remove AWS charges
 

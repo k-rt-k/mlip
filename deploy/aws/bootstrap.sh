@@ -21,9 +21,14 @@ for file in index/index.faiss index/catalog.json index/metadata.json \
     fi
 done
 (cd "$artifacts" && sha256sum --check SHA256SUMS)
-if [[ -r "$artifacts/stack/SHA256SUMS" ]]; then
-    (cd "$artifacts/stack" && sha256sum --check SHA256SUMS)
+# The retrieval unit always passes --stack-data, so the stack bundle is required.
+if [[ ! -r "$artifacts/stack/SHA256SUMS" ]]; then
+    printf 'Missing stack bundle: %s (export it with evaluation_app.stack_service and upload it)\n' \
+        "$artifacts/stack/SHA256SUMS" >&2
+    exit 1
 fi
+(cd "$artifacts/stack" && sha256sum --check SHA256SUMS)
+chmod -R a+rX "$artifacts/stack"   # rsync -rt keeps the uploader's umask; the service user must read it
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
