@@ -1,6 +1,6 @@
 """Served stack vs harness parity on MPD-dev (run on the DGX; uses the local CLAP TextEncoder).
 
-python -m evaluation_app.stack_parity --bundle DIR --n 200 [--seed 0] [--free-text]
+python -m evaluation_app.stack_parity --bundle DIR --n 200 [--seed 0] [--free-text {trend,descriptive}]
 
 Samples whole MPD-dev playlists (both n_seeds examples each) until >= n examples. Per mode
 (prompt, seeds, both): (a) the harness path, `stack` per n_seeds slice on masked inputs as
@@ -8,8 +8,10 @@ Samples whole MPD-dev playlists (both n_seeds examples each) until >= n examples
 `final-stack-<mode>-mpd-test.yaml` options; (b) the serving path, the same masked Examples one at
 a time through `StackRecommender` (bundle-loaded store, ctx and per-request cfg via `run_stack`).
 Prints per mode how many top-50 row lists differ and the serving branch counts; exits 1 if any differ.
---free-text replaces every sampled prompt (both paths) with the frozen temporal trend prompts, term
-and paraphrase round-robin, so unmatched-title requests exercise the `none/adapter` fallback.
+--free-text replaces every sampled prompt (both paths) so unmatched-title requests exercise the
+`none/adapter` fallback: `trend` = the frozen temporal trend prompts (term and paraphrase
+round-robin; many still match a title), `descriptive` = seeded template sentences (mood, genre,
+setting) long enough that few reach the TF-IDF title threshold. Neither touches test prompts.
 """
 import argparse
 import dataclasses
@@ -54,10 +56,31 @@ def sample_playlists(examples, n, seed):
     return out
 
 
-def free_text(examples) -> list:
-    """Copies of `examples` with prompts taken round-robin from the trend (term, paraphrase) pairs."""
-    from experiments.temporal.word_usage import trend_pairs
-    texts = [text for pair in trend_pairs() for text in pair]
+MOODS = ["mellow", "upbeat", "melancholy", "dreamy", "aggressive", "warm", "eerie", "nostalgic",
+         "euphoric", "brooding", "playful", "tender"]
+GENRES = ["synth pop", "acoustic folk", "jazz piano", "garage rock", "deep house", "soul ballads",
+          "bossa nova", "trap", "shoegaze", "bluegrass", "disco", "ambient electronica"]
+SETTINGS = ["a late night drive through an empty city", "cooking dinner with friends on a sunday",
+            "a long train ride through the mountains", "studying in a quiet library before exams",
+            "a sunrise run along the beach", "cleaning the apartment on a rainy afternoon",
+            "a slow dance at a small wedding", "getting ready before a night out downtown",
+            "reading by the fireplace in winter", "a road trip across the desert with the windows down"]
+
+
+def descriptive_prompts(n, seed) -> list[str]:
+    """`n` distinct seeded sentences 'mood genre songs for setting' (12*12*10 = 1440 possible)."""
+    combos = [(m, g, s) for m in MOODS for g in GENRES for s in SETTINGS]
+    pick = np.random.default_rng(seed).permutation(len(combos))[:n]
+    return [f"{combos[i][0]} {combos[i][1]} songs for {combos[i][2]}" for i in pick]
+
+
+def free_text(examples, source="trend", seed=0) -> list:
+    """Copies of `examples` with prompts round-robin from `source` ('trend' pairs or 'descriptive')."""
+    if source == "trend":
+        from experiments.temporal.word_usage import trend_pairs
+        texts = [text for pair in trend_pairs() for text in pair]
+    else:
+        texts = descriptive_prompts(len(examples), seed)
     return [dataclasses.replace(e, prompt=texts[i % len(texts)]) for i, e in enumerate(examples)]
 
 
@@ -101,13 +124,14 @@ def main():
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--n", type=int, default=200)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--free-text", action="store_true", help="replace prompts with trend prompts")
+    parser.add_argument("--free-text", nargs="?", const="trend", choices=("trend", "descriptive"),
+                        help="replace prompts with free text (default trend)")
     args = parser.parse_args()
     root = data_root()                       # captured before load_bundle points MLIP_DATA at the bundle
     split = root / "splits" / "v1" / "mpd-dev.jsonl"
     examples = sample_playlists(load_examples(split), args.n, args.seed)
     if args.free_text:
-        examples = free_text(examples)
+        examples = free_text(examples, args.free_text, args.seed)
     encode = TextEncoder(revision=CLAP_REVISION).encode   # cache dir fixed now, under the data root
     a = harness_rows(examples, encode, opaque_key(split))
     for mod in (adapter, cooc, title):       # drop the harness store before building the serving one
