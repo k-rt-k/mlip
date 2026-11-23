@@ -1,0 +1,8 @@
+# Final held-out evaluation (run once, --test): clap_text-prompt on mpd-test
+name: final-clap_text-prompt-mpd-test
+method: experiments.autoresearch.methods.baselines:clap_text
+split: mpd-test
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50

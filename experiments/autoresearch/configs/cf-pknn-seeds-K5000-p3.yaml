@@ -1,0 +1,11 @@
+# cf: playlist_knn pknn-seeds-K5000-p3 (mode seeds); edge-of-grid extension
+name: cf-pknn-seeds-K5000-p3
+method: experiments.autoresearch.methods.cf:playlist_knn
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+K: 5000
+p: 3
+rho: 0

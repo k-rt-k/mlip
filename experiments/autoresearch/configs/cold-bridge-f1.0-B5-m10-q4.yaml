@@ -1,0 +1,14 @@
+# cold: bridge_knn cold_frac 1.0
+name: cold-bridge-f1.0-B5-m10-q4
+method: experiments.autoresearch.methods.cold:bridge_knn
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+bridge_b: 5
+min_occ: 10
+q: 4
+cold_frac: 1.0
+alpha: 0.3
+gamma: 0.5

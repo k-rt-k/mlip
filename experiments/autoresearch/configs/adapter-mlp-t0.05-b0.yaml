@@ -1,0 +1,11 @@
+# adapter_text (prompt): MLP-residual InfoNCE t=0.05 adapter on CLAP text of the normalised title, popularity rerank beta 0
+name: adapter-mlp-t0.05-b0
+method: experiments.autoresearch.methods.adapter:adapter_text
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/adapter-48ef1e65338c
+candidate_k: 5000
+beta: 0

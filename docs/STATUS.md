@@ -6,22 +6,49 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-11-22 — Autoresearch loop and temporal shift study (Kartik)
+
+- **Harness (ready).** One-command, reproducible scoring on the full 1.03M-track
+  MPD catalog: P@5 primary (Hit@5, NDCG@5, R@50), popularity guardrails,
+  playlist-bootstrap CIs, provenance, rerun, paired compare and merge rule.
+  Splits: `mpd-dev` (iteration), held-out `mpd-test` (primary) and `ytm-test`
+  (40 YTM inputs + 20 prompts; catalog-gap study). Protocol:
+  [AUTORESEARCH.md](AUTORESEARCH.md); numbers:
+  [leaderboard](../results/autoresearch/leaderboard.md). Data in `~/mlip-data`.
+- **Recommender (held-out mpd-test, P@5).** `experiments/autoresearch/methods/stack.py`
+  combines MPD co-occurrence (RP3beta + playlist-kNN), training-title matching,
+  a CLAP text adapter fallback and a CLAP bridge for seeds missing from MPD:
+  seeds .249, text + seeds .250, text only .136, against the deployed CLAP arm's
+  .009 (seed centroid), .0008 (fusion) and .0003 (text) and the popular-tracks
+  floor .046. On `ytm-test` it scores .085 / .080 / .040 where every CLAP
+  baseline scores 0. Recommendations are mainstream (median ~12k training
+  playlists vs 8-25 for CLAP), addressing the "too obscure" feedback; randomised
+  sampling only lowered P@5. Not yet wired into `evaluation_app/`.
+- **Temporal study.** [results/temporal/summary.md](../results/temporal/summary.md)
+  (`python -m experiments.temporal.run_all`). Newer songs are missing from the
+  catalog (post-2017 YTM hidden songs present 1/111 by ISRC era vs 155/251 for
+  <=2009). Within 2009-17, CLAP shows no era decline (declines larger than 13%
+  in odds ruled out); the co-occurrence ranker ranks 2014-17 songs lower at
+  equal popularity (OR 0.55-0.76). Adding the YTM eval pool recovers little (an
+  upper bound: the pool is answer-enriched). Post-2017 trend terms never appear
+  in MPD titles, and CLAP matches them less strongly than old genre names. The
+  post-2017 encoder question stays unresolved for lack of hits.
+- **Limits.** MPD "prompts" are playlist titles (97.8% match a training title),
+  so free-text quality rests on the 20 YTM prompts. ISRC and Deezer agree on era
+  about 76% of the time; ~70% of YTM hidden songs have no era label.
+
 ## Final project: temporal distribution shift (topic submitted 2026-11-20)
 
 Committed study of the deployed retrieval arm, which ranks the MPD catalog
 (playlists from January 2010 to November 2017) with a pinned CLAP encoder.
-[Submitted answers](../milestones/final_project_topic.md). Owner: unassigned.
+[Submitted answers](../milestones/final_project_topic.md). Analyses: Kartik; writeup owner unassigned.
 
-- [ ] Label catalog and reference songs with release dates from existing ISRC
-  metadata.
-- [ ] Score the deployed retrieval by release era: hit rate, recall and catalog
-  coverage. `experiments/retrieval/score_mpd_retrieval.py` covers text-only
-  requests; text plus seed songs needs an offline wrapper around
-  `evaluation_app/retrieval_service.py` `Catalog.shortlist`.
-- [ ] Attribute newer-era losses to missing catalog songs or weaker CLAP matches,
-  and state whether the catalog or the encoder needs updating.
-- [ ] Test shift in word usage. The 20 current prompts contain little
-  post-2017 vocabulary, so this needs additional trend-term prompts.
+- [x] Label catalog and reference songs with release dates (ISRC year + Deezer
+  dates; `~/mlip-data/eras`, 2026-11-22).
+- [x] Score retrieval by release era (hit rate, recall, catalog coverage),
+  attribute losses to catalog vs encoder, and test word-usage shift
+  ([results/temporal](../results/temporal/summary.md), 2026-11-22).
+- [ ] Write up the study and figures in the Overleaf report.
 - Seasonal variation (seasons, holidays) is assumed covered by the data and is
   not tested.
 

@@ -1,0 +1,11 @@
+# Title lookup, fallback neighbours m=100
+name: title-match-a0-m100
+method: experiments.autoresearch.methods.title:title_match
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.0
+m: 100
+p: 1.0

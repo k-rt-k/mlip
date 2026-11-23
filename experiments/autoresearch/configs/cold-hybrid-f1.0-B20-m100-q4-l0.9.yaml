@@ -1,0 +1,16 @@
+# cold: bridge_hybrid cold_frac 1.0, best bridge_knn config + CLAP centroid blend
+name: cold-hybrid-f1.0-B20-m100-q4-l0.9
+method: experiments.autoresearch.methods.cold:bridge_hybrid
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+cold_frac: 1.0
+alpha: 0.3
+gamma: 0.5
+bridge_b: 20
+min_occ: 100
+q: 4
+lam: 0.9
+cand_k: 500

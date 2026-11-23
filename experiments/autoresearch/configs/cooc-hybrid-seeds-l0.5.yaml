@@ -1,0 +1,12 @@
+# cooc: cooc_clap seeds mode, rank blend lam=0.5 of item_knn(alpha .3, gamma .5) and seed-centroid CLAP, 500+500 candidates
+name: cooc-hybrid-seeds-l0.5
+method: experiments.autoresearch.methods.cooc:cooc_clap
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+alpha: 0.3
+gamma: 0.5
+lam: 0.5
+cand_k: 500

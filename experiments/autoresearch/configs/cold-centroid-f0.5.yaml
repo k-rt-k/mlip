@@ -1,0 +1,9 @@
+# cold: seed_centroid, cold_frac 0.5
+name: cold-centroid-f0.5
+method: experiments.autoresearch.methods.cold:cold_seed_centroid
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+cold_frac: 0.5

@@ -5,6 +5,8 @@ recommender guided by natural-language requests and optional existing songs.
 See [docs/SCOPE.md](docs/SCOPE.md) for the project goal and
 [docs/STATUS.md](docs/STATUS.md) for current progress and remaining milestone work.
 
+Autoresearch evaluation harness: [docs/AUTORESEARCH.md](docs/AUTORESEARCH.md).
+
 Coding agents should start with [AGENTS.md](AGENTS.md). Shared project context
 lives in `docs/SCOPE.md` and `docs/STATUS.md`, with completed-task summaries newest first.
 `w0_writeup.md` records the initial Spotify project idea.

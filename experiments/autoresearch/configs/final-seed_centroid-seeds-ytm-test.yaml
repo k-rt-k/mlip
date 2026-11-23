@@ -1,0 +1,8 @@
+# Final held-out evaluation (run once, --test): seed_centroid-seeds on ytm-test
+name: final-seed_centroid-seeds-ytm-test
+method: experiments.autoresearch.methods.baselines:seed_centroid
+split: ytm-test
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50

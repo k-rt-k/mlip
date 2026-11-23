@@ -1,0 +1,11 @@
+# cf: playlist_knn pknn-seeds-K100-p1 (mode seeds)
+name: cf-pknn-seeds-K100-p1
+method: experiments.autoresearch.methods.cf:playlist_knn
+split: mpd-dev
+mode: seeds
+catalog: full
+seed: 0
+k_out: 50
+K: 100
+p: 1
+rho: 0

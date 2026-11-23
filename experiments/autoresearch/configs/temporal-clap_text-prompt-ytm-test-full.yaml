@@ -1,0 +1,8 @@
+# Temporal study intervention: clap_text (prompt mode) on held-out ytm-test with catalog full (needs --test; logged test touch)
+name: temporal-clap_text-prompt-ytm-test-full
+method: experiments.autoresearch.methods.baselines:clap_text
+split: ytm-test
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50

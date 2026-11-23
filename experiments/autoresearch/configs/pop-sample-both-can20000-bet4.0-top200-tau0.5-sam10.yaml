@@ -1,0 +1,15 @@
+# pop_sample (both): popularity rerank grid point
+name: pop-sample-both-can20000-bet4.0-top200-tau0.5-sam10
+method: experiments.autoresearch.methods.pop:pop_sample
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+query: fusion
+candidate_k: 20000
+beta: 4.0
+top_n: 200
+tau: 0.5
+sampling_seeds: 10
+text_weight: 0.8
