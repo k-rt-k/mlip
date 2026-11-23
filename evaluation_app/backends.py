@@ -73,14 +73,18 @@ class Backends:
                 missing.append("LLM endpoint and model")
             elif self.llm_url == OPENROUTER_URL and not self.llm_key:
                 missing.append("an OpenRouter API key")
-        if "retrieval" in arms:
+        if "retrieval" in arms or "stack" in arms:
             try:
                 response = requests.get(self.retrieval_url + "/health", timeout=3)
                 response.raise_for_status()
-                if not response.json().get("ready"):
+                health = response.json()
+                if "retrieval" in arms and not health.get("ready"):
                     missing.append("CPU retrieval service")
+                if "stack" in arms and not (health.get("ready") and health.get("stack")):
+                    missing.append("stack recommender")
             except (requests.RequestException, ValueError):
-                missing.append("CPU retrieval service")
+                missing.extend(name for arm, name in (("retrieval", "CPU retrieval service"),
+                                                       ("stack", "stack recommender")) if arm in arms)
         return missing
 
     def annotate(self, tracks):
@@ -219,9 +223,9 @@ class Backends:
             return eligible_tracks(self.annotate(tracks), exclusions)[:TOP_K]
         if arm == "llm":
             candidates = self.llm_candidates(prompt, seeds)
-        elif arm == "retrieval":
+        elif arm in ("retrieval", "stack"):
             response = requests.post(
-                self.retrieval_url + "/recommend",
+                self.retrieval_url + ("/recommend_stack" if arm == "stack" else "/recommend"),
                 json={"prompt": prompt, "seeds": seeds,
                       "exclusions": sorted({key for _, key in exclusions})},
                 timeout=45,
@@ -269,7 +273,7 @@ class RehearsalBackends:
         return None
 
     def recommend(self, arm, prompt, seeds, exclusions):
-        shift = {"retrieval": 0, "llm": 2, "playlist_search": 3}[arm]
+        shift = {"retrieval": 0, "stack": 1, "llm": 2, "playlist_search": 3}[arm]
         return eligible_tracks(self.tracks[shift:] + self.tracks[:shift], exclusions)[:TOP_K]
 
 

@@ -12,12 +12,13 @@ from flask import Flask, jsonify, render_template, request
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from .backends import Backends, OPENROUTER_MODEL, OPENROUTER_URL, RehearsalBackends, VIDEO_ID, timed_recommend
-from .study import ARMS, SETUPS, Study, StudyConflict
+from .study import SETUPS, Study, StudyConflict
 
 
 COOKIE = "mlip_study_session"
 ARM_LABELS = {
     "retrieval": "Team retrieval",
+    "stack": "Team recommender (v2)",
     "llm": "LLM baseline",
     "playlist_search": "YouTube Music baseline",
 }
@@ -44,7 +45,7 @@ def create_public_study():
 
 
 def create_app(db_path=None, *, setup="paired", rehearsal=False, backends=None,
-               preview=False, public_study=False):
+               preview=False, public_study=False, treatment=None, controls=None):
     if preview and public_study:
         raise ValueError("Choose one public app mode")
     if preview:
@@ -61,9 +62,13 @@ def create_app(db_path=None, *, setup="paired", rehearsal=False, backends=None,
     site = Flask(__name__)
     site.config.update(MAX_CONTENT_LENGTH=32 * 1024)
     default_db = "data/evaluation_app/preview.sqlite" if preview else "data/evaluation_app/study.sqlite"
-    study = Study(db_path or os.getenv("MLIP_STUDY_DB", default_db))
+    treatment = treatment or os.getenv("MLIP_STUDY_TREATMENT") or "stack"
+    if controls is None:
+        controls = [name.strip() for name in (os.getenv("MLIP_STUDY_CONTROLS") or "retrieval").split(",")
+                    if name.strip()]
+    study = Study(db_path or os.getenv("MLIP_STUDY_DB", default_db), treatment=treatment, controls=controls)
     signer = URLSafeTimedSerializer(os.getenv("MLIP_STUDY_SIGNING_KEY") or token_bytes(32))
-    arms = ("retrieval",) if preview else ARMS
+    arms = (treatment,) if preview else (treatment, *study.controls)
     if backends is None:
         retrieval_url = endpoint(os.getenv("MLIP_RETRIEVAL_URL", "http://127.0.0.1:8061"))
         if rehearsal:
@@ -130,7 +135,8 @@ def create_app(db_path=None, *, setup="paired", rehearsal=False, backends=None,
 
     @site.get("/")
     def index():
-        return render_template("index.html", setup=setup, rehearsal=rehearsal, preview=preview, arms=ARM_LABELS,
+        return render_template("index.html", setup=setup, rehearsal=rehearsal, preview=preview, preview_arm=treatment,
+                               arms={arm: ARM_LABELS[arm] for arm in arms},
                                openrouter=getattr(backends, "llm_url", None) == OPENROUTER_URL)
 
     @site.get("/api/session")

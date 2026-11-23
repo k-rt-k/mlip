@@ -13,6 +13,9 @@ from evaluation_app.study import Study
 from retrieval import EmbeddingCatalog, IndexConfig, RetrievalIndex
 
 
+LEGACY = {"treatment": "retrieval", "controls": ("llm", "playlist_search")}
+
+
 def start(client, arm=None):
     response = client.post("/api/session", json={"consent": True, "arm": arm})
     assert response.status_code == 200
@@ -26,7 +29,7 @@ def suggest(client, prompt=""):
 
 
 def test_public_preview_uses_retrieval_and_a_secure_cookie(tmp_path):
-    client = create_app(tmp_path / "preview.sqlite", preview=True, backends=RehearsalBackends()).test_client()
+    client = create_app(tmp_path / "preview.sqlite", preview=True, backends=RehearsalBackends(), **LEGACY).test_client()
     page = client.get("/")
     assert b"Public retrieval preview" in page.data
     assert b"LLM baseline" not in page.data
@@ -104,7 +107,7 @@ def test_paired_session_with_three_modes_and_mirrored_feedback(tmp_path, monkeyp
 def test_youtube_music_skips_combined_rounds_and_pair_metrics_exclude_them(tmp_path, monkeypatch):
     monkeypatch.setattr("evaluation_app.study.choice", lambda options: options[-1])
     db = tmp_path / "paired.sqlite"
-    client = create_app(db, rehearsal=True).test_client()
+    client = create_app(db, rehearsal=True, **LEGACY).test_client()
     start(client)
     opening = suggest(client, "jazz")["round"]
     assert all(panel["status"] == "ok" for panel in opening["panels"])
@@ -139,7 +142,7 @@ def test_paired_keep_rate_requires_offers_on_both_sides(tmp_path, monkeypatch):
 
     monkeypatch.setattr("evaluation_app.study.choice", lambda options: options[0])
     db = tmp_path / "study.sqlite"
-    client = create_app(db, rehearsal=True, backends=PartiallyFilledBackends()).test_client()
+    client = create_app(db, rehearsal=True, backends=PartiallyFilledBackends(), **LEGACY).test_client()
     start(client)
 
     first = suggest(client, "empty baseline")["round"]
@@ -254,13 +257,13 @@ def test_fifth_round_rating_is_optional_and_separate(tmp_path):
 
 
 def test_manual_testing_and_balanced_pairs(tmp_path):
-    app = create_app(tmp_path / "manual.sqlite", setup="manual", rehearsal=True)
+    app = create_app(tmp_path / "manual.sqlite", setup="manual", rehearsal=True, **LEGACY)
     client = app.test_client()
     assert client.post("/api/session", json={"consent": True}).status_code == 400
     start(client, "llm")
     assert len(suggest(client, "synth pop")["round"]["panels"]) == 1
 
-    study = Study(tmp_path / "paired.sqlite")
+    study = Study(tmp_path / "paired.sqlite", **LEGACY)
     ids = [study.create(False, "paired") for _ in range(4)]
     arms = [set(json.loads(study.session(session_id)["arms"])) for session_id in ids]
     assert arms.count({"retrieval", "llm"}) == 2
@@ -270,7 +273,7 @@ def test_manual_testing_and_balanced_pairs(tmp_path):
 def test_live_session_stops_when_arm_is_missing(tmp_path):
     class MissingBackend(RehearsalBackends):
         def ready(self, arms):
-            assert set(arms) == {"llm", "playlist_search", "retrieval"}
+            assert set(arms) == {"stack", "retrieval"}
             return ["LLM endpoint and model"]
 
     client = create_app(tmp_path / "missing.sqlite", backends=MissingBackend()).test_client()
@@ -278,6 +281,68 @@ def test_live_session_stops_when_arm_is_missing(tmp_path):
     assert response.status_code == 503
     assert "LLM" in response.get_json()["error"]
     assert not client.get("/api/session").get_json()["started"]
+
+
+def test_study_balances_configurable_controls_and_sides(tmp_path):
+    study = Study(tmp_path / "p.sqlite", treatment="stack", controls=("retrieval", "llm"))
+    ids = [study.create(False, "paired") for _ in range(40)]
+    arms = [json.loads(study.session(i)["arms"]) for i in ids]
+    assert all(set(a) in ({"stack", "retrieval"}, {"stack", "llm"}) for a in arms)
+    assert sum("llm" in a for a in arms) == 20
+    assert {a[0] for a in arms} == {"stack", "retrieval", "llm"}  # sides randomised
+    with pytest.raises(ValueError):
+        Study(tmp_path / "q.sqlite", treatment="stack", controls=("stack",))
+    with pytest.raises(ValueError):
+        Study(tmp_path / "q.sqlite", treatment="stack", controls=())
+    with pytest.raises(ValueError):
+        Study(tmp_path / "q.sqlite", treatment="bogus", controls=("llm",))
+
+
+def test_default_design_serves_stack_against_retrieval(tmp_path, monkeypatch):
+    monkeypatch.setenv("MLIP_STUDY_TREATMENT", "stack")
+    monkeypatch.setenv("MLIP_STUDY_CONTROLS", "retrieval")
+    seen = []
+
+    class Fake(RehearsalBackends):
+        def recommend(self, arm, prompt, seeds, exclusions):
+            seen.append(arm)
+            return super().recommend(arm, prompt, seeds, exclusions)
+
+    client = create_app(tmp_path / "s.sqlite", backends=Fake()).test_client()
+    start(client)
+    assert len(suggest(client, "jazz")["round"]["panels"]) == 2
+    assert sorted(seen) == ["retrieval", "stack"]
+    manual = create_app(tmp_path / "m.sqlite", setup="manual", backends=Fake()).test_client()
+    page = manual.get("/").data
+    assert b"Team recommender (v2)" in page and b"Team retrieval" in page and b"LLM baseline" not in page
+
+
+def test_stack_arm_posts_to_recommend_stack_and_ready_reports_missing(monkeypatch):
+    calls = []
+
+    class Reply:
+        def __init__(self, body):
+            self.body = body
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.body
+
+    monkeypatch.setattr("evaluation_app.backends.requests.get",
+                        lambda url, **kw: Reply({"ready": True, "stack": False}))
+    backends = Backends("http://127.0.0.1:8061")
+    assert backends.ready(["stack"]) == ["stack recommender"]
+    assert backends.ready(["retrieval"]) == []
+    monkeypatch.setattr("evaluation_app.backends.requests.get",
+                        lambda url, **kw: Reply({"ready": True, "stack": True}))
+    assert backends.ready(["stack"]) == []
+    monkeypatch.setattr("evaluation_app.backends.requests.post",
+                        lambda url, **kw: calls.append((url, kw["json"])) or Reply({"tracks": [{"title": "t", "artist": "a"}]}))
+    monkeypatch.setattr(Backends, "resolve_candidates", lambda self, c, e: c)
+    assert backends.recommend("stack", "p", [], {("v", "k")}) == [{"title": "t", "artist": "a"}]
+    assert calls == [("http://127.0.0.1:8061/recommend_stack", {"prompt": "p", "seeds": [], "exclusions": ["k"]})]
 
 
 def test_live_study_requires_youtube_music_auth_file(tmp_path, monkeypatch):

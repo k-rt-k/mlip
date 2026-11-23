@@ -55,9 +55,9 @@ def test_paired_metric_uses_only_shared_eligible_rounds():
                                     "manual": 0, "incomplete": 1, "no_paired_rounds": 0}
     row = result["participants"][0]
     assert row["paired_rounds"] == 1
-    assert row["retrieval"]["shown"] == row["baseline_stats"]["shown"] == 2
-    assert row["retrieval"]["kept"] == row["baseline_stats"]["kept"] == 1
-    assert row["retrieval"]["undecided"] == row["baseline_stats"]["rejected"] == 1
+    assert row["treatment_stats"]["shown"] == row["baseline_stats"]["shown"] == 2
+    assert row["treatment_stats"]["kept"] == row["baseline_stats"]["kept"] == 1
+    assert row["treatment_stats"]["undecided"] == row["baseline_stats"]["rejected"] == 1
     assert row["delta_keep_rate"] == 0
     assert row["overlap_recordings"] == 1
     assert row["all_rounds"]["retrieval"]["shown"] == 3
@@ -65,17 +65,18 @@ def test_paired_metric_uses_only_shared_eligible_rounds():
     assert row["round_five_rating"] == 3
     assert row["duration_seconds"] == 300
     assert row["final_playlist_size"] == 2
-    assert row["mode_results"]["text_only"]["retrieval"]["shown"] == 2
+    assert row["mode_results"]["text_only"]["treatment"]["shown"] == 2
     assert row["mode_results"]["text_and_playlist"]["paired_rounds"] == 0
-    assert result["by_baseline"]["llm"]["participants"] == 1
-    assert result["by_baseline"]["llm"]["mean_retrieval_keep_rate"] == 0.5
-    assert result["by_baseline"]["llm"]["mean_baseline_keep_rate"] == 0.5
+    assert result["by_design"]["retrieval vs llm"]["participants"] == 1
+    assert row["design"] == "retrieval vs llm" and row["treatment"] == "retrieval" and row["baseline"] == "llm"
+    assert result["by_design"]["retrieval vs llm"]["mean_treatment_keep_rate"] == 0.5
+    assert result["by_design"]["retrieval vs llm"]["mean_baseline_keep_rate"] == 0.5
 
 
 def test_rehearsal_is_explicit_cohort():
     result = analyze(export_fixture(), cohort="rehearsal")
     assert [row["session_id"] for row in result["participants"]] == ["practice"]
-    assert result["by_baseline"]["playlist_search"]["participants"] == 1
+    assert result["by_design"]["retrieval vs playlist_search"]["participants"] == 1
 
 
 def test_session_with_no_eligible_comparison_is_screened_out():
@@ -84,7 +85,7 @@ def test_session_with_no_eligible_comparison_is_screened_out():
     result = analyze(data)
     assert result["screening"]["included"] == 0
     assert result["screening"]["no_paired_rounds"] == 1
-    assert result["by_baseline"]["llm"]["mean_participant_delta"] is None
+    assert result["by_design"] == {}
 
 
 def test_invalid_panel_arm_is_rejected():
@@ -94,7 +95,57 @@ def test_invalid_panel_arm_is_rejected():
         analyze(data)
 
 
-def test_pair_without_retrieval_is_rejected():
+def stack_data():
+    data = export_fixture()
+    data["sessions"][0]["arms"] = ["stack", "retrieval"]
+    data["panels"][0]["arm"], data["panels"][1]["arm"] = "stack", "retrieval"
+    data["panels"][2]["arm"], data["panels"][3]["arm"] = "stack", "retrieval"
+    return data
+
+
+def test_stack_vs_retrieval_session_is_analysed():
+    result = analyze(stack_data())
+    row = result["participants"][0]
+    assert (row["treatment"], row["control"], row["baseline"]) == ("stack", "retrieval", "retrieval")
+    assert row["design"] == "stack vs retrieval"
+    assert result["by_design"]["stack vs retrieval"]["participants"] == 1
+    assert "mean_treatment_keep_rate" in result["by_design"]["stack vs retrieval"]
+
+
+def test_reversed_stack_pair_still_has_stack_as_treatment():
+    data = stack_data()
+    data["sessions"][0]["arms"] = ["retrieval", "stack"]
+    data["panels"][0]["arm"], data["panels"][1]["arm"] = "retrieval", "stack"
+    data["panels"][2]["arm"], data["panels"][3]["arm"] = "retrieval", "stack"
+    assert analyze(data)["participants"][0]["treatment"] == "stack"
+
+
+def test_designs_are_never_pooled(tmp_path):
+    data = export_fixture()
+    data["sessions"].append({**data["sessions"][0], "id": "second", "arms": ["stack", "retrieval"]})
+    data["rounds"].append({"id": 9, "session_id": "second", "status": "complete", "mode": "text_only", "seed_count": 0})
+    data["panels"] += [
+        {"round_id": 9, "position": 0, "arm": "stack", "status": "ok", "elapsed_ms": 1},
+        {"round_id": 9, "position": 1, "arm": "retrieval", "status": "ok", "elapsed_ms": 1},
+    ]
+    data["offers"] += [
+        {"round_id": 9, "position": 0, "rank": 1, "recording": "x", "decision": "keep", "play_clicks": 0},
+        {"round_id": 9, "position": 1, "rank": 1, "recording": "y", "decision": "reject", "play_clicks": 0},
+    ]
+    result = analyze(data)
+    assert set(result["by_design"]) == {"retrieval vs llm", "stack vs retrieval"}
+    assert all(s["participants"] == 1 for s in result["by_design"].values())
+
+
+def test_participant_csv_uses_treatment_columns(tmp_path):
+    from evaluation_app.results import _participant_csv
+    path = tmp_path / "p.csv"
+    _participant_csv(path, analyze(stack_data())["participants"])
+    header = path.read_text().splitlines()[0].split(",")
+    assert {"design", "treatment_shown", "treatment_kept", "treatment_keep_rate"} <= set(header)
+
+
+def test_pair_without_treatment_is_rejected():
     data = export_fixture()
     data["sessions"][0]["arms"] = ["llm", "playlist_search"]
     with pytest.raises(ValueError, match="Invalid arms"):

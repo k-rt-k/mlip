@@ -1,8 +1,10 @@
 """Summarize exported study events at the participant level.
 
 Run ``python -m evaluation_app.results --help``. The paired keep-rate difference
-is retrieval minus its assigned baseline, using only rounds where both panels
-were available and showed at least one song. Rehearsals are a separate cohort.
+is the treatment (``stack``, else ``retrieval``) minus its assigned control, using
+only rounds where both panels were available and showed at least one song. The
+summary is keyed by design (``"stack vs retrieval"``, ``"retrieval vs llm"``, ...)
+and designs are never pooled. Rehearsals are a separate cohort.
 """
 
 import argparse
@@ -17,9 +19,15 @@ from .backends import TOP_K
 
 
 TABLES = ("sessions", "playlist", "rounds", "panels", "offers", "checkpoints")
-ARMS = {"retrieval", "llm", "playlist_search"}
+ARMS = {"retrieval", "llm", "playlist_search", "stack"}
+TREATMENTS = ("stack", "retrieval")
 MODES = {"text_only", "text_and_playlist", "playlist_only"}
 STATUSES = {"ok", "unavailable", "not_applicable"}
+
+
+def _treatment(arms):
+    """The treatment arm of a pair: the first of TREATMENTS present, else None."""
+    return next((arm for arm in TREATMENTS if arm in arms), None)
 
 
 def _unique(rows, key, label):
@@ -46,7 +54,7 @@ def _index(data):
         arms = session["arms"]
         if (not isinstance(arms, list) or len(arms) not in (1, 2) or len(set(arms)) != len(arms)
                 or not set(arms) <= ARMS or (session["setup"] == "paired") != (len(arms) == 2)
-                or (session["setup"] == "paired" and "retrieval" not in arms)):
+                or (session["setup"] == "paired" and _treatment(arms) is None)):
             raise ValueError(f"Invalid arms for session {session['id']}")
     for session_id, _ in playlist:
         if session_id not in sessions:
@@ -130,7 +138,7 @@ def _interval(values):
 
 
 def analyze(data, *, cohort="live"):
-    """Return privacy-conscious participant rows and baseline summaries."""
+    """Return privacy-conscious participant rows and per-design summaries."""
     if cohort not in ("live", "rehearsal"):
         raise ValueError("Cohort must be live or rehearsal.")
     sessions, playlist, rounds, by_round, by_panel, checkpoints = _index(data)
@@ -148,7 +156,8 @@ def analyze(data, *, cohort="live"):
             screening["incomplete"] += 1
             continue
         arms = session["arms"]
-        baseline = next(arm for arm in arms if arm != "retrieval")
+        treatment = _treatment(arms)
+        baseline = next(arm for arm in arms if arm != treatment)
         all_counts = {arm: _counts() for arm in arms}
         paired_counts = {arm: _counts() for arm in arms}
         modes = dict.fromkeys(sorted(MODES), 0)
@@ -182,17 +191,18 @@ def analyze(data, *, cohort="live"):
         duration = (datetime.fromisoformat(session["finished_at"])
                     - datetime.fromisoformat(session["started_at"])).total_seconds()
         participants.append({
-            "session_id": session["id"], "baseline": baseline,
+            "session_id": session["id"], "treatment": treatment, "control": baseline,
+            "baseline": baseline, "design": f"{treatment} vs {baseline}",
             "panel_a": arms[0], "panel_b": arms[1], "rounds": len(session_rounds),
             "paired_rounds": paired_rounds, "paired_modes": modes,
             "mode_results": {
                 mode: {"paired_rounds": modes[mode],
-                       "retrieval": _rates(counts["retrieval"]),
+                       "treatment": _rates(counts[treatment]),
                        "baseline": _rates(counts[baseline])}
                 for mode, counts in sorted(mode_counts.items())
             },
-            "retrieval": paired["retrieval"], "baseline_stats": paired[baseline],
-            "delta_keep_rate": paired["retrieval"]["keep_rate"] - paired[baseline]["keep_rate"],
+            "treatment_stats": paired[treatment], "baseline_stats": paired[baseline],
+            "delta_keep_rate": paired[treatment]["keep_rate"] - paired[baseline]["keep_rate"],
             "overlap_recordings": overlap,
             "all_rounds": {arm: _rates(counts) for arm, counts in all_counts.items()},
             "duration_seconds": duration,
@@ -200,31 +210,32 @@ def analyze(data, *, cohort="live"):
             "final_rating": session["rating"],
             "round_five_rating": checkpoints.get(session["id"], {}).get("rating"),
         })
-    by_baseline = {}
-    for baseline in ("llm", "playlist_search"):
-        rows = [row for row in participants if row["baseline"] == baseline]
+    by_design = {}
+    for design in sorted({row["design"] for row in participants}):
+        rows = [row for row in participants if row["design"] == design]
         deltas = [row["delta_keep_rate"] for row in rows]
-        by_baseline[baseline] = {
-            "participants": len(rows), "mean_participant_delta": mean(deltas) if deltas else None,
-            "median_participant_delta": median(deltas) if deltas else None,
+        by_design[design] = {
+            "treatment": rows[0]["treatment"], "control": rows[0]["control"],
+            "participants": len(rows), "mean_participant_delta": mean(deltas),
+            "median_participant_delta": median(deltas),
             "participant_delta_ci95": _interval(deltas),
-            "mean_retrieval_keep_rate": mean(row["retrieval"]["keep_rate"] for row in rows) if rows else None,
-            "mean_baseline_keep_rate": mean(row["baseline_stats"]["keep_rate"] for row in rows) if rows else None,
+            "mean_treatment_keep_rate": mean(row["treatment_stats"]["keep_rate"] for row in rows),
+            "mean_baseline_keep_rate": mean(row["baseline_stats"]["keep_rate"] for row in rows),
             "paired_rounds": sum(row["paired_rounds"] for row in rows),
-            "retrieval_shown": sum(row["retrieval"]["shown"] for row in rows),
-            "retrieval_kept": sum(row["retrieval"]["kept"] for row in rows),
+            "treatment_shown": sum(row["treatment_stats"]["shown"] for row in rows),
+            "treatment_kept": sum(row["treatment_stats"]["kept"] for row in rows),
             "baseline_shown": sum(row["baseline_stats"]["shown"] for row in rows),
             "baseline_kept": sum(row["baseline_stats"]["kept"] for row in rows),
         }
-    return {"schema_version": 1, "cohort": cohort, "primary_metric":
-            "mean of participant (retrieval keep/shown minus assigned baseline keep/shown) "
+    return {"schema_version": 2, "cohort": cohort, "primary_metric":
+            "mean of participant (treatment keep/shown minus assigned control keep/shown) "
             "over rounds with at least one offer in both panels",
-            "screening": screening, "by_baseline": by_baseline, "participants": participants}
+            "screening": screening, "by_design": by_design, "participants": participants}
 
 
 def _participant_csv(path, rows):
-    fields = ("session_id", "baseline", "panel_a", "panel_b", "rounds", "paired_rounds",
-              "retrieval_shown", "retrieval_kept", "retrieval_keep_rate", "baseline_shown",
+    fields = ("session_id", "design", "treatment", "baseline", "panel_a", "panel_b", "rounds", "paired_rounds",
+              "treatment_shown", "treatment_kept", "treatment_keep_rate", "baseline_shown",
               "baseline_kept", "baseline_keep_rate", "delta_keep_rate", "overlap_recordings",
               "duration_seconds", "final_playlist_size", "final_rating", "round_five_rating")
     with path.open("x", newline="", encoding="utf-8") as output:
@@ -232,9 +243,9 @@ def _participant_csv(path, rows):
         writer.writeheader()
         for row in rows:
             writer.writerow({**{key: row.get(key) for key in fields},
-                             "retrieval_shown": row["retrieval"]["shown"],
-                             "retrieval_kept": row["retrieval"]["kept"],
-                             "retrieval_keep_rate": row["retrieval"]["keep_rate"],
+                             "treatment_shown": row["treatment_stats"]["shown"],
+                             "treatment_kept": row["treatment_stats"]["kept"],
+                             "treatment_keep_rate": row["treatment_stats"]["keep_rate"],
                              "baseline_shown": row["baseline_stats"]["shown"],
                              "baseline_kept": row["baseline_stats"]["kept"],
                              "baseline_keep_rate": row["baseline_stats"]["keep_rate"]})
@@ -267,8 +278,8 @@ def main():
     if args.participants_csv:
         _participant_csv(args.participants_csv, result["participants"])
     print(f"Included {result['screening']['included']} completed {args.cohort} paired sessions.")
-    for arm, summary in result["by_baseline"].items():
-        print(f"{arm}: n={summary['participants']}, mean paired keep-rate difference="
+    for design, summary in result["by_design"].items():
+        print(f"{design}: n={summary['participants']}, mean paired keep-rate difference="
               f"{summary['mean_participant_delta']}")
 
 

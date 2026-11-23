@@ -8,7 +8,7 @@ from secrets import choice, token_urlsafe
 import sqlite3
 
 
-ARMS = ("retrieval", "llm", "playlist_search")
+ARMS = ("retrieval", "llm", "playlist_search", "stack")
 SETUPS = ("paired", "manual")
 MAX_PLAYLIST = 100
 
@@ -66,7 +66,12 @@ def as_json(value):
 
 
 class Study:
-    def __init__(self, path):
+    def __init__(self, path, *, treatment="stack", controls=("retrieval",)):
+        controls = tuple(controls)
+        if (treatment not in ARMS or not controls or treatment in controls
+                or not set(controls) <= set(ARMS) or len(set(controls)) != len(controls)):
+            raise ValueError("Study needs a known treatment and distinct known controls excluding it.")
+        self.treatment, self.controls = treatment, controls
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.touch(mode=0o600, exist_ok=True)
@@ -90,8 +95,8 @@ class Study:
         session_id = token_urlsafe(24)
         with self.connect(write=True) as db:
             if setup == "paired":
-                # Balance the two baselines in blocks of two. Randomize panel position separately.
-                counts = dict.fromkeys(ARMS[1:], 0)
+                # Balance the controls in blocks. Randomize panel position separately.
+                counts = dict.fromkeys(self.controls, 0)
                 rows = db.execute(
                     "SELECT arms FROM sessions WHERE setup = 'paired' AND rehearsal = ?",
                     (int(rehearsal),),
@@ -100,9 +105,9 @@ class Study:
                     for candidate in json.loads(row["arms"]):
                         if candidate in counts:
                             counts[candidate] += 1
-                baseline = choice([candidate for candidate, count in counts.items()
-                                   if count == min(counts.values())])
-                arms = list(choice((("retrieval", baseline), (baseline, "retrieval"))))
+                control = choice([candidate for candidate, count in counts.items()
+                                  if count == min(counts.values())])
+                arms = list(choice(((self.treatment, control), (control, self.treatment))))
             else:
                 arms = [arm]
             db.execute(
