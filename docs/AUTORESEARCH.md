@@ -146,6 +146,16 @@ request, so it changes all of dev, not only H. Title-out runs refuse an adapter 
 cannot measure, is checked with `python -m experiments.autoresearch.prompt_adherence` (descriptive
 and synthetic prompts; CLAP-based genre agreement is a guardrail only).
 
+## Free-text dev split
+`mpd-dev-freetext` (`$MLIP_DATA/splits/v1/`): MPD-dev examples whose title prompt is rewritten by a
+local LLM (`local-llm start gemma`, temperature 0, thinking off) into the request a listener might
+type; hidden songs and seeds are unchanged and the LLM sees only the title. Titles without musical
+intent are dropped (1,365 of 1,529 titles kept; 3,656 of 4,000 examples). Built by
+`python -m experiments.autoresearch.freetext` from cached rewrites (`$MLIP_DATA/freetext/`), so it
+rebuilds byte-identically without the LLM. `meta.title` keeps the source title, so
+`compare --title-buckets` and title-out (`title_exclude_buckets`) work on it. Rewrites carry one
+intent each (derived from short titles); multi-aspect requests are checked with `prompt_adherence`.
+
 ## Dependency freeze
 Experiments must not change dependencies (`pyproject.toml`, `uv.lock`, or packages installed by hand).
 Dependency changes go through the orchestrator on `ar/main`. `rerun` refuses when the `uv.lock` at

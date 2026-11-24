@@ -6,6 +6,31 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-11-24 — Free-text dev set built and scored (Kartik)
+
+- **Set.** `mpd-dev-freetext`: each MPD-dev title rewritten by a local Gemma 4 26B model into a listener
+  request ("chill" -> "Can you suggest some mellow tracks for relaxing at home?"), the playlist's songs as
+  ground truth; the model sees only the title. 1,365 of 1,529 titles kept (names and random words
+  skipped), 3,656 examples; 10.6% of rewrites still contain the title verbatim.
+- **Current stack on free text: P@5 .065** (vs .140 on the raw titles); most-popular .044, adapter
+  fallback alone .043, raw CLAP .000. Prompt + seeds .258, unchanged by any title-path option (seeds
+  dominate).
+- **Title path options (P@5 vs current, paired 95% CI).** Fuzzy + CLAP-embedding title matching
+  (`title.title_match: union`) +.008 [+.005, +.013]; with a looser fuzzy threshold (`title_min_sim` 0.4)
+  +.020 [+.014, +.026], still +.011 [+.001, +.022] when each request's own title is hidden (buckets 0,1).
+  Lower title weight loses again (fallback blend at 0.8 -.008, adapter lam .7 -.004); CLAP-only title
+  matching -.016. None changes P@5 on the raw MPD titles (threshold 0.4: -.0002).
+- **Not adopted.** The looser threshold sends 217 of 220 descriptive prompts to a fuzzy title fragment
+  and halves CLAP genre agreement (.325 -> .146, `results/autoresearch/adherence-freetext.md`): the
+  rewrites carry one intent each (from short titles), so this set rewards fragment matching that
+  multi-aspect requests ("Cheerful Hindi-language songs for a morning commute") do not. Union matching at
+  default thresholds is the only option that helps on free text without hurting adherence (.300 vs
+  .325), but it loses on raw titles with own title hidden (.075 vs .084). Stack defaults unchanged.
+- **Artifacts.** Branch `ar/freetext-dev` (from `ar/fair-title-eval`);
+  `experiments/autoresearch/freetext.py`; configs `ftx-*.yaml`, `mpd-union-ms0.4*.yaml`; rewrite cache
+  `$MLIP_DATA/freetext/rewrites-v1-gemma.jsonl`. No held-out split touched. Missing: multi-aspect requests
+  with ground truth.
+
 ## 2026-11-24 — Title path re-evaluated without own-title lookup (Kartik)
 
 - **Question.** MPD-dev prompts are playlist titles that recur in training, so the stack's title
