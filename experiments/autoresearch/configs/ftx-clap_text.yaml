@@ -1,0 +1,9 @@
+# free-text dev (LLM-rewritten MPD-dev titles), from clap_text-prompt.yaml
+# Baseline: clap_text in prompt mode (scored by python -m evaluation.run --config <this file>)
+name: ftx-clap_text
+method: experiments.autoresearch.methods.baselines:clap_text
+split: mpd-dev-freetext
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50

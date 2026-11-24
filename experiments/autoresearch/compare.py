@@ -103,10 +103,12 @@ def _split_path(split: str):
 
 
 def split_titles(split: str) -> dict:
-    """{example_id: prompt} for a split file; examples with a null prompt are omitted."""
+    """{example_id: title} for a split file: `meta.title` when present (free-text splits keep the
+    source playlist title there), else the prompt; examples with a null prompt are omitted."""
     path = _split_path(split)
     rows = (json.loads(line) for line in path.read_text().splitlines() if line.strip())
-    return {r["example_id"]: r["prompt"] for r in rows if r.get("prompt") is not None}
+    return {r["example_id"]: (r.get("meta") or {}).get("title") or r["prompt"]
+            for r in rows if r.get("prompt") is not None}
 
 
 def slice_runs(a: dict, b: dict, buckets, titles: dict, n_boot=1000) -> tuple:
