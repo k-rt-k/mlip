@@ -4,6 +4,7 @@ Seed side: warm seeds (catalog rows) run RP3beta + playlist-kNN (fuse2); cold se
 only a CLAP vector, or simulated via `cold_frac`) become CLAP-neighbour proxies (cold.bridge_knn).
 Prompt side: title signal when the normalised title matches exactly or by TF-IDF >= `title_min_sim`,
 else the CLAP fallback (`fallback`: adapter | pop_rerank | learned). Both: weighted `norm` fusion of the two lists (w5/w20 as fuse2).
+Semantic titles: `title.title_match` clap|union (CLAP text cosine; `title_min_clap`, `clap_p`, `clap_min_count`).
 Title-out: `title_exclude_buckets` (hide hash buckets of titles), `title_dup_sim` (drop near-duplicates).
 Nested cfg: `cf` (beta, rho, K, p, v), `bridge` (bridge_b, min_occ, q, alpha, gamma), `title`
 (title_clap options), `fallback_opts`; top level: norm, cand_k, bridge_w, k_out.
@@ -81,8 +82,14 @@ def _seed_total(e, part, prox, store, cfg, how, total):
     return ("cold+warm" if len(warm) else "cold") if len(vecs) else ("warm" if len(warm) else "none")
 
 
-def title_match_kind(examples, store, cfg) -> dict[str, str]:
-    """Per example with a prompt: 'exact', 'tfidf' (best char n-gram cosine >= title_min_sim) or 'none'."""
+def title_match_kind(examples, store, cfg, ctx=None) -> dict[str, str]:
+    """Per example with a prompt: 'exact'; 'tfidf' (best char n-gram cosine >= title_min_sim);
+    'semantic' (best CLAP text cosine >= title_min_clap, default 0.8; `title.title_match` clap|union,
+    needs ctx); else 'none'. clap skips the TF-IDF branch; union tries tfidf first."""
+    tc = _title_cfg(cfg)
+    mode = T.title_match_mode(tc)
+    if mode != "tfidf" and ctx is None:
+        raise ValueError(f"title_match {mode!r} needs ctx (CLAP text vectors)")
     idx = T._index(store, frozenset(cfg.get("title_exclude_buckets", ())))
     dup, thr, out = cfg.get("title_dup_sim"), cfg.get("title_min_sim", 0.5), {}
     miss = []
@@ -93,11 +100,21 @@ def title_match_kind(examples, store, cfg) -> dict[str, str]:
         if dup is None and n in idx.tid:
             out[e.example_id] = "exact"
         else:
-            miss.append((e.example_id, n))
+            miss.append((e.example_id, n, e.prompt))
     if miss:
-        best = idx.best_sim([n for _, n in miss], max_sim=dup)
-        for (eid, _), b in zip(miss, best):
-            out[eid] = "tfidf" if b >= thr and b > 0 else "none"
+        norms = [n for _, n, _ in miss]
+        tf = idx.best_sim(norms, max_sim=dup) if mode != "clap" else np.zeros(len(miss))
+        if mode != "tfidf":
+            q = T.semantic_queries([n or t for _, n, t in miss], ctx)
+            top = idx.semantic_top(norms, q, ctx, 1, tc.get("clap_min_count", 2), 0.0, dup)
+            cs = [float(c[0]) if len(c) else 0.0 for _, c in top]
+        for i, (eid, _, _) in enumerate(miss):
+            if mode != "clap" and tf[i] >= thr and tf[i] > 0:
+                out[eid] = "tfidf"
+            elif mode != "tfidf" and cs[i] >= tc["title_min_clap"] and cs[i] > 0:
+                out[eid] = "semantic"
+            else:
+                out[eid] = "none"
     return out
 
 
@@ -123,7 +140,8 @@ def _fallback(cfg):
 
 
 def _title_cfg(cfg):
-    return {"lam": 0.95, "template": "raw", "m": 20, "p": 1.0, "alpha": 0.0, **cfg.get("title", {}),
+    return {"lam": 0.95, "template": "raw", "m": 20, "p": 1.0, "alpha": 0.0,
+            "title_min_clap": cfg.get("title_min_clap", 0.8), **cfg.get("title", {}),
             "k_out": cfg.get("k_out", K_OUT), "exclude_buckets": cfg.get("title_exclude_buckets", []),
             "dup_sim": cfg.get("title_dup_sim")}
 
@@ -179,13 +197,13 @@ def _rank_scores(n):
 def stack(examples, store, cfg, ctx):
     k_out, how, ck = cfg.get("k_out", K_OUT), cfg.get("norm", "max"), cfg.get("cand_k", 500)
     _title_out_guard(store, cfg)
-    kind = title_match_kind(examples, store, cfg)
+    kind = title_match_kind(examples, store, cfg, ctx)
     plists = _prompt_lists(examples, store, cfg, ctx, kind)
     parts = _seed_parts(examples, store, cfg, ctx)
     prox = cold.vector_proxies({eid: (p[1], p[2])
                                 for eid, p in parts.items()}, ctx, cfg.get("bridge", {}))
-    tsc = T.title_scores([e for e in examples if kind.get(e.example_id) in ("exact", "tfidf")], store,
-                         _title_cfg(cfg)) if cfg.get("both_raw_title", True) else {}
+    tsc = T.title_scores([e for e in examples if kind.get(e.example_id) in ("exact", "tfidf", "semantic")],
+                         store, _title_cfg(cfg), ctx) if cfg.get("both_raw_title", True) else {}
     out, counts = {}, {}
     for e in examples:
         eid, total = e.example_id, {}
