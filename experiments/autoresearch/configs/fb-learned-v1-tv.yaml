@@ -1,0 +1,9 @@
+# learned fallback reranker, title-val default HGB, adapter A, trained on title buckets 2,3
+name: fb-learned-v1-tv
+method: experiments.autoresearch.methods.fallback_rerank:fallback_rerank
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/fallback-rerank-cc9b9be54e6d
