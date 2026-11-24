@@ -134,6 +134,18 @@ H = buckets {0,1} (evaluation titles), R = {2,3} (reranker-training titles), A =
 - Prompt-only features are identical for every playlist sharing a title, so validation must be split
   by title; playlist splits reward title memorisation.
 
+## Title-out evaluation of the title path
+MPD-dev prompts are playlist titles that mostly recur in training, so exact title lookup is handed the
+answer. Stack option `title_exclude_buckets: [0, 1]` removes every train title in those buckets from
+the title index and routing (exact, TF-IDF, semantic); their playlists stay in the co-occurrence matrix.
+Score on the H slice with `compare <a> <b> --title-buckets 0,1`. `title_dup_sim: 0.8` also drops, per
+request, index titles with TF-IDF cosine >= 0.8 (near-copies) and disables exact lookup for every
+request, so it changes all of dev, not only H. Title-out runs refuse an adapter (fallback or
+`title.adapter_checkpoint`) whose `exclude_buckets` do not cover the excluded buckets, and log a
+`title-out {...}` line with `reachable_excluded` (must be 0). Free-text behaviour, which MPD titles
+cannot measure, is checked with `python -m experiments.autoresearch.prompt_adherence` (descriptive
+and synthetic prompts; CLAP-based genre agreement is a guardrail only).
+
 ## Dependency freeze
 Experiments must not change dependencies (`pyproject.toml`, `uv.lock`, or packages installed by hand).
 Dependency changes go through the orchestrator on `ar/main`. `rerun` refuses when the `uv.lock` at

@@ -6,6 +6,34 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-11-24 — Title path re-evaluated without own-title lookup (Kartik)
+
+- **Question.** MPD-dev prompts are playlist titles that recur in training, so the stack's title
+  co-occurrence path (95% of the text score when a title matches) is handed the answer. How much of its
+  score is that, and does giving title co-occurrence less weight do better on a fair test? Offline only;
+  stack defaults unchanged (default configs reproduce earlier predictions exactly), nothing deployed.
+- **Fair test (title-out).** Titles in hash buckets 0,1 are removed from the title index; their playlists
+  stay in co-occurrence; requests with those titles (392 dev playlists) can only match other titles or
+  fall back to adapter A (trained without those titles). P@5 on those requests: current stack .123 with
+  own title, **.084 without** (-.039 [-.056, -.021]); also dropping near-copy titles .080; adapter
+  fallback for every request .051; most-popular .051. Prompt + seeds is unchanged (.243): seeds dominate.
+- **Lower title weight did not help on this test.** Blending with raw CLAP or adapter similarity
+  (lam .7/.5/.3) collapses to obscure songs (P@5 .044 / .005 at lam .5 / .3); blending with the
+  popularity-reranked fallback list loses monotonically (.072 at 0.8, .068 at 0.5, .061 at 0.3);
+  similarity-scaled weight .081/.070; CLAP-embedding title matching .055, union .075; stricter
+  fuzzy threshold .083/.078. No variant passes the merge rule, so no held-out split was touched.
+- **Free-text guardrail disagrees in direction.** On 200 descriptive and 20 synthetic prompts
+  (`results/autoresearch/adherence-fair-title.md`), fuzzy matching keeps one fragment of the request
+  ("Cheerful Hindi-language songs for a morning commute" -> "morning commute"); CLAP-embedding matching
+  picks whole-meaning titles ("reggae jams", "hiphop rap", "slow jazz") and lower title weight raises
+  CLAP genre agreement (.325 current -> .406 with the fallback blend at 0.5). That metric is CLAP-based
+  and MPD titles are short phrases, so neither test settles free-text quality; a free-text dev set with
+  ground truth is the missing piece.
+- **Artifacts.** Branch `ar/fair-title-eval` (from `ar/fallback-rerank`); stack options
+  `title_exclude_buckets`, `title_dup_sim`, `title_blend: fallback`, `title.title_match: clap|union`,
+  `title.lam_mode: sim`, `title.clap_query: adapter`; `experiments/autoresearch/prompt_adherence.py`;
+  configs `experiments/autoresearch/configs/ft-*.yaml`; protocol in `docs/AUTORESEARCH.md`.
+
 ## 2026-11-24 — Learned fallback reranker tested offline (Kartik)
 
 - **Question.** Can a learned second stage beat the fixed popularity re-rank (z(sim) + 8·log1p(occ))
