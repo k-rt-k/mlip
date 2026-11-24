@@ -1,5 +1,6 @@
 """Stack method on a toy store: natural-cold key/vector alignment and the fallback chain."""
 import numpy as np
+import pytest
 import scipy.sparse as sp
 
 from evaluation.catalog_store import CatalogStore
@@ -79,3 +80,26 @@ def test_title_kind_and_prompt_fallback(monkeypatch):
     assert kind == {"e0": "exact", "e1": "none"}
     out = stack.stack(hits, store, cfg, ctx)
     assert out["e0"] and out["e1"]
+
+
+def test_learned_fallback_routes_unmatched_titles(monkeypatch, capsys):
+    store = _setup(monkeypatch)
+    seen = {}
+
+    def fake(examples, store_, cfg, ctx):
+        seen.update(ids=[e.example_id for e in examples], cfg=cfg)
+        return {e.example_id: [7, 6, 5] for e in examples}
+
+    monkeypatch.setattr(stack.fallback_rerank, "fallback_rerank", fake)
+    exs = [Example(f"e{i}", "ytm-test", p, (), (), frozenset(), {"n_seeds": 0})
+           for i, p in enumerate(["rock", "zzzqqq"])]
+    cfg = {"k_out": 3, "fallback": "learned", "fallback_opts": {"checkpoint": "ck"}}
+    out = stack.stack(exs, store, cfg, Ctx(store, {}))
+    assert seen == {"ids": ["e1"], "cfg": {"k_out": 3, "checkpoint": "ck"}}
+    assert out["e1"] == [7, 6, 5] and out["e0"]
+    assert "'none/learned': 1" in capsys.readouterr().out
+
+
+def test_learned_fallback_requires_checkpoint():
+    with pytest.raises(ValueError, match="checkpoint"):
+        stack._fallback({"fallback": "learned"})

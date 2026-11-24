@@ -3,14 +3,14 @@
 Seed side: warm seeds (catalog rows) run RP3beta + playlist-kNN (fuse2); cold seeds (no catalog row,
 only a CLAP vector, or simulated via `cold_frac`) become CLAP-neighbour proxies (cold.bridge_knn).
 Prompt side: title signal when the normalised title matches exactly or by TF-IDF >= `title_min_sim`,
-else the CLAP fallback (`fallback`: adapter | pop_rerank). Both: weighted `norm` fusion of the two lists (w5/w20 as fuse2).
+else the CLAP fallback (`fallback`: adapter | pop_rerank | learned). Both: weighted `norm` fusion of the two lists (w5/w20 as fuse2).
 Nested cfg: `cf` (beta, rho, K, p, v), `bridge` (bridge_b, min_occ, q, alpha, gamma), `title`
 (title_clap options), `fallback_opts`; top level: norm, cand_k, bridge_w, k_out.
 Branch counts are printed per call as `stack-branches {...}`.
 """
 import numpy as np
 
-from experiments.autoresearch.methods import adapter, cold, pop, title as T
+from experiments.autoresearch.methods import adapter, cold, fallback_rerank, pop, title as T
 from experiments.autoresearch.methods.baselines import K_OUT, distinct_rows, out_len, seed_rows
 from experiments.autoresearch.methods.cf import _ordered_seeds, pknn_scores, rp3_scores
 from experiments.autoresearch.methods.cooc import _top
@@ -102,13 +102,19 @@ ADAPTER_CKPT = "autoresearch/checkpoints/adapter-9c18197c81d1"
 
 def _fallback(cfg):
     """(method, cfg) of the unmatched-title prompt fallback: `fallback` = 'adapter' (default,
-    adapter_text) or 'pop_rerank' (CLAP + popularity); options in `fallback_opts`."""
+    adapter_text), 'pop_rerank' (CLAP + popularity) or 'learned' (fallback_rerank; its feature options
+    come from `fallback_opts.checkpoint`); options in `fallback_opts`."""
     kind = cfg.get("fallback", "adapter")
     base = {"candidate_k": 20000, "beta": 8.0, "k_out": cfg.get("k_out", K_OUT)}
     if kind == "adapter":
         return adapter.adapter_text, {"checkpoint": ADAPTER_CKPT, **base, **cfg.get("fallback_opts", {})}
     if kind == "pop_rerank":
         return pop.pop_rerank, {"query": "text", **base, **cfg.get("fallback_opts", {})}
+    if kind == "learned":
+        opts = cfg.get("fallback_opts", {})
+        if "checkpoint" not in opts:
+            raise ValueError("fallback: learned needs fallback_opts.checkpoint (a fallback-rerank dir)")
+        return fallback_rerank.fallback_rerank, {"k_out": base["k_out"], **opts}
     raise ValueError(f"unknown fallback {kind!r}")
 
 
