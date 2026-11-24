@@ -25,13 +25,17 @@ from evaluation.catalog_store import load_catalog
 from evaluation.mpd_split import _title_ok
 from evaluation.train_matrix import load_train_matrix
 from experiments.autoresearch.methods.title import normalize
+from experiments.autoresearch.title_buckets import in_buckets, parse_buckets
 from experiments.autoresearch.train_ltr import train_stamp
 
 
-def title_pairs(tm, vectors, n, seed, chunk=20000):
-    """(unique normalised titles, targets (U x D, normalised), counts) for <= n sampled train rows."""
+def title_pairs(tm, vectors, n, seed, chunk=20000, exclude=frozenset()):
+    """(unique normalised titles, targets (U x D, normalised), counts) for <= n sampled train rows.
+    Rows whose title bucket is in `exclude` are dropped before sampling."""
     ok = np.flatnonzero(tm.X.getnnz(axis=1) > 0)
     ok = np.array([r for r in ok if _title_ok(tm.titles[r]) and normalize(tm.titles[r])])
+    if exclude:
+        ok = np.array([r for r in ok if not in_buckets(tm.titles[r], exclude)], dtype=int)
     rows = np.sort(np.random.default_rng(seed).choice(ok, min(n, len(ok)), replace=False))
     cents = np.zeros((len(rows), vectors.shape[1]), "float64")
     for lo in range(0, len(rows), chunk):
@@ -148,11 +152,15 @@ def main(argv=None):
     ap.add_argument("--batch", type=int, default=1024)
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--patience", type=int, default=5)
+    ap.add_argument("--exclude-buckets", type=parse_buckets, default=frozenset(),
+                    help="comma-separated title buckets (0-9) to hold out of training")
     a = ap.parse_args(argv)
     cfg = {"n": a.n, "seed": a.seed, "val_frac": 0.05, "arch": a.arch, "hidden": a.hidden if a.arch == "mlp" else 0,
            "loss": a.loss, "temp": a.temp if a.loss == "infonce" else 0, "weight": a.weight, "lr": a.lr,
            "batch": a.batch, "epochs": a.epochs, "patience": a.patience, "text": "normalized",
            "clap_revision": CLAP_REVISION}
+    if a.exclude_buckets:   # only when set, so existing checkpoint hashes are unchanged
+        cfg["exclude_buckets"] = sorted(a.exclude_buckets)
     out = data_path("autoresearch", "checkpoints", f"adapter-{config_hash(cfg)}")
     if out.exists():   # fail before training; checkpoints are never overwritten
         raise FileExistsError(f"{out} exists")
@@ -160,7 +168,7 @@ def main(argv=None):
     t0 = time.time()
     store = load_catalog("full")
     tm = load_train_matrix(store.ids)
-    titles, Y, counts = title_pairs(tm, store.vectors, cfg["n"], cfg["seed"])
+    titles, Y, counts = title_pairs(tm, store.vectors, cfg["n"], cfg["seed"], exclude=a.exclude_buckets)
     W = loss_weights(counts, cfg["weight"])
     perm = np.random.default_rng(cfg["seed"]).permutation(len(titles))
     nv = int(round(len(titles) * cfg["val_frac"]))
@@ -174,7 +182,9 @@ def main(argv=None):
         print(f"text encoded ({time.time() - t0:.0f}s)", flush=True)
         (vloss, state, ep), hist = fit(T, Y, W, tr, va, cfg, device)
     state = {k.replace(".", "_"): v for k, v in state.items()}
-    stats = {"n_titles": len(titles), "n_playlists": int(counts.sum()), "n_val": nv, "best_epoch": ep,
+    leaks = sum(in_buckets(t, a.exclude_buckets) for t in titles)
+    stats = {"n_titles": len(titles), "excluded_title_leaks": leaks,
+             "n_playlists": int(counts.sum()), "n_val": nv, "best_epoch": ep,
              "val_loss": vloss, "val_loss_hist": hist,
              "val_cos_identity": val_cosine(None, a.arch, T[va], Y[va], W[va]),
              "val_cos": val_cosine(state, a.arch, T[va], Y[va], W[va])}
