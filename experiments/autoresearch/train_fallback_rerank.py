@@ -25,10 +25,10 @@ from autoresearch.paths import data_path
 from autoresearch.provenance import config_hash, git_state
 from evaluation.catalog_store import load_catalog
 from evaluation.run_context import RunContext
-from evaluation.train_matrix import train_stamp
+from evaluation.train_matrix import check_train_stamp, train_stamp
 from experiments.autoresearch.methods import adapter
 from experiments.autoresearch.methods.fallback_features import (
-    FEATURE_SETS, FEATURES, candidates, features, occ_vector)
+    ARTIST_TOP, COH_TOP, FEATURE_SETS, FEATURES, candidates, features, occ_vector)
 from experiments.autoresearch.methods.ltr_features import train_data
 from experiments.autoresearch.methods.title import normalize
 from experiments.autoresearch.title_buckets import HELDOUT, bucket, parse_buckets
@@ -67,11 +67,12 @@ def search_candidates(store, tr, pls, fcfg, batch=256):
 def _work(i):
     from threadpoolctl import threadpool_limits
     with threadpool_limits(1):
-        tr, store, exs, pls, texts, cands, beta = (_G[k] for k in ("tr", "store", "exs", "pls", "texts",
-                                                                    "cands", "beta"))
+        tr, store, exs, pls, texts, cands, fcfg = (_G[k] for k in ("tr", "store", "exs", "pls", "texts",
+                                                                    "cands", "fcfg"))
         row, _, ex_ids = pls[i]
         rows, _, z, sim, a_rank = cands[i]
-        F = features(tr, store, texts[i], rows, z, sim, a_rank, beta=beta, drop=row)
+        F = features(tr, store, texts[i], rows, z, sim, a_rank, beta=fcfg["beta"], drop=row,
+                     artist_top=fcfg["artist_top"], coh_top=fcfg["coh_top"])
         keys = [store.keys[r] for r in rows]
         labels = []
         for e in ex_ids:
@@ -81,6 +82,34 @@ def _work(i):
             keep = np.fromiter((k not in seed_keys for k in keys), bool, len(keys))
             labels.append((y, keep, len(hidden & set(keys)) / max(len(hidden), 1)))
         return rows, F, labels
+
+
+def key_ids(store) -> np.ndarray:
+    """Dense int id of each catalog row's recording key (for scorer-style dedupe)."""
+    return np.unique(np.asarray(store.keys, dtype=object), return_inverse=True)[1].astype(np.int64)
+
+
+def first_per_key(score, key, group) -> np.ndarray:
+    """Mask keeping, per group, the best-scored row of each key (order as precision_at5)."""
+    order = np.lexsort((-score, group))
+    pair = group[order].astype(np.int64) * (int(key.max()) + 1) + key[order]
+    first = np.zeros(len(score), bool)
+    first[order[np.unique(pair, return_index=True)[1]]] = True
+    return first
+
+
+def adapter_overlap(ad_meta, buckets, allow=False) -> dict:
+    """Refuse an adapter that trained on the reranker's titles (adapter features would be in-sample)
+    unless `allow`; only warn when it did not hold out HELDOUT (the production adapter does not)."""
+    excl = set(ad_meta["config"].get("exclude_buckets", []))
+    out = {"adapter_exclude_buckets": sorted(excl), "adapter_excludes_train_buckets": set(buckets) <= excl,
+           "adapter_excludes_heldout": HELDOUT <= excl}
+    if not out["adapter_excludes_train_buckets"] and not allow:
+        raise SystemExit(f"adapter excludes buckets {sorted(excl)}, not all training buckets "
+                         f"{sorted(buckets)}; pass --allow-adapter-overlap to train anyway")
+    if not out["adapter_excludes_heldout"]:
+        print(f"WARNING: adapter does not exclude held-out buckets {sorted(HELDOUT)}", flush=True)
+    return out
 
 
 def compute_features(fcfg, workers, log=print):
@@ -98,7 +127,7 @@ def compute_features(fcfg, workers, log=print):
     t1 = time.time()
     texts, cands = search_candidates(store, tr, pls, fcfg)
     log(f"candidates done ({time.time() - t1:.1f}s, {(time.time() - t1) / max(len(pls), 1) * 1e3:.1f} ms/playlist)")
-    _G.update(tr=tr, store=store, exs=exs, pls=pls, texts=texts, cands=cands, beta=fcfg["beta"])
+    _G.update(tr=tr, store=store, exs=exs, pls=pls, texts=texts, cands=cands, fcfg=fcfg)
     t2, res = time.time(), []
     with mp.get_context("fork").Pool(workers) as pool:
         for j, r in enumerate(pool.imap(_work, range(len(pls)), chunksize=8)):
@@ -108,7 +137,8 @@ def compute_features(fcfg, workers, log=print):
     dt = time.time() - t2
     log(f"features done ({dt:.1f}s, {dt / max(len(pls), 1) * 1e3 * workers:.1f} worker-ms/playlist)")
     labels = [lab for _, _, labs in res for lab in labs]
-    return {"rows": np.concatenate([r[0] for r in res]), "F": np.concatenate([r[1] for r in res]),
+    rows = np.concatenate([r[0] for r in res])
+    return {"rows": rows, "key": key_ids(store)[rows], "F": np.concatenate([r[1] for r in res]),
             "pl_start": np.cumsum([0] + [len(r[0]) for r in res]),
             "ex_pl": np.concatenate([np.full(len(p[2]), i) for i, p in enumerate(pls)]),
             "y": np.concatenate([lab[0] for lab in labels]), "keep": np.concatenate([lab[1] for lab in labels]),
@@ -122,8 +152,10 @@ def build_features(fcfg, workers):
     out = data_path("autoresearch", "checkpoints", f"fallback-feats-{config_hash(fcfg)}")
     if (out / "feats.npz").exists():
         print(f"features cached: {out / 'feats.npz'}", flush=True)
+        stamp = json.loads((out / "config.json").read_text())["train_matrix_stamp"]
+        check_train_stamp(stamp, load_catalog("full"), str(out))
         with np.load(out / "feats.npz") as d:
-            return {k: d[k] for k in d.files}, json.loads((out / "config.json").read_text())["train_matrix_stamp"]
+            return {k: d[k] for k in d.files}, stamp
     d, store = compute_features(fcfg, workers, log=lambda s: print(s, flush=True))
     stamp = train_stamp(store)
     with atomic_dir(out) as tmp:
@@ -158,11 +190,15 @@ def fit(d, mcfg, val_frac=0.1):
     model.fit(d["F"][idx[tr_mask]][:, cols], y[tr_mask])
     vm = val & keep
     vs = model.predict_proba(d["F"][idx[vm]][:, cols])[:, 1]
-    base = d["F"][idx[vm], FEATURES.index("base")]
+    base = d["F"][idx[vm], FEATURES.index("base")].astype("float64")
+    yv, gv, kv = y[vm], group[vm], d["key"][idx[vm]]
+    p5 = {}
+    for name, sc in (("val_p5", vs), ("val_p5_base", base)):   # scorer dedupes by recording key
+        m = first_per_key(sc, kv, gv)
+        p5[name] = precision_at5(sc[m], yv[m], gv[m])
     stats = {"train_rows": int(tr_mask.sum()), "pos_rate": float(y[~val & keep].mean()),
              "val_examples": int(len(np.unique(group[vm]))),
-             "val_p5": precision_at5(vs, y[vm], group[vm]),
-             "val_p5_base": precision_at5(base, y[vm], group[vm]),
+             **p5,
              "cand_recall": float(d["recall"].mean()),
              "heldout_title_leaks": int(np.isin(d["ex_bucket"], sorted(HELDOUT)).sum())}
     return model, stats
@@ -191,23 +227,24 @@ def main(argv=None):
     ap.add_argument("--neg-frac", type=float, default=0.3)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--allow-adapter-overlap", action="store_true",
+                    help="train even if the adapter saw the training buckets' titles")
     ap.add_argument("--dry-run", action="store_true", help="build features and fit in memory; write nothing")
     a = ap.parse_args(argv)
     if not a.buckets or a.buckets & HELDOUT:
         raise SystemExit(f"--buckets must be non-empty and avoid the held-out buckets {sorted(HELDOUT)}")
     fcfg = {"adapter": a.adapter, "buckets": sorted(a.buckets), "n": a.n, "seed": a.seed, "min_len": 30,
             "seed_sizes": [5, 20], "seed_order": "first", "candidate_k": a.candidate_k, "beta": a.beta,
-            "cand": a.cand, "features": FEATURES}
+            "cand": a.cand, "artist_top": ARTIST_TOP, "coh_top": COH_TOP, "features": FEATURES}
     mcfg = {"iters": a.iters, "lr": a.lr, "leaves": a.leaves, "min_leaf": a.min_leaf, "l2": a.l2,
             "neg_frac": a.neg_frac, "seed": a.seed, "fset": a.fset}
-    cfg = {"features": fcfg, "model": mcfg, "features_list": FEATURE_SETS[a.fset]}
+    cfg = {"features": fcfg, "model": mcfg, "features_list": FEATURE_SETS[a.fset],
+           **({"allow_adapter_overlap": True} if a.allow_adapter_overlap else {})}
     out = data_path("autoresearch", "checkpoints", f"fallback-rerank-{config_hash(cfg)}")
     if out.exists() and not a.dry_run:   # fail before any work; checkpoints are never overwritten
         raise FileExistsError(f"{out} exists")
-    ad_meta = json.loads((data_path(a.adapter) / "meta.json").read_text())
-    ad_excl = set(ad_meta["config"].get("exclude_buckets", []))
-    if not (set(a.buckets) | HELDOUT) <= ad_excl:
-        print(f"WARNING: adapter excludes buckets {sorted(ad_excl)}; it may have seen these titles", flush=True)
+    overlap = adapter_overlap(json.loads((data_path(a.adapter) / "meta.json").read_text()), a.buckets,
+                              a.allow_adapter_overlap)
     git = git_state(".")
     t0 = time.time()
     if a.dry_run:
@@ -220,7 +257,7 @@ def main(argv=None):
         t1 = time.time()
         model, stats = fit(d, mcfg)
     stats.update(n_examples=int(len(d["ex_pl"])), n_playlists=int(len(d["pl_start"]) - 1),
-                 adapter_exclude_buckets=sorted(ad_excl))
+                 **overlap)
     print(f"{stats} (fit {time.time() - t1:.0f}s)", flush=True)
     if stats["heldout_title_leaks"]:
         raise RuntimeError(f"{stats['heldout_title_leaks']} held-out titles among training examples")

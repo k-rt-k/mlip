@@ -6,6 +6,11 @@ order of `pop._rerank` (z-scored adapter similarity + beta*log1p(occ)) and keeps
 row of the example's own playlist: with `drop` set the features equal those computed on X with that
 row deleted (leave-own-playlist-out); at serving time `drop=None`. All list-relative features are
 relative to one example's candidates only.
+
+Popularity is the train-matrix column count everywhere: training passes `occ_vector(tr, row)` and
+serving `occ_vector(tr)` to `candidates` (store.occurrences also counts repeats within a playlist, so
+it is not used here). Search has no seed exclusion in training or serving (prompt mode knows no
+seeds); serving drops seed rows after reranking.
 """
 import numpy as np
 
@@ -37,8 +42,9 @@ def _order(score, rows) -> np.ndarray:
 def candidates(sims, rows, store, occ, beta=8.0, cand=1000):
     """Top `cand` of one adapter search result under the fixed fallback score.
 
-    sims, rows: the full search list (rows >= 0); occ: per-catalog-row counts (store.occurrences at
-    serving, `occ_vector(tr, drop)` in training). Returns (rows_top, base_score, z, sim, a_rank), all
+    sims, rows: the full search list (rows >= 0); occ: per-catalog-row counts (`occ_vector(tr)` at
+    serving, `occ_vector(tr, drop)` in training; `store.occurrences` gives pop._rerank's order).
+    Returns (rows_top, base_score, z, sim, a_rank), all
     in fixed-score order: z is the similarity z-score within the full list, a_rank the 0-based rank
     by similarity in the full list (ties: lower row)."""
     sims = np.asarray(sims, "float64")
@@ -115,8 +121,8 @@ def features(tr, store, text_vec, rows, z, sim, a_rank, *, beta=8.0, drop=None,
     """(len(rows) x len(FEATURES)) float32 for one example's candidates (from `candidates`).
 
     tr: ltr_features.Train; text_vec: the un-adapted CLAP text vector. `base` is recomputed with the
-    leave-one-out train-matrix occ (z + beta*log1p(occ_loo)), so it matches training at serving time
-    even where store.occurrences (which counts repeats within a playlist) differs."""
+    leave-one-out train-matrix occ (z + beta*log1p(occ_loo)); it equals `candidates`' base_score when
+    that was given `occ_vector(tr, drop)`."""
     rows = np.asarray(rows, np.int64)
     z, sim = np.asarray(z, "float64"), np.asarray(sim, "float64")
     occ = tr.occ_loo(rows, drop).astype("float64")

@@ -202,6 +202,7 @@ def test_fit_learns_signal_and_reports_stats():
     y_pl = sig > 1.0                      # label depends on coh only; base is noise
     d = {"F": F, "pl_start": np.arange(n_pl + 1) * c, "ex_pl": np.arange(n_pl),
          "y": y_pl, "keep": np.ones(n_pl * c, bool), "recall": np.full(n_pl, 0.5),
+         "key": np.arange(n_pl * c),
          "ex_bucket": np.full(n_pl, 2)}
     mcfg = {"iters": 20, "lr": 0.1, "leaves": 7, "min_leaf": 5, "l2": 0.0, "neg_frac": 1.0, "seed": 0,
             "fset": "v1"}
@@ -210,3 +211,40 @@ def test_fit_learns_signal_and_reports_stats():
     assert st["val_p5"] > st["val_p5_base"]
     d["ex_bucket"][0] = 1
     assert tfr.fit(d, mcfg, val_frac=0.25)[1]["heldout_title_leaks"] == 1
+
+
+def test_serving_path_uses_matrix_counts(monkeypatch, store):
+    """Serving: candidates(..., occ_vector(tr)) + features(drop=None) -> base equals the candidate
+    score and candidates arrive in base order (store.occurrences is not used)."""
+    tr = _train(monkeypatch, PLAYLISTS, store)
+    sims, rows = _search(store, store.vectors[5])
+    r, base, z, sim, a_rank = ff.candidates(sims, rows, store, ff.occ_vector(tr), cand=6)
+    F = ff.features(tr, store, store.vectors[5], r, z, sim, a_rank, drop=None)
+    np.testing.assert_allclose(_col(F, "base"), base, rtol=1e-6)
+    np.testing.assert_array_equal(_col(F, "base_rank"), np.arange(6))
+    np.testing.assert_array_equal(ff.occ_vector(tr), tr.occ)
+
+
+def test_first_per_key_keeps_best_scored_duplicate():
+    from experiments.autoresearch import train_fallback_rerank as tfr
+    score = np.array([0.1, 0.9, 0.5, 0.8, 0.7])
+    key = np.array([7, 7, 3, 3, 7])
+    group = np.array([0, 0, 0, 1, 1])
+    np.testing.assert_array_equal(tfr.first_per_key(score, key, group), [False, True, True, True, True])
+    y = np.array([True, True, False, True, True])   # duplicate hit counts once
+    m = tfr.first_per_key(score, key, group)
+    assert train_ltr.precision_at5(score[m], y[m], group[m]) == pytest.approx((1 / 5 + 2 / 5) / 2)
+
+
+@pytest.mark.parametrize("excl,allow,ok", [([0, 1, 2, 3], False, True), ([2, 3], False, True),
+                                           ([0, 1], False, False), ([], True, True)])
+def test_adapter_overlap(excl, allow, ok):
+    from experiments.autoresearch import train_fallback_rerank as tfr
+    meta = {"config": {"exclude_buckets": excl} if excl else {}}
+    if not ok:
+        with pytest.raises(SystemExit):
+            tfr.adapter_overlap(meta, {2, 3}, allow)
+        return
+    st = tfr.adapter_overlap(meta, {2, 3}, allow)
+    assert st["adapter_excludes_train_buckets"] == ({2, 3} <= set(excl))
+    assert st["adapter_excludes_heldout"] == ({0, 1} <= set(excl))
