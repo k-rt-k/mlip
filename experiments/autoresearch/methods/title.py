@@ -192,13 +192,30 @@ def _rank_norm(rows: np.ndarray, n: int) -> dict[int, float]:
     return {int(r): 1 - i / n for i, r in enumerate(rows[:n])}
 
 
+def _clap_queries(examples, store, cfg, ctx):
+    """CLAP-side queries: raw template text, or the trained adapter's (cfg['adapter_checkpoint'])."""
+    kind = cfg.get("clap_query", "raw")
+    if kind == "raw":
+        return template_queries(examples, ctx, cfg.get("template", "raw"))
+    if kind != "adapter":
+        raise ValueError(f"unknown clap_query {kind!r}")
+    if not cfg.get("adapter_checkpoint"):
+        raise ValueError("clap_query 'adapter' needs title.adapter_checkpoint")
+    from experiments.autoresearch.methods import adapter   # lazy: adapter imports title
+    return adapter.adapter_queries(examples, store, {"checkpoint": cfg["adapter_checkpoint"]}, ctx)
+
+
 def title_clap(examples, store, cfg, ctx):
     """lam * rank-normalised title score + (1-lam) * rank-normalised CLAP over the union of top 500.
-    Titles that fell back to popularity use CLAP alone."""
+    Titles that fell back to popularity use CLAP alone.
+    Options: clap_query raw|adapter (+adapter_checkpoint); lam_mode fixed|sim (lam scaled by match sim)."""
     lam = cfg.get("lam", 0.8)
     k_out = cfg.get("k_out", K_OUT)
+    mode = cfg.get("lam_mode", "fixed")
+    if mode not in ("fixed", "sim"):
+        raise ValueError(f"unknown lam_mode {mode!r}")
     sc = title_scores(examples, store, cfg)
-    q = template_queries(examples, ctx, cfg.get("template", "raw"))
+    q = _clap_queries(examples, store, cfg, ctx)
     clap = _search(q, examples, store, ctx, POOL)
     res = {}
     for e in examples:
@@ -206,7 +223,10 @@ def title_clap(examples, store, cfg, ctx):
         tr = sc[eid] if eid in sc else None
         t = _rank_norm(tr[0], POOL) if tr is not None and tr[2] is not None else {}
         c = _rank_norm(np.asarray([r for r in clap.get(eid, []) if r >= 0]), POOL)
-        merged = {r: lam * t.get(r, 0.0) + (1 - lam) * c.get(r, 0.0) for r in set(t) | set(c)} if t else c
+        w = lam
+        if mode == "sim" and tr is not None and tr[3] is not None:
+            w = lam * min(max(float(tr[3]), 0.0), 1.0)     # weaker title match -> less title weight
+        merged = {r: w * t.get(r, 0.0) + (1 - w) * c.get(r, 0.0) for r in set(t) | set(c)} if t else c
         order = sorted(merged, key=lambda r: (-merged[r], r))
         pop = _top(store.occurrences.astype("float64"), 2000)
         res[eid] = distinct_rows(order + list(pop), store, e, out_len(e, k_out))
