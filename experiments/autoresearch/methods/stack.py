@@ -6,6 +6,7 @@ Prompt side: title signal when the normalised title matches exactly or by TF-IDF
 else the CLAP fallback (`fallback`: adapter | pop_rerank | learned). Both: weighted `norm` fusion of the two lists (w5/w20 as fuse2).
 Semantic titles: `title.title_match` clap|union (CLAP text cosine; `title_min_clap`, `clap_p`, `clap_min_count`).
 Title-out: `title_exclude_buckets` (hide hash buckets of titles), `title_dup_sim` (drop near-duplicates).
+Title blend: `title_blend` clap (default) | fallback (merge title list with the fallback list, weight `title_blend_lam`).
 Nested cfg: `cf` (beta, rho, K, p, v), `bridge` (bridge_b, min_occ, q, alpha, gamma), `title`
 (title_clap options), `fallback_opts`; top level: norm, cand_k, bridge_w, k_out.
 Branch counts are printed per call as `stack-branches {...}`.
@@ -173,6 +174,31 @@ def _title_out_guard(store, cfg):
         raise RuntimeError(f"title-out leak: {info}")
 
 
+def _blend_title_fallback(group, store, cfg, ctx, fb_fn, fb_cfg):
+    """{eid: rows}: lam_b * rank-norm(title list) + (1-lam_b) * rank-norm(fallback list) per request over
+    the union of each top POOL. lam_b = `title_blend_lam` (0.5), times match sim if `title.lam_mode: sim`.
+    Popularity-fallback titles contribute no title list (fallback alone)."""
+    tc = _title_cfg(cfg)
+    if tc.get("lam_mode", "fixed") not in ("fixed", "sim"):
+        raise ValueError(f"unknown lam_mode {tc['lam_mode']!r}")
+    lam = cfg.get("title_blend_lam", 0.5)
+    sc = T.title_scores(group, store, tc, **T._ctx_kw(tc, ctx))
+    fb = fb_fn(group, store, fb_cfg, ctx)
+    pop_rows = T._top(store.occurrences.astype("float64"), 2000)
+    out = {}
+    for e in group:
+        tr = sc.get(e.example_id)
+        t = T._rank_norm(tr[0], T.POOL) if tr is not None and tr[2] is not None else {}
+        f = T._rank_norm(np.asarray([r for r in fb.get(e.example_id, []) if r >= 0], dtype=np.int64), T.POOL)
+        w = lam
+        if tc.get("lam_mode") == "sim" and tr is not None and tr[3] is not None:
+            w = lam * min(max(float(tr[3]), 0.0), 1.0)
+        m = {r: w * t.get(r, 0.0) + (1 - w) * f.get(r, 0.0) for r in set(t) | set(f)} if t else f
+        order = sorted(m, key=lambda r: (-m[r], r))
+        out[e.example_id] = distinct_rows(order + list(pop_rows), store, e, out_len(e, cfg.get("k_out", K_OUT)))
+    return out
+
+
 def _prompt_lists(examples, store, cfg, ctx, kind):
     """{example_id: (ranked rows, scores or None, branch)}. Matched titles: title-blend ranking
     (scores None: rank list); unmatched: CLAP+popularity rerank."""
@@ -181,7 +207,12 @@ def _prompt_lists(examples, store, cfg, ctx, kind):
     miss = [e for e in todo if kind[e.example_id] == "none"]
     out = {}
     fb_fn, fb_cfg = _fallback(cfg)
-    for group, fn, c, name in ((hit, T.title_clap, _title_cfg(cfg), "title"),
+    blend = cfg.get("title_blend", "clap")
+    if blend not in ("clap", "fallback"):
+        raise ValueError(f"unknown title_blend {blend!r}")
+    title_fn = (lambda g, s, c, x: _blend_title_fallback(g, s, cfg, x, fb_fn, fb_cfg)) if blend == "fallback" \
+        else T.title_clap
+    for group, fn, c, name in ((hit, title_fn, _title_cfg(cfg), "title"),
                                (miss, fb_fn, fb_cfg, cfg.get("fallback", "adapter"))):
         if group:
             for eid, rows in fn(group, store, c, ctx).items():
