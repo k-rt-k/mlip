@@ -1,0 +1,11 @@
+# simulated fallback baseline: adapter A (trained without title buckets 0-3) + popularity rerank beta 0; compare on H slice (--title-buckets 0,1)
+name: fb-adapterA-b0
+method: experiments.autoresearch.methods.adapter:adapter_text
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/adapter-1ce3b88da806
+candidate_k: 20000
+beta: 0
