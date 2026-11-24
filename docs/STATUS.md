@@ -6,6 +6,26 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-11-24 — Learned fallback reranker tested offline (Kartik)
+
+- **Question.** Can a learned second stage beat the fixed popularity re-rank (z(sim) + 8·log1p(occ))
+  of the stack's unmatched-title text fallback? Offline only; no stack defaults changed, nothing deployed.
+- **Setup.** Simulated fallback on MPD-dev titles in buckets 0,1 (392 playlists, 784 examples) that no
+  adapter or reranker trained on. Adapter A `adapter-1ce3b88da806` trained without buckets 0-3; reranker =
+  gradient-boosted trees over the top 1000 fixed-score candidates (adapter/CLAP similarity, popularity,
+  artist, co-occurrence coherence; all leave-own-playlist-out), trained on bucket 2,3 titles.
+- **Result (P@5, held-out titles).** Fixed re-rank with adapter A .051, most-popular .051, CLAP + re-rank
+  .037, shipped adapter (trained on these titles) .066. Best learned variant (regularised) -0.004
+  [-0.012, +0.005] vs the fixed re-rank; default trees -0.015 [-0.023, -0.006] (memorised training titles:
+  +0.025 on them); ablations (no adapter / coherence / artist) within +-0.005, none significant. No learned
+  reranker beats the fixed re-rank on unseen titles, where the fallback ties showing the most popular
+  songs. Only ~9% of hidden songs are in the top 1000 candidates, which caps any reranker.
+- **Implication.** The shipped adapter's MPD gain over CLAP is partly title familiarity; improving the
+  fallback needs better candidates (recall), not reordering. No held-out test split was touched.
+- **Artifacts.** Branch `ar/fallback-rerank`; `experiments/autoresearch/{title_buckets.py,train_fallback_rerank.py,methods/fallback_features.py,methods/fallback_rerank.py}`;
+  stack option `fallback: learned`; configs `experiments/autoresearch/configs/fb-*.yaml`; checkpoints in
+  `$MLIP_DATA/autoresearch/checkpoints/` (adapter-1ce3b88da806, fallback-rerank-*).
+
 ## 2026-11-22 — Autoresearch loop and temporal shift study (Kartik)
 
 - **Harness (ready).** One-command, reproducible scoring on the full 1.03M-track

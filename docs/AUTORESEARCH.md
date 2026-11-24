@@ -120,6 +120,20 @@ and R@50, overall and per `n_seeds`. It refuses runs that differ in split, catal
 - b's overall `pop_median@5` is at most 20% below a's: `(b - a) / a >= -0.20` (no check when a <= 0).
 It prints MERGE or NO-MERGE with reasons (exit 0 / 1).
 
+## Title buckets and the simulated fallback
+`experiments/autoresearch/title_buckets.py`: `bucket(title) = int(sha256(normalize(title))[:8], 16) % 10`.
+H = buckets {0,1} (evaluation titles), R = {2,3} (reranker-training titles), A = {4..9}
+(adapter-training titles). It is a pure function of the text, so trainers need no split access.
+- `train_adapter --exclude-buckets 0,1,2,3` trains an adapter that never saw H or R titles.
+- `train_fallback_rerank --adapter <ckpt> --buckets 2,3` refuses an adapter that saw the training
+  buckets unless `--allow-adapter-overlap`; validation is split by normalised title; `--per-title-cap`
+  limits repeated titles.
+- Fallback methods run in prompt mode on all of mpd-dev; judge them with
+  `compare <a> <b> --title-buckets 0,1` (paired bootstrap and merge rule on that slice; the
+  popularity guard also uses the slice).
+- Prompt-only features are identical for every playlist sharing a title, so validation must be split
+  by title; playlist splits reward title memorisation.
+
 ## Dependency freeze
 Experiments must not change dependencies (`pyproject.toml`, `uv.lock`, or packages installed by hand).
 Dependency changes go through the orchestrator on `ar/main`. `rerun` refuses when the `uv.lock` at
