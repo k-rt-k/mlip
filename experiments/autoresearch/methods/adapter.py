@@ -27,6 +27,15 @@ def check_meta(meta: dict, store, path: str) -> None:
         raise RuntimeError(f"{path}: CLAP revision differs from the text encoder's")
 
 
+def check_excludes(path: str, buckets) -> None:
+    """Refuse a checkpoint whose training excluded fewer title buckets than `buckets` (absent = none)."""
+    meta = json.loads((data_path(path) / "meta.json").read_text())
+    have = set(meta["config"].get("exclude_buckets") or ())
+    if not set(buckets) <= have:
+        raise RuntimeError(f"{path}: trained excluding buckets {sorted(have)}, "
+                           f"missing {sorted(set(buckets) - have)}")
+
+
 def load_checkpoint(path: str, store) -> dict:
     """Adapter weights (+ arch), verified against the store (cached per path and store)."""
     hit = _CACHE.get((path, id(store)))

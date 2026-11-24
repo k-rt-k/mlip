@@ -29,17 +29,37 @@ def normalize(title: str) -> str:
 
 
 class TitleIndex:
-    """Train playlists grouped by normalised title, plus a lazy char n-gram TF-IDF over unique titles."""
+    """Train playlists grouped by normalised title, plus a lazy char n-gram TF-IDF over unique titles.
 
-    def __init__(self, store):
+    Titles whose `title_buckets.bucket` is in `exclude_buckets` are unreachable (no exact lookup, not
+    in the TF-IDF fit); `X` and playlist membership are unchanged."""
+
+    def __init__(self, store, exclude_buckets=frozenset()):
         self.tm = load_train_matrix(store.ids)
         norm = np.array([normalize(t) for t in self.tm.titles], dtype=object)
         self.uniq, inv = np.unique(norm, return_inverse=True)
         order = np.argsort(inv, kind="stable")
         self.members = order                                   # playlist rows grouped by title id
         self.indptr = np.concatenate([[0], np.cumsum(np.bincount(inv, minlength=len(self.uniq)))])
-        self.tid = {u: i for i, u in enumerate(self.uniq) if u}
+        self.exclude_buckets = frozenset(exclude_buckets)
+        self.excluded = self._excluded_ids()
+        gone = set(self.excluded.tolist())
+        self.tid = {u: i for i, u in enumerate(self.uniq) if u and i not in gone}
+        self.keep = np.setdiff1d(np.arange(len(self.uniq)), self.excluded)   # TF-IDF row -> title id
+        self.n_excluded = len(self.excluded)
         self._tfidf = None
+
+    def _excluded_ids(self) -> np.ndarray:
+        if not self.exclude_buckets:
+            return np.zeros(0, dtype=np.int64)
+        from experiments.autoresearch.title_buckets import bucket   # lazy: it imports normalize
+        return np.asarray([i for i, u in enumerate(self.uniq) if bucket(u) in self.exclude_buckets],
+                          dtype=np.int64)
+
+    def reachable_excluded(self) -> int:
+        """Excluded titles still reachable by exact lookup or TF-IDF (must be 0)."""
+        gone = set(self.excluded.tolist())
+        return len(gone & (set(self.tid.values()) | set(self.keep.tolist())))
 
     def playlists(self, title_id: int) -> np.ndarray:
         return self.members[self.indptr[title_id]:self.indptr[title_id + 1]]
@@ -49,28 +69,48 @@ class TitleIndex:
             from sklearn.feature_extraction.text import TfidfVectorizer
             vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True,
                                   dtype=np.float32, min_df=2)
-            self._tfidf = (vec, vec.fit_transform(self.uniq).tocsr())
+            self._tfidf = (vec, vec.fit_transform(self.uniq[self.keep]).tocsr())
         return self._tfidf
 
-    def neighbours(self, norm_titles: list[str], m: int, p: float) -> sp.csr_matrix:
-        """(n_queries x n_playlists) weights: sim^p on playlists of the top-m similar train titles."""
+    def best_sim(self, norm_titles: list[str], max_sim=None) -> np.ndarray:
+        """Best TF-IDF cosine per query; with `max_sim`, titles at or above it are ignored."""
         vec, T = self.tfidf()
-        Tt, rows, cols, vals = T.T.tocsc(), [], [], []
+        if max_sim is None:
+            return (vec.transform(norm_titles) @ T.T).max(axis=1).toarray().ravel()
+        Tt, out = T.T.tocsc(), []
         for s in range(0, len(norm_titles), 32):
             sims = (vec.transform(norm_titles[s:s + 32]) @ Tt).toarray()
+            sims[sims >= max_sim] = 0
+            out.append(sims.max(axis=1) if sims.shape[1] else np.zeros(len(sims), "float32"))
+        return np.concatenate(out) if out else np.zeros(0, "float32")
+
+    def neighbours(self, norm_titles: list[str], m: int, p: float, max_sim=None, return_best=False):
+        """(n_queries x n_playlists) weights: sim^p on playlists of the top-m similar train titles.
+        `max_sim` drops titles with cosine >= it first; `return_best` also gives the best kept cosine."""
+        vec, T = self.tfidf()
+        Tt, rows, cols, vals, best = T.T.tocsc(), [], [], [], []
+        for s in range(0, len(norm_titles), 32):
+            sims = (vec.transform(norm_titles[s:s + 32]) @ Tt).toarray()
+            if max_sim is not None:
+                sims[sims >= max_sim] = 0
             for i, row in enumerate(sims):
                 top = np.argpartition(-row, m)[:m] if len(row) > m else np.arange(len(row))
-                for u in top[row[top] > 0]:
-                    pl = self.playlists(u)
+                top = top[row[top] > 0]
+                best.append(float(row[top].max()) if len(top) else None)
+                for u in top:
+                    pl = self.playlists(self.keep[u])
                     rows += [s + i] * len(pl); cols += pl.tolist(); vals += [row[u] ** p] * len(pl)
-        return sp.csr_matrix((vals, (rows, cols)), shape=(len(norm_titles), len(self.tm.titles)),
-                             dtype=np.float32)
+        W = sp.csr_matrix((vals, (rows, cols)), shape=(len(norm_titles), len(self.tm.titles)),
+                          dtype=np.float32)
+        return (W, best) if return_best else W
 
 
-def _index(store) -> TitleIndex:
-    hit = _CACHE.get("idx")
+def _index(store, exclude_buckets=frozenset()) -> TitleIndex:
+    """Cached per (store identity, excluded buckets)."""
+    key = ("idx", frozenset(exclude_buckets))
+    hit = _CACHE.get(key)
     if hit is None or hit[0] is not store:
-        _CACHE["idx"] = hit = (store, TitleIndex(store))
+        _CACHE[key] = hit = (store, TitleIndex(store, key[1]))
     return hit[1]
 
 
@@ -83,14 +123,17 @@ def _top(scores: np.ndarray, k: int) -> np.ndarray:
 
 
 def title_scores(examples, store, cfg) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """{example_id: (rows, scores)} best first; exact match, else TF-IDF neighbours, else popular."""
-    idx = _index(store)
+    """{example_id: (rows, scores, is_tfidf, sim)} best first; exact match (sim 1.0), else TF-IDF
+    neighbours (sim = best cosine), else popular (None, None). cfg `exclude_buckets` hides title
+    buckets; `dup_sim` disables exact lookup and drops titles with cosine >= it."""
+    idx = _index(store, frozenset(cfg.get("exclude_buckets", ())))
+    dup = cfg.get("dup_sim")
     alpha, m, p = cfg.get("alpha", 0.0), cfg.get("m", 20), cfg.get("p", 1.0)
     norms = {e.example_id: normalize(e.prompt) for e in examples if e.prompt is not None}
     damp = np.maximum(store.occurrences, 1).astype("float64") ** -alpha
-    X, W_rows, miss = idx.tm.X, {}, []
+    X, W_rows, miss, sims = idx.tm.X, {}, [], {}
     for eid, n in norms.items():
-        t = idx.tid.get(n)
+        t = None if dup is not None else idx.tid.get(n)
         if t is None:
             miss.append(eid)
         else:
@@ -98,19 +141,20 @@ def title_scores(examples, store, cfg) -> dict[str, tuple[np.ndarray, np.ndarray
                                          (np.zeros(len(idx.playlists(t)), int), idx.playlists(t))),
                                         shape=(1, X.shape[0]))
     if miss and not cfg.get("exact_only"):
-        W = idx.neighbours([norms[e] for e in miss], m, p)
+        W, best = idx.neighbours([norms[e] for e in miss], m, p, max_sim=dup, return_best=True)
         for i, eid in enumerate(miss):
             if W[i].nnz:
                 W_rows[eid] = W[i]
+                sims[eid] = best[i]
     pop = _top(store.occurrences.astype("float64"), POOL + 100)
     out, k = {}, POOL + 100
     for eid in norms:
         if eid in W_rows:
             s = np.asarray((W_rows[eid] @ X).todense()).ravel() * damp
             rows = _top(s, k)
-            out[eid] = (rows, s[rows], eid in miss)
+            out[eid] = (rows, s[rows], eid in miss, sims.get(eid, 1.0))
         else:
-            out[eid] = (pop, store.occurrences[pop].astype("float64"), None)
+            out[eid] = (pop, store.occurrences[pop].astype("float64"), None, None)
     return out
 
 

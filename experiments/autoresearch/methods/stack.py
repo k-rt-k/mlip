@@ -4,12 +4,16 @@ Seed side: warm seeds (catalog rows) run RP3beta + playlist-kNN (fuse2); cold se
 only a CLAP vector, or simulated via `cold_frac`) become CLAP-neighbour proxies (cold.bridge_knn).
 Prompt side: title signal when the normalised title matches exactly or by TF-IDF >= `title_min_sim`,
 else the CLAP fallback (`fallback`: adapter | pop_rerank | learned). Both: weighted `norm` fusion of the two lists (w5/w20 as fuse2).
+Title-out: `title_exclude_buckets` (hide hash buckets of titles), `title_dup_sim` (drop near-duplicates).
 Nested cfg: `cf` (beta, rho, K, p, v), `bridge` (bridge_b, min_occ, q, alpha, gamma), `title`
 (title_clap options), `fallback_opts`; top level: norm, cand_k, bridge_w, k_out.
 Branch counts are printed per call as `stack-branches {...}`.
 """
+import json
+
 import numpy as np
 
+from autoresearch.paths import data_path
 from experiments.autoresearch.methods import adapter, cold, fallback_rerank, pop, title as T
 from experiments.autoresearch.methods.baselines import K_OUT, distinct_rows, out_len, seed_rows
 from experiments.autoresearch.methods.cf import _ordered_seeds, pknn_scores, rp3_scores
@@ -79,19 +83,19 @@ def _seed_total(e, part, prox, store, cfg, how, total):
 
 def title_match_kind(examples, store, cfg) -> dict[str, str]:
     """Per example with a prompt: 'exact', 'tfidf' (best char n-gram cosine >= title_min_sim) or 'none'."""
-    idx, thr, out = T._index(store), cfg.get("title_min_sim", 0.5), {}
+    idx = T._index(store, frozenset(cfg.get("title_exclude_buckets", ())))
+    dup, thr, out = cfg.get("title_dup_sim"), cfg.get("title_min_sim", 0.5), {}
     miss = []
     for e in examples:
         if e.prompt is None:
             continue
         n = T.normalize(e.prompt)
-        if n in idx.tid:
+        if dup is None and n in idx.tid:
             out[e.example_id] = "exact"
         else:
             miss.append((e.example_id, n))
     if miss:
-        vec, M = idx.tfidf()
-        best = (vec.transform([n for _, n in miss]) @ M.T).max(axis=1).toarray().ravel()
+        best = idx.best_sim([n for _, n in miss], max_sim=dup)
         for (eid, _), b in zip(miss, best):
             out[eid] = "tfidf" if b >= thr and b > 0 else "none"
     return out
@@ -120,7 +124,35 @@ def _fallback(cfg):
 
 def _title_cfg(cfg):
     return {"lam": 0.95, "template": "raw", "m": 20, "p": 1.0, "alpha": 0.0, **cfg.get("title", {}),
-            "k_out": cfg.get("k_out", K_OUT)}
+            "k_out": cfg.get("k_out", K_OUT), "exclude_buckets": cfg.get("title_exclude_buckets", []),
+            "dup_sim": cfg.get("title_dup_sim")}
+
+
+def _fallback_adapter_ckpt(cfg):
+    """Adapter checkpoint behind the fallback, or None (pop_rerank has none)."""
+    kind, opts = cfg.get("fallback", "adapter"), cfg.get("fallback_opts", {})
+    if kind == "adapter":
+        return opts.get("checkpoint", ADAPTER_CKPT)
+    if kind == "learned":
+        meta = json.loads((data_path(opts["checkpoint"]) / "meta.json").read_text())
+        return meta["adapter_checkpoint"]
+    return None
+
+
+def _title_out_guard(store, cfg):
+    """Title-out: checkpoints must exclude the same buckets; log and verify no excluded title is reachable."""
+    ex = sorted(cfg.get("title_exclude_buckets", ()))
+    if not ex:
+        return
+    for ck in (_fallback_adapter_ckpt(cfg), cfg.get("title", {}).get("adapter_checkpoint")):
+        if ck:
+            adapter.check_excludes(ck, ex)
+    idx = T._index(store, frozenset(ex))
+    info = {"exclude": ex, "n_excluded": idx.n_excluded, "reachable_excluded": idx.reachable_excluded(),
+            "dup_sim": cfg.get("title_dup_sim")}
+    print("title-out", info)
+    if info["reachable_excluded"]:
+        raise RuntimeError(f"title-out leak: {info}")
 
 
 def _prompt_lists(examples, store, cfg, ctx, kind):
@@ -146,6 +178,7 @@ def _rank_scores(n):
 
 def stack(examples, store, cfg, ctx):
     k_out, how, ck = cfg.get("k_out", K_OUT), cfg.get("norm", "max"), cfg.get("cand_k", 500)
+    _title_out_guard(store, cfg)
     kind = title_match_kind(examples, store, cfg)
     plists = _prompt_lists(examples, store, cfg, ctx, kind)
     parts = _seed_parts(examples, store, cfg, ctx)
