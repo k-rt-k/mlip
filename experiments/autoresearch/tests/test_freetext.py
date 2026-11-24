@@ -13,6 +13,8 @@ def test_parse_reply():
     assert F.parse_reply('"Give me sunny songs for the beach."\n') == "Give me sunny songs for the beach."
     assert F.parse_reply("\n  Calm tracks for sleeping\nextra line") == "Calm tracks for sleeping"
     assert F.parse_reply("SKIP") is None and F.parse_reply("skip.") is None
+    assert F.parse_reply("SKIP - just a name") is None and F.parse_reply("SKIP: no intent") is None
+    assert F.parse_reply("Skipping songs") == "Skipping songs"
     assert F.parse_reply("") is None and F.parse_reply(None) is None
     assert F.parse_reply("word " * 41) is None
 
@@ -57,3 +59,16 @@ def test_split_titles_prefers_meta_title(tmp_path, monkeypatch):
         {"example_id": "c", "prompt": None, "meta": {}}]))
     monkeypatch.setattr(compare, "_split_path", lambda split: p)
     assert compare.split_titles("x") == {"a": "chill", "b": "rock"}
+
+
+def test_load_cache_skips_truncated_line(tmp_path):
+    p = tmp_path / "c.jsonl"
+    p.write_text('{"title": "chill", "request": "Mellow songs"}\n{"title": "ro', encoding="utf-8")
+    assert list(F.load_cache(p)) == ["chill"]
+
+
+def test_main_refuses_held_out_and_in_place():
+    import pytest
+    for argv in (["--source", "mpd-test"], ["--out", "ytm-test"], ["--source", "mpd-dev", "--out", "mpd-dev"]):
+        with pytest.raises(SystemExit):
+            F.main(argv)

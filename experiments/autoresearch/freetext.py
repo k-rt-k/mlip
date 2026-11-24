@@ -14,10 +14,10 @@ import json
 from pathlib import Path
 
 from autoresearch.paths import data_path
+from evaluation.run import HELD_OUT
 from experiments.autoresearch.methods.title import normalize
 
 PROMPT_VERSION = "v1"
-HELD_OUT = ("mpd-test", "ytm-test")
 URL = "http://127.0.0.1:8080/v1/chat/completions"
 SYSTEM = "You write the message a person would type into a music app to ask for a playlist."
 USER = '''A listener made a playlist titled: "{title}"
@@ -41,7 +41,7 @@ def parse_reply(text: str) -> str | None:
     if not lines:
         return None
     req = lines[0].strip().strip('"\'“”').strip()
-    if not req or req.upper().rstrip(".") == "SKIP" or len(req.split()) > MAX_WORDS:
+    if not req or req.split()[0].upper().strip(".:-,") == "SKIP" or len(req.split()) > MAX_WORDS:
         return None
     return req
 
@@ -53,14 +53,24 @@ def verbatim(title: str, request: str) -> bool:
 
 
 def cache_path(model: str) -> Path:
+    """Keyed by prompt version and the `--model` label (llama-server ignores the payload model name):
+    bump PROMPT_VERSION when the prompt text changes and use a new label for new weights."""
     return data_path("freetext", f"rewrites-{PROMPT_VERSION}-{model}.jsonl")
 
 
 def load_cache(path: Path) -> dict:
     if not path.exists():
         return {}
-    rows = (json.loads(ln) for ln in path.read_text().splitlines() if ln.strip())
-    return {r["title"]: r for r in rows}
+    out = {}
+    for ln in path.read_text(encoding="utf-8").splitlines():
+        try:
+            r = json.loads(ln) if ln.strip() else None
+        except json.JSONDecodeError:   # truncated last line after a crash: regenerate that title
+            print(f"warning: skipping unreadable cache line in {path}")
+            continue
+        if r:
+            out[r["title"]] = r
+    return out
 
 
 def rewrite_titles(titles, complete, path: Path) -> dict:
@@ -68,7 +78,7 @@ def rewrite_titles(titles, complete, path: Path) -> dict:
     appends each result to the cache file as it arrives."""
     cache = load_cache(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as f:
+    with path.open("a", encoding="utf-8") as f:
         for t in titles:
             if t in cache:
                 continue
@@ -119,15 +129,17 @@ def main(argv=None):
     ap.add_argument("--model", default="gemma", help="local-llm model name (also the cache key)")
     ap.add_argument("--url", default=URL)
     a = ap.parse_args(argv)
-    if a.source in HELD_OUT or a.out in HELD_OUT:
-        raise SystemExit(f"refusing held-out split {a.source}/{a.out}")
+    if a.source in HELD_OUT or a.out in HELD_OUT or a.source == a.out:
+        raise SystemExit(f"refusing --source {a.source} / --out {a.out} (held-out or identical)")
     src = data_path("splits", "v1", f"{a.source}.jsonl")
-    rows = [json.loads(ln) for ln in src.read_text().splitlines() if ln.strip()]
+    rows = [json.loads(ln) for ln in src.read_text(encoding="utf-8").splitlines() if ln.strip()]
     titles = sorted({r.get("meta", {}).get("title") or r["prompt"] for r in rows if r.get("prompt") is not None})
     rewrites = rewrite_titles(titles, _llm(a.model, a.url), cache_path(a.model))
     out_rows = make_examples(rows, rewrites, a.out)
     dst = data_path("splits", "v1", f"{a.out}.jsonl")
-    dst.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out_rows))
+    tmp = dst.with_suffix(".tmp")
+    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out_rows), encoding="utf-8")
+    tmp.replace(dst)
     print(json.dumps(summary(rewrites, len(rows), len(out_rows))))
     print(f"wrote {dst}")
 
