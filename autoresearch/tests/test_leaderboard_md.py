@@ -69,3 +69,10 @@ def test_full_plus_pool_rows_marked_answer_enriched():
     out = md.render(rows, current=CURRENT)
     assert out.count("| full+pool (answer-enriched catalog) |") == 2
     assert "upper bound" in out
+
+
+def test_warns_when_catalog_hash_unavailable_for_catalog_with_rows():
+    import pytest
+    with pytest.warns(UserWarning, match="catalog_hash"):
+        out = md.render([_row("x", 0.1, catalog="full+pool")], current=lambda s, c: ("s", None))
+    assert "| x |" not in out

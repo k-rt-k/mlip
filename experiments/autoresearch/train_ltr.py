@@ -39,8 +39,11 @@ def eligible_rows(tr, min_len, order="first", title_buckets=None) -> np.ndarray:
     """Train rows long enough with a usable title; with `title_buckets`, only titles in those buckets."""
     titles = tr.idx.tm.titles
     ok = np.flatnonzero(tr.X.getnnz(axis=1) >= (min_len if order == "random" else 25))
-    return np.array([r for r in ok if _title_ok(titles[r])
-                     and (title_buckets is None or in_buckets(titles[r], title_buckets))])
+    rows = np.array([r for r in ok if _title_ok(titles[r])
+                     and (title_buckets is None or in_buckets(titles[r], title_buckets))], dtype=np.int64)
+    if not len(rows):
+        raise ValueError(f"no eligible train playlists (min_len={min_len}, order={order}, title_buckets={title_buckets})")
+    return rows
 
 
 def cap_per_title(rows, titles, cap, seed) -> np.ndarray:

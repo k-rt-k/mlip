@@ -83,7 +83,7 @@ def _fallback_rerank(examples, store, cfg, ctx):
         m = r >= 0
         if not m.any():
             continue
-        rows, _, z, sim, a_rank = candidates(s[m], r[m], store, occ, opt["beta"], int(m.sum()))
+        rows, _, z, sim, a_rank = candidates(s[m], r[m], occ, opt["beta"], int(m.sum()))
         n = min(opt["cand"], len(rows))
         F = features(tr, store, t, rows[:n], z[:n], sim[:n], a_rank[:n], beta=opt["beta"], drop=None,
                      artist_top=opt["artist_top"], coh_top=opt["coh_top"])

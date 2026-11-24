@@ -16,7 +16,8 @@ import json
 import sys
 
 from autoresearch.paths import data_path
-from evaluation.scoring import paired_delta
+from autoresearch.provenance import file_hash
+from evaluation.scoring import aggregate, paired_delta
 from experiments.autoresearch.title_buckets import in_buckets, parse_buckets
 
 METRICS = ("precision@5", "hit_rate@5", "ndcg@5", "recall@50")
@@ -97,22 +98,26 @@ def render(res: dict) -> str:
     return "\n".join(lines)
 
 
+def _split_path(split: str):
+    return data_path("splits", "v1", f"{split}.jsonl")
+
+
 def split_titles(split: str) -> dict:
     """{example_id: prompt} for a split file; examples with a null prompt are omitted."""
-    path = data_path("splits", "v1", f"{split}.jsonl")
+    path = _split_path(split)
     rows = (json.loads(line) for line in path.read_text().splitlines() if line.strip())
     return {r["example_id"]: r["prompt"] for r in rows if r.get("prompt") is not None}
 
 
-def slice_runs(a: dict, b: dict, buckets, titles: dict) -> tuple:
-    """Copies of a and b keeping only examples whose title is in buckets; pop_median@5 recomputed on the slice."""
+def slice_runs(a: dict, b: dict, buckets, titles: dict, n_boot=1000) -> tuple:
+    """Copies of a and b keeping only examples whose title is in buckets; metrics.aggregate recomputed on the slice."""
     out = []
     for run in (a, b):
         r = copy.deepcopy(run)
         r["per_example"] = {e: v for e, v in run["per_example"].items()
                             if e in titles and in_buckets(titles[e], buckets)}
-        pops = [v[POP] for v in r["per_example"].values() if v.get(POP) is not None]
-        r["metrics"]["aggregate"]["overall"].setdefault(POP, {})["mean"] = sum(pops) / len(pops) if pops else None
+        r["metrics"]["aggregate"] = (aggregate(r["per_example"], n_boot=n_boot, group_key="group")
+                                     if r["per_example"] else {"overall": {POP: {"mean": None}}})
         out.append(r)
     return out[0], out[1]
 
@@ -127,7 +132,11 @@ def main(argv=None) -> int:
     try:
         ra, rb = load_run(a.run_a), load_run(a.run_b)
         if a.title_buckets is not None:
-            ra, rb = slice_runs(ra, rb, a.title_buckets, split_titles(ra["config"]["split"]))
+            check_comparable(ra, rb)
+            split = ra["config"]["split"]
+            if file_hash(_split_path(split)) != ra["metrics"]["split_hash"]:
+                raise Incomparable(f"split file {split} changed since the runs (split_hash mismatch)")
+            ra, rb = slice_runs(ra, rb, a.title_buckets, split_titles(split), n_boot=a.n_boot)
             kept = ra["per_example"]
             print(f"slice: title buckets {{{', '.join(map(str, sorted(a.title_buckets)))}}}: "
                   f"{len({v['group'] for v in kept.values()})} playlists, {len(kept)} examples kept")

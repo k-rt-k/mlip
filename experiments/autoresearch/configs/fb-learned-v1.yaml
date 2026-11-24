@@ -1,4 +1,4 @@
-# learned fallback reranker v1 over adapter A + popularity (beta 8); CHECKPOINT_TBD is filled by the controller after training; compare on H slice (--title-buckets 0,1)
+# learned fallback reranker v1 over adapter A + popularity (beta 8); superseded by fb-learned-v1-tv (playlist-level validation memorises titles); compare on H slice (--title-buckets 0,1)
 name: fb-learned-v1
 method: experiments.autoresearch.methods.fallback_rerank:fallback_rerank
 split: mpd-dev

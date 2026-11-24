@@ -57,7 +57,7 @@ def test_candidates_match_pop_rerank(store):
     sims, rows = _search(store, store.vectors[2])
     full_rows, full_score = pop._rerank(sims.astype("float64"), rows, store, 8.0)
     for cand in (3, 8):
-        r, base, z, sim, a_rank = ff.candidates(sims, rows, store, store.occurrences, beta=8.0, cand=cand)
+        r, base, z, sim, a_rank = ff.candidates(sims, rows, store.occurrences, beta=8.0, cand=cand)
         np.testing.assert_array_equal(r, full_rows[:cand])
         np.testing.assert_allclose(base, full_score[:cand])
         where = {int(x): i for i, x in enumerate(rows)}
@@ -69,14 +69,14 @@ def test_candidates_match_pop_rerank(store):
 def test_candidates_ties_to_lower_row(store):
     sims = np.zeros(4, "float32")
     occ = np.zeros(N_TRACKS)
-    r, *_ = ff.candidates(sims, np.array([5, 3, 7, 1]), store, occ, cand=4)
+    r, *_ = ff.candidates(sims, np.array([5, 3, 7, 1]), occ, cand=4)
     np.testing.assert_array_equal(r, [1, 3, 5, 7])
 
 
 def _pipeline(tr, store, q, text, drop, cand=5, **kw):
     sims, rows = _search(store, q)
     occ = ff.occ_vector(tr, drop)
-    r, base, z, sim, a_rank = ff.candidates(sims, rows, store, occ, beta=8.0, cand=cand)
+    r, base, z, sim, a_rank = ff.candidates(sims, rows, occ, beta=8.0, cand=cand)
     F = ff.features(tr, store, text, r, z, sim, a_rank, beta=8.0, drop=drop, **kw)
     return r, base, F
 
@@ -139,7 +139,7 @@ def test_artist_features_hand_check(monkeypatch, store):
 def test_simple_columns(monkeypatch, store):
     tr = _train(monkeypatch, PLAYLISTS, store)
     sims, rows = _search(store, store.vectors[1])
-    r, base, z, sim, a_rank = ff.candidates(sims, rows, store, ff.occ_vector(tr), cand=6)
+    r, base, z, sim, a_rank = ff.candidates(sims, rows, ff.occ_vector(tr), cand=6)
     text = store.vectors[4]
     F = ff.features(tr, store, text, r, z, sim, a_rank)
     assert F.shape == (6, len(ff.FEATURES)) and F.dtype == np.float32
@@ -182,6 +182,14 @@ def test_eligible_rows_title_bucket_filter():
     assert {r for r in base if tb.bucket(titles[r]) in tb.RERANK} == set(keep)
 
 
+def test_eligible_rows_int64_and_empty_raises():
+    titles = [f"playlist {i}" for i in range(5)]
+    tr = _fake_tr(titles, [30] * 5)
+    assert train_ltr.eligible_rows(tr, 30, "first").dtype == np.int64
+    with pytest.raises(ValueError, match="no eligible"):
+        train_ltr.eligible_rows(tr, 30, "first", title_buckets=frozenset())
+
+
 def test_group_playlists_and_example_index():
     from experiments.autoresearch import train_fallback_rerank as tfr
     exs = [(4, 5, [], "a", frozenset()), (4, 20, [], "a", frozenset()), (9, 5, [], "b", frozenset())]
@@ -219,7 +227,7 @@ def test_serving_path_uses_matrix_counts(monkeypatch, store):
     score and candidates arrive in base order (store.occurrences is not used)."""
     tr = _train(monkeypatch, PLAYLISTS, store)
     sims, rows = _search(store, store.vectors[5])
-    r, base, z, sim, a_rank = ff.candidates(sims, rows, store, ff.occ_vector(tr), cand=6)
+    r, base, z, sim, a_rank = ff.candidates(sims, rows, ff.occ_vector(tr), cand=6)
     F = ff.features(tr, store, store.vectors[5], r, z, sim, a_rank, drop=None)
     np.testing.assert_allclose(_col(F, "base"), base, rtol=1e-6)
     np.testing.assert_array_equal(_col(F, "base_rank"), np.arange(6))

@@ -39,7 +39,7 @@ def _order(score, rows) -> np.ndarray:
     return np.lexsort((rows, -score))
 
 
-def candidates(sims, rows, store, occ, beta=8.0, cand=1000):
+def candidates(sims, rows, occ, beta=8.0, cand=1000):
     """Top `cand` of one adapter search result under the fixed fallback score.
 
     sims, rows: the full search list (rows >= 0); occ: per-catalog-row counts (`occ_vector(tr)` at

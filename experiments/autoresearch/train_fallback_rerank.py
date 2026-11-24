@@ -60,7 +60,7 @@ def search_candidates(store, tr, pls, fcfg, batch=256):
             sc, rows = ctx.ranker.search(adapter.apply_adapter(ad, texts[lo:lo + batch]), k)
             for (r, _, _), s, rr in zip(pls[lo:lo + batch], sc, rows):
                 m = rr >= 0
-                cands.append(candidates(s[m], rr[m], store, occ_vector(tr, r), fcfg["beta"], fcfg["cand"]))
+                cands.append(candidates(s[m], rr[m], occ_vector(tr, r), fcfg["beta"], fcfg["cand"]))
     return texts, cands
 
 

@@ -8,6 +8,7 @@ without a catalog_hash are stale). `full+pool` rows are marked answer-enriched (
 eval songs, so they are an upper bound). Test touches = distinct run ids in test_touches.jsonl or rows.
 """
 import argparse
+import warnings
 from functools import cache
 from pathlib import Path
 
@@ -80,6 +81,8 @@ def render(rows, touches=(), current=current_hashes) -> str:
     dirty = [r for r in rows if r.get("dirty")]
     clean = [r for r in rows if not r.get("dirty")]
     fresh = [r for r in clean if _is_current(r, current)]
+    for cat in sorted({r["catalog"] for r in clean if current(r["split"], r["catalog"])[1] is None}):
+        warnings.warn(f"catalog_hash({cat!r}) is None: its rows are marked stale (missing catalog input files?)")
     n_touch = len({t.get("run_id") or f"{t.get('name')}@{t.get('time')}" for t in touches}
                   | {r["run_id"] for r in rows if r["test_touch"]})
     return "\n".join([

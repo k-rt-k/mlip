@@ -15,13 +15,16 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   gradient-boosted trees over the top 1000 fixed-score candidates (adapter/CLAP similarity, popularity,
   artist, co-occurrence coherence; all leave-own-playlist-out), trained on bucket 2,3 titles.
 - **Result (P@5, held-out titles).** Fixed re-rank with adapter A .051, most-popular .051, CLAP + re-rank
-  .037, shipped adapter (trained on these titles) .066. Best learned variant (regularised) -0.004
+  .037, shipped adapter (trained on these titles) .066. Main regularised variant -0.004
   [-0.012, +0.005] vs the fixed re-rank; default trees -0.015 [-0.023, -0.006] (memorised training titles:
-  +0.025 on them); ablations (no adapter / coherence / artist) within +-0.005, none significant. No learned
+  +0.025 on them); ablations (no adapter / coherence / artist) -0.002 to -0.004, none significant. No learned
   reranker beats the fixed re-rank on unseen titles, where the fallback ties showing the most popular
-  songs. Only ~9% of hidden songs are in the top 1000 candidates, which caps any reranker.
-- **Implication.** The shipped adapter's MPD gain over CLAP is partly title familiarity; improving the
-  fallback needs better candidates (recall), not reordering. No held-out test split was touched.
+  songs.
+- **Implication.** Hidden songs are sparse in the candidates (~9% of them in the top 1000, about 8 per
+  request), but an oracle reorder of the top 1000 would reach P@5 ~0.5. The gap is in the ranking signal,
+  and prompt-only features of this kind did not close it on unseen titles. The shipped adapter's MPD gain
+  over CLAP partly reflects having trained on these titles (adapter A also saw ~37% fewer distinct titles:
+  9,701 vs 15,318). No held-out test split was touched.
 - **Artifacts.** Branch `ar/fallback-rerank`; `experiments/autoresearch/{title_buckets.py,train_fallback_rerank.py,methods/fallback_features.py,methods/fallback_rerank.py}`;
   stack option `fallback: learned`; configs `experiments/autoresearch/configs/fb-*.yaml`; checkpoints in
   `$MLIP_DATA/autoresearch/checkpoints/` (adapter-1ce3b88da806, fallback-rerank-*).

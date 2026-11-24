@@ -32,7 +32,10 @@ def test_slice_keeps_only_bucket_ids_and_recomputes_pop():
     assert set(sa["per_example"]) == set(sb["per_example"]) == {"e1", "e2", "e3", "e4"}
     assert sa["metrics"]["aggregate"]["overall"]["pop_median@5"]["mean"] == pytest.approx(11.5)
     assert sb["metrics"]["aggregate"]["overall"]["pop_median@5"]["mean"] == pytest.approx(21.5)
-    assert sa["metrics"]["aggregate"]["overall"]["precision@5"] == {"mean": 0.1}
+    ov = sa["metrics"]["aggregate"]["overall"]
+    assert ov["precision@5"]["mean"] == pytest.approx(0.115)  # recomputed from kept examples (0.1 + .01*i, i=0..3)
+    assert ov["precision@5"]["lo"] is not None
+    assert "n_seeds=5" in sa["metrics"]["aggregate"] and "n_seeds=20" in sa["metrics"]["aggregate"]
     assert sa["run_id"] == "a" and sa["config"] == a["config"]
     assert a == a0  # inputs untouched
 
@@ -59,9 +62,15 @@ def test_split_titles_omits_null_prompts(tmp_path, monkeypatch):
     assert cmp.split_titles("dev") == {"x": "a"}
 
 
+def _wire(monkeypatch, runs, split_hash="s"):
+    monkeypatch.setattr(cmp, "load_run", lambda rid: runs[rid])
+    monkeypatch.setattr(cmp, "file_hash", lambda p: split_hash)
+    monkeypatch.setattr(cmp, "_split_path", lambda split: split)
+
+
 def test_cli_title_buckets(monkeypatch, capsys):
     runs = {"a": _run("a", 0.1, 10.0), "b": _run("b", 0.3, 20.0)}
-    monkeypatch.setattr(cmp, "load_run", lambda rid: runs[rid])
+    _wire(monkeypatch, runs)
     monkeypatch.setattr(cmp, "split_titles", lambda split: _titles())
     rc = cmp.main(["a", "b", "--n-boot", "50", "--title-buckets", "0,1"])
     out = capsys.readouterr().out
@@ -73,4 +82,23 @@ def test_cli_without_flag_has_no_slice_header(monkeypatch, capsys):
     runs = {"a": _run("a", 0.1, 10.0), "b": _run("b", 0.3, 20.0)}
     monkeypatch.setattr(cmp, "load_run", lambda rid: runs[rid])
     cmp.main(["a", "b", "--n-boot", "50"])
+    assert "slice:" not in capsys.readouterr().out
+
+
+def test_cli_title_buckets_refuses_changed_split_before_header(monkeypatch, capsys):
+    runs = {"a": _run("a", 0.1, 10.0), "b": _run("b", 0.3, 20.0)}
+    _wire(monkeypatch, runs, split_hash="other")
+    monkeypatch.setattr(cmp, "split_titles", lambda split: _titles())
+    with pytest.raises(SystemExit) as e:
+        cmp.main(["a", "b", "--title-buckets", "0,1"])
+    assert "split_hash mismatch" in str(e.value) and "slice:" not in capsys.readouterr().out
+
+
+def test_cli_incomparable_pair_prints_no_slice_header(monkeypatch, capsys):
+    runs = {"a": _run("a", 0.1, 10.0), "b": _run("b", 0.3, 20.0)}
+    runs["b"]["metrics"]["catalog_hash"] = "zzz"
+    _wire(monkeypatch, runs)
+    monkeypatch.setattr(cmp, "split_titles", lambda split: _titles())
+    with pytest.raises(SystemExit):
+        cmp.main(["a", "b", "--title-buckets", "0,1"])
     assert "slice:" not in capsys.readouterr().out

@@ -96,7 +96,7 @@ def _base_order(store):
     """Fixed-score order of the full search (what the fallback would return without the model)."""
     tr = lf.train_data(store)
     s, r = Ctx(store).ranker.search(store.vectors[:1], N)
-    return [int(x) for x in ff.candidates(s[0], r[0], store, ff.occ_vector(tr), 8.0, N)[0]]
+    return [int(x) for x in ff.candidates(s[0], r[0], ff.occ_vector(tr), 8.0, N)[0]]
 
 
 def test_output_length_seeds_dupes_deterministic(env):
