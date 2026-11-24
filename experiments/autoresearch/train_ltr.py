@@ -27,22 +27,31 @@ from evaluation.train_matrix import STAMP_KEYS, _ids_sha, cache_stamp, check_tra
 from experiments.autoresearch.methods.baselines import centroid
 from experiments.autoresearch.methods.ltr_features import (
     DEFAULTS, FEATURE_SETS, FEATURES, MODE_SOURCES, add_relative, example_features, train_data)
+from experiments.autoresearch.title_buckets import in_buckets
 
 MODES = ("seeds", "both", "prompt")
 _G: dict = {}   # fork-shared state for feature workers
 
 
 # moved to evaluation.train_matrix (serving preloads them); re-exported for existing importers
-def sample_examples(tr, store, n, seed, min_len, seed_sizes, order="first"):
+def eligible_rows(tr, min_len, order="first", title_buckets=None) -> np.ndarray:
+    """Train rows long enough with a usable title; with `title_buckets`, only titles in those buckets."""
+    titles = tr.idx.tm.titles
+    ok = np.flatnonzero(tr.X.getnnz(axis=1) >= (min_len if order == "random" else 25))
+    return np.array([r for r in ok if _title_ok(titles[r])
+                     and (title_buckets is None or in_buckets(titles[r], title_buckets))])
+
+
+def sample_examples(tr, store, n, seed, min_len, seed_sizes, order="first", title_buckets=None):
     """[(row, n_seeds, seed rows, title, hidden keys)] for n sampled eligible train rows.
 
     order="first": one pass of `iter_train_playlists` and `mpd_split._examples`, so seeds are the
     first n covered tracks exactly as in mpd-dev (one example per seed size). order="random": a
-    random n_seeds of the matrix row (row order is not kept), one seed size per playlist."""
+    random n_seeds of the matrix row (row order is not kept), one seed size per playlist.
+    title_buckets: sample only rows whose title is in these buckets (None: all, as before)."""
     rng = np.random.default_rng(seed)
     titles = tr.idx.tm.titles
-    ok = np.flatnonzero(tr.X.getnnz(axis=1) >= (min_len if order == "random" else 25))
-    ok = np.array([r for r in ok if _title_ok(titles[r])])
+    ok = eligible_rows(tr, min_len, order, title_buckets)
     rows = np.sort(rng.choice(ok, min(n, len(ok)), replace=False))
     out = []
     if order == "random":
