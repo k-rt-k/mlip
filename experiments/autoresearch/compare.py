@@ -1,20 +1,23 @@
 """Paired comparison of two runs on the same examples, plus the merge rule.
 
-CLI: python -m experiments.autoresearch.compare <run_a> <run_b> [--n-boot 1000]
+CLI: python -m experiments.autoresearch.compare <run_a> <run_b> [--n-boot 1000] [--title-buckets 0,1]
 run_a is the current best, run_b the candidate; every delta is b - a with a paired group-bootstrap
 95% CI (playlist groups), overall and per n_seeds slice. Refuses (exit message) when the runs differ
 in split, catalog, mode, split_hash or catalog_hash, or either is dirty. Exit 0 = MERGE, 1 = NO-MERGE.
+--title-buckets restricts both runs to examples whose prompt title hashes into those buckets.
 
 Merge rule (identical in docs/AUTORESEARCH.md): MERGE iff
   1. the overall paired-bootstrap 95% CI lower bound of delta precision@5 (b - a) is > 0, and
   2. b's overall pop_median@5 is at most 20% below a's: (b - a) / a >= -0.20 (no check when a <= 0).
 """
 import argparse
+import copy
 import json
 import sys
 
 from autoresearch.paths import data_path
 from evaluation.scoring import paired_delta
+from experiments.autoresearch.title_buckets import in_buckets, parse_buckets
 
 METRICS = ("precision@5", "hit_rate@5", "ndcg@5", "recall@50")
 PRIMARY = "precision@5"
@@ -94,14 +97,41 @@ def render(res: dict) -> str:
     return "\n".join(lines)
 
 
+def split_titles(split: str) -> dict:
+    """{example_id: prompt} for a split file; examples with a null prompt are omitted."""
+    path = data_path("splits", "v1", f"{split}.jsonl")
+    rows = (json.loads(line) for line in path.read_text().splitlines() if line.strip())
+    return {r["example_id"]: r["prompt"] for r in rows if r.get("prompt") is not None}
+
+
+def slice_runs(a: dict, b: dict, buckets, titles: dict) -> tuple:
+    """Copies of a and b keeping only examples whose title is in buckets; pop_median@5 recomputed on the slice."""
+    out = []
+    for run in (a, b):
+        r = copy.deepcopy(run)
+        r["per_example"] = {e: v for e, v in run["per_example"].items()
+                            if e in titles and in_buckets(titles[e], buckets)}
+        pops = [v[POP] for v in r["per_example"].values() if v.get(POP) is not None]
+        r["metrics"]["aggregate"]["overall"].setdefault(POP, {})["mean"] = sum(pops) / len(pops) if pops else None
+        out.append(r)
+    return out[0], out[1]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_a")
     ap.add_argument("run_b")
     ap.add_argument("--n-boot", type=int, default=1000)
+    ap.add_argument("--title-buckets", type=parse_buckets, default=None, help="e.g. 0,1")
     a = ap.parse_args(argv)
     try:
-        res = compare(load_run(a.run_a), load_run(a.run_b), n_boot=a.n_boot)
+        ra, rb = load_run(a.run_a), load_run(a.run_b)
+        if a.title_buckets is not None:
+            ra, rb = slice_runs(ra, rb, a.title_buckets, split_titles(ra["config"]["split"]))
+            kept = ra["per_example"]
+            print(f"slice: title buckets {{{', '.join(map(str, sorted(a.title_buckets)))}}}: "
+                  f"{len({v['group'] for v in kept.values()})} playlists, {len(kept)} examples kept")
+        res = compare(ra, rb, n_boot=a.n_boot)
     except Incomparable as err:
         sys.exit(f"compare refused: {err}")
     print(render(res))
