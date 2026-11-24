@@ -206,11 +206,12 @@ def test_fit_learns_signal_and_reports_stats():
          "ex_bucket": np.full(n_pl, 2)}
     mcfg = {"iters": 20, "lr": 0.1, "leaves": 7, "min_leaf": 5, "l2": 0.0, "neg_frac": 1.0, "seed": 0,
             "fset": "v1"}
-    _, st = tfr.fit(d, mcfg, val_frac=0.25)
-    assert st["val_examples"] == 10 and st["heldout_title_leaks"] == 0 and st["cand_recall"] == 0.5
+    titles = np.array([f"t{i}" for i in range(n_pl)], dtype=object)
+    _, st = tfr.fit(d, mcfg, titles, val_frac=0.25)
+    assert st["val_examples"] == 10 and st["n_val_titles"] == 10 and st["heldout_title_leaks"] == 0 and st["cand_recall"] == 0.5
     assert st["val_p5"] > st["val_p5_base"]
     d["ex_bucket"][0] = 1
-    assert tfr.fit(d, mcfg, val_frac=0.25)[1]["heldout_title_leaks"] == 1
+    assert tfr.fit(d, mcfg, titles, val_frac=0.25)[1]["heldout_title_leaks"] == 1
 
 
 def test_serving_path_uses_matrix_counts(monkeypatch, store):
@@ -248,3 +249,24 @@ def test_adapter_overlap(excl, allow, ok):
     st = tfr.adapter_overlap(meta, {2, 3}, allow)
     assert st["adapter_excludes_train_buckets"] == ({2, 3} <= set(excl))
     assert st["adapter_excludes_heldout"] == ({0, 1} <= set(excl))
+
+
+def test_title_split_never_shares_a_title():
+    from experiments.autoresearch import train_fallback_rerank as tfr
+    titles = np.array([f"t{i % 23}" for i in range(200)], dtype=object)
+    val = tfr.title_split(titles, 0.1, seed=0)
+    assert not set(titles[val]) & set(titles[~val])
+    assert len(set(titles[val])) == 2   # round(23 * 0.1)
+    np.testing.assert_array_equal(val, tfr.title_split(titles, 0.1, seed=0))
+    assert len(set(titles[tfr.title_split(titles, 0.01, seed=0)])) == 1   # at least one title
+
+
+def test_cap_per_title():
+    titles = ["Rock", "rock!", "ROCK", "chill", "chill", "party", "rock"]
+    rows = np.arange(len(titles))
+    keep = train_ltr.cap_per_title(rows, titles, 2, seed=0)
+    norm = [title.normalize(titles[r]) for r in keep]
+    assert norm.count("rock") == 2 and norm.count("chill") == 2 and norm.count("party") == 1
+    assert list(keep) == sorted(keep)
+    np.testing.assert_array_equal(keep, train_ltr.cap_per_title(rows, titles, 2, seed=0))
+    assert len(train_ltr.cap_per_title(rows, titles, 1, seed=0)) == 3

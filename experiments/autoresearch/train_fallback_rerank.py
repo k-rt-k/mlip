@@ -118,7 +118,8 @@ def compute_features(fcfg, workers, log=print):
     store = load_catalog("full")
     tr = train_data(store)
     exs = sample_examples(tr, store, fcfg["n"], fcfg["seed"], fcfg["min_len"], fcfg["seed_sizes"],
-                          fcfg["seed_order"], title_buckets=frozenset(fcfg["buckets"]))
+                          fcfg["seed_order"], title_buckets=frozenset(fcfg["buckets"]),
+                          per_title_cap=fcfg.get("per_title_cap"))
     leaks = sum(bucket(e[3]) in HELDOUT for e in exs)
     if leaks:
         raise RuntimeError(f"{leaks} training examples have held-out title buckets")
@@ -148,14 +149,15 @@ def compute_features(fcfg, workers, log=print):
 
 
 def build_features(fcfg, workers):
-    """Cached `compute_features` under checkpoints/fallback-feats-<hash>/ (as train_ltr.build_features)."""
+    """(features, train stamp, store): cached `compute_features` under checkpoints/fallback-feats-<hash>/ (as train_ltr.build_features)."""
     out = data_path("autoresearch", "checkpoints", f"fallback-feats-{config_hash(fcfg)}")
     if (out / "feats.npz").exists():
         print(f"features cached: {out / 'feats.npz'}", flush=True)
         stamp = json.loads((out / "config.json").read_text())["train_matrix_stamp"]
-        check_train_stamp(stamp, load_catalog("full"), str(out))
+        store = load_catalog("full")
+        check_train_stamp(stamp, store, str(out))
         with np.load(out / "feats.npz") as d:
-            return {k: d[k] for k in d.files}, stamp
+            return {k: d[k] for k in d.files}, stamp, store
     d, store = compute_features(fcfg, workers, log=lambda s: print(s, flush=True))
     stamp = train_stamp(store)
     with atomic_dir(out) as tmp:
@@ -163,7 +165,7 @@ def build_features(fcfg, workers):
         (tmp / "config.json").write_text(json.dumps({**fcfg, "train_matrix_stamp": stamp}, indent=1,
                                                     sort_keys=True))
     print(f"features saved: {out / 'feats.npz'} ({len(d['y'])} example-candidate rows)", flush=True)
-    return d, stamp
+    return d, stamp, store
 
 
 def example_index(d):
@@ -174,13 +176,30 @@ def example_index(d):
     return d["pl_start"][d["ex_pl"]][group] + within, group
 
 
-def fit(d, mcfg, val_frac=0.1):
-    """Fit on the first (1 - val_frac) of playlists; validation P@5 of the model vs the fixed order."""
+def example_titles(tr, d) -> np.ndarray:
+    """Normalised title (as the prompt) of each example's train playlist."""
+    titles = tr.idx.tm.titles
+    return np.array([normalize(titles[r]) or titles[r] for r in d["pl_row"]], dtype=object)
+
+
+def title_split(titles, val_frac, seed) -> np.ndarray:
+    """Validation mask: every example of a seeded `val_frac` of the distinct titles. Prompt-only
+    features are identical within a title, so a playlist-level split would reward memorising titles."""
+    uniq = np.unique(titles)
+    n_val = max(int(round(len(uniq) * val_frac)), 1)
+    val_titles = np.random.default_rng(seed).choice(uniq, n_val, replace=False)
+    return np.isin(titles, val_titles)
+
+
+def fit(d, mcfg, titles, val_frac=0.1):
+    """Fit on examples of non-validation titles (`title_split`); validation P@5 of the model vs the
+    fixed order on the unseen titles. `titles`: normalised title per example (`example_titles`)."""
     from sklearn.ensemble import HistGradientBoostingClassifier
     idx, group = example_index(d)
     cols = [FEATURES.index(f) for f in FEATURE_SETS[mcfg["fset"]]]
     y, keep = d["y"], d["keep"]
-    val = d["ex_pl"][group] >= int((len(d["pl_start"]) - 1) * (1 - val_frac))
+    val_ex = title_split(titles, val_frac, mcfg["seed"])
+    val = val_ex[group]
     rng = np.random.default_rng(mcfg["seed"])
     tr_mask = ~val & keep & (y | (rng.random(len(y)) < mcfg["neg_frac"]))
     model = HistGradientBoostingClassifier(
@@ -197,7 +216,7 @@ def fit(d, mcfg, val_frac=0.1):
         m = first_per_key(sc, kv, gv)
         p5[name] = precision_at5(sc[m], yv[m], gv[m])
     stats = {"train_rows": int(tr_mask.sum()), "pos_rate": float(y[~val & keep].mean()),
-             "val_examples": int(len(np.unique(group[vm]))),
+             "val_examples": int(len(np.unique(group[vm]))), "n_val_titles": int(len(np.unique(titles[val_ex]))),
              **p5,
              "cand_recall": float(d["recall"].mean()),
              "heldout_title_leaks": int(np.isin(d["ex_bucket"], sorted(HELDOUT)).sum())}
@@ -227,6 +246,8 @@ def main(argv=None):
     ap.add_argument("--neg-frac", type=float, default=0.3)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--per-title-cap", type=int, default=None,
+                    help="at most K training playlists per normalised title (sampled before --n)")
     ap.add_argument("--allow-adapter-overlap", action="store_true",
                     help="train even if the adapter saw the training buckets' titles")
     ap.add_argument("--dry-run", action="store_true", help="build features and fit in memory; write nothing")
@@ -235,9 +256,10 @@ def main(argv=None):
         raise SystemExit(f"--buckets must be non-empty and avoid the held-out buckets {sorted(HELDOUT)}")
     fcfg = {"adapter": a.adapter, "buckets": sorted(a.buckets), "n": a.n, "seed": a.seed, "min_len": 30,
             "seed_sizes": [5, 20], "seed_order": "first", "candidate_k": a.candidate_k, "beta": a.beta,
-            "cand": a.cand, "artist_top": ARTIST_TOP, "coh_top": COH_TOP, "features": FEATURES}
+            "cand": a.cand, "artist_top": ARTIST_TOP, "coh_top": COH_TOP, "features": FEATURES,
+            **({"per_title_cap": a.per_title_cap} if a.per_title_cap is not None else {})}
     mcfg = {"iters": a.iters, "lr": a.lr, "leaves": a.leaves, "min_leaf": a.min_leaf, "l2": a.l2,
-            "neg_frac": a.neg_frac, "seed": a.seed, "fset": a.fset}
+            "neg_frac": a.neg_frac, "seed": a.seed, "fset": a.fset, "val_by": "title"}
     cfg = {"features": fcfg, "model": mcfg, "features_list": FEATURE_SETS[a.fset],
            **({"allow_adapter_overlap": True} if a.allow_adapter_overlap else {})}
     out = data_path("autoresearch", "checkpoints", f"fallback-rerank-{config_hash(cfg)}")
@@ -248,14 +270,15 @@ def main(argv=None):
     git = git_state(".")
     t0 = time.time()
     if a.dry_run:
-        d, _ = compute_features(fcfg, a.workers, log=lambda s: print(s, flush=True))
+        d, store = compute_features(fcfg, a.workers, log=lambda s: print(s, flush=True))
         stamp = None
     else:
-        d, stamp = build_features(fcfg, a.workers)
+        d, stamp, store = build_features(fcfg, a.workers)
+    titles = example_titles(train_data(store), d)
     from threadpoolctl import threadpool_limits
     with threadpool_limits(a.threads):
         t1 = time.time()
-        model, stats = fit(d, mcfg)
+        model, stats = fit(d, mcfg, titles)
     stats.update(n_examples=int(len(d["ex_pl"])), n_playlists=int(len(d["pl_start"]) - 1),
                  **overlap)
     print(f"{stats} (fit {time.time() - t1:.0f}s)", flush=True)

@@ -27,6 +27,7 @@ from evaluation.train_matrix import STAMP_KEYS, _ids_sha, cache_stamp, check_tra
 from experiments.autoresearch.methods.baselines import centroid
 from experiments.autoresearch.methods.ltr_features import (
     DEFAULTS, FEATURE_SETS, FEATURES, MODE_SOURCES, add_relative, example_features, train_data)
+from experiments.autoresearch.methods.title import normalize
 from experiments.autoresearch.title_buckets import in_buckets
 
 MODES = ("seeds", "both", "prompt")
@@ -42,16 +43,32 @@ def eligible_rows(tr, min_len, order="first", title_buckets=None) -> np.ndarray:
                      and (title_buckets is None or in_buckets(titles[r], title_buckets))])
 
 
-def sample_examples(tr, store, n, seed, min_len, seed_sizes, order="first", title_buckets=None):
+def cap_per_title(rows, titles, cap, seed) -> np.ndarray:
+    """Sorted `rows` keeping at most `cap` (seeded random) per normalised title."""
+    seen: dict = {}
+    keep = []
+    for r in np.asarray(rows)[np.random.default_rng(seed).permutation(len(rows))]:
+        t = normalize(titles[r]) or titles[r]
+        if seen.get(t, 0) < cap:
+            seen[t] = seen.get(t, 0) + 1
+            keep.append(r)
+    return np.sort(np.array(keep, dtype=np.int64))
+
+
+def sample_examples(tr, store, n, seed, min_len, seed_sizes, order="first", title_buckets=None,
+                    per_title_cap=None):
     """[(row, n_seeds, seed rows, title, hidden keys)] for n sampled eligible train rows.
 
     order="first": one pass of `iter_train_playlists` and `mpd_split._examples`, so seeds are the
     first n covered tracks exactly as in mpd-dev (one example per seed size). order="random": a
     random n_seeds of the matrix row (row order is not kept), one seed size per playlist.
-    title_buckets: sample only rows whose title is in these buckets (None: all, as before)."""
+    title_buckets: sample only rows whose title is in these buckets (None: all, as before).
+    per_title_cap: keep at most this many eligible rows per normalised title before sampling n."""
     rng = np.random.default_rng(seed)
     titles = tr.idx.tm.titles
     ok = eligible_rows(tr, min_len, order, title_buckets)
+    if per_title_cap is not None:   # own RNG stream, so the uncapped sample is unchanged
+        ok = cap_per_title(ok, titles, per_title_cap, [seed, 1])
     rows = np.sort(rng.choice(ok, min(n, len(ok)), replace=False))
     out = []
     if order == "random":
