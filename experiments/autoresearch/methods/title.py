@@ -171,7 +171,7 @@ def _unit_rows(W):
 
 
 def semantic_queries(norm_titles, ctx):
-    """CLAP text vectors of normalised request titles (raw text when normalisation empties it)."""
+    """CLAP text vectors of the given request texts (callers pass `normalize(t) or t`)."""
     return ctx.text_vectors(list(norm_titles)).astype("float32")
 
 
@@ -205,7 +205,7 @@ def _neighbour_weights(idx, mode, norms, prompts, cfg, ctx):
     return _unit_rows(Wt) + _unit_rows(Wc), best
 
 
-def title_scores(examples, store, cfg, ctx=None) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+def title_scores(examples, store, cfg, ctx=None) -> dict[str, tuple]:
     """{example_id: (rows, scores, is_tfidf, sim)} best first; exact match (sim 1.0), else neighbours
     (sim = best cosine), else popular (None, None). cfg `exclude_buckets` hides title buckets;
     `dup_sim` disables exact lookup and drops titles with cosine >= it. `title_match` picks the

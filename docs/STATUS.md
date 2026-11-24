@@ -14,13 +14,13 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   stack defaults unchanged (default configs reproduce earlier predictions exactly), nothing deployed.
 - **Fair test (title-out).** Titles in hash buckets 0,1 are removed from the title index; their playlists
   stay in co-occurrence; requests with those titles (392 dev playlists) can only match other titles or
-  fall back to adapter A (trained without those titles). P@5 on those requests: current stack .123 with
-  own title, **.084 without** (-.039 [-.056, -.021]); also dropping near-copy titles .080; adapter
+  fall back to adapter A (trained without those titles). P@5 on those requests: current stack (with the adapter-A
+  fallback) .123 with own title, **.084 without** (-.039 [-.056, -.021]); also dropping near-copy titles .080; adapter
   fallback for every request .051; most-popular .051. Prompt + seeds is unchanged (.243): seeds dominate.
 - **Lower title weight did not help on this test.** Blending with raw CLAP or adapter similarity
-  (lam .7/.5/.3) collapses to obscure songs (P@5 .044 / .005 at lam .5 / .3); blending with the
+  is flat at lam .7 (.084 / .080) and collapses to obscure songs below it (raw .044 / .005 at lam .5 / .3); blending with the
   popularity-reranked fallback list loses monotonically (.072 at 0.8, .068 at 0.5, .061 at 0.3);
-  similarity-scaled weight .081/.070; CLAP-embedding title matching .055, union .075; stricter
+  similarity-scaled weight .081 (lam .95) / .068 (lam .7), .070 with the fallback blend at 0.8; CLAP-embedding title matching .055, union .075; stricter
   fuzzy threshold .083/.078. No variant passes the merge rule, so no held-out split was touched.
 - **Free-text guardrail disagrees in direction.** On 200 descriptive and 20 synthetic prompts
   (`results/autoresearch/adherence-fair-title.md`), fuzzy matching keeps one fragment of the request

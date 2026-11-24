@@ -2,7 +2,7 @@
 
 Genre agreement is CLAP-based (the audio vector's nearest genre text), so it is biased toward CLAP-heavy blends; it is a guardrail, not a selection criterion.
 
-200 descriptive prompts (seed 0, chance genre agreement 0.083), 20 synthetic prompts. First config is the overlap reference. Configs use the standard title index (no title-out); c-fb* rows come from a second invocation with the same reference. Config map: a-current = `ft-std-prompt`; b-*/c-* = `ft-out-<name>` with `title_exclude_buckets` removed.
+200 descriptive prompts (seed 0, chance genre agreement 0.083), 20 synthetic prompts. First config is the overlap reference. Configs use the standard title index (no title-out); c-fb* rows come from a second invocation with the same reference. Config map: a-current = `ft-std-prompt`; b-<name> / c-<name> = `adh-<name>` (`ft-out-<name>` without `title_exclude_buckets`). Regenerate with `python -m experiments.autoresearch.prompt_adherence --configs experiments/autoresearch/configs/ft-std-prompt.yaml experiments/autoresearch/configs/adh-<name>.yaml ... --out <file>`.
 
 | config | routes (all) | genre agr@10 | pop median@5 | artist uniq@5 | overlap@10 |
 |---|---|---|---|---|---|
