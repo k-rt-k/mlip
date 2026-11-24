@@ -1,0 +1,9 @@
+# learned fallback reranker ablation fset=no_artist, regularised HGB, title-val, adapter A, trained on title buckets 2,3
+name: fb-learned-noartist
+method: experiments.autoresearch.methods.fallback_rerank:fallback_rerank
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/fallback-rerank-5c80700b4b71
