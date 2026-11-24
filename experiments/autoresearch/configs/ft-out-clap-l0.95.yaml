@@ -1,0 +1,19 @@
+# fair-title-eval E1 (title-out H): ft-out-clap-l0.95
+name: ft-out-clap-l0.95
+method: experiments.autoresearch.methods.stack:stack
+split: mpd-dev
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+norm: max
+cand_k: 500
+title_min_sim: 0.5
+w5: 0.25
+w20: 0.1
+cf: {beta: 0.1, rho: 0, K: 2000, p: 2, v: 0.5}
+bridge: {bridge_b: 20, min_occ: 100, q: 4, alpha: 0.3, gamma: 0.5}
+fallback: adapter
+fallback_opts: {checkpoint: autoresearch/checkpoints/adapter-1ce3b88da806, candidate_k: 20000, beta: 8.0}
+title_exclude_buckets: [0, 1]
+title: {template: raw, m: 20, p: 1.0, alpha: 0.0, lam: 0.95, title_match: clap}
