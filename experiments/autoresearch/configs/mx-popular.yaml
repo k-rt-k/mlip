@@ -1,0 +1,9 @@
+# multi-aspect dev (merged MPD-dev playlist pairs), from pop-popular-prompt.yaml
+# Sanity floor: global top-popular tracks, ignores inputs
+name: mx-popular
+method: experiments.autoresearch.methods.pop:popular
+split: mpd-dev-multi
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50

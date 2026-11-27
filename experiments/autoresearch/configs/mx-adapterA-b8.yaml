@@ -1,0 +1,11 @@
+# multi-aspect dev (merged MPD-dev playlist pairs), from fb-adapterA-b8.yaml
+name: mx-adapterA-b8
+method: experiments.autoresearch.methods.adapter:adapter_text
+split: mpd-dev-multi
+mode: prompt
+catalog: full
+seed: 0
+k_out: 50
+checkpoint: autoresearch/checkpoints/adapter-1ce3b88da806
+candidate_k: 20000
+beta: 8
