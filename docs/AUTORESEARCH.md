@@ -156,6 +156,17 @@ rebuilds byte-identically without the LLM. `meta.title` keeps the source title, 
 `compare --title-buckets` and title-out (`title_exclude_buckets`) work on it. Rewrites carry one
 intent each (derived from short titles); multi-aspect requests are checked with `prompt_adherence`.
 
+## Multi-aspect dev split
+`mpd-dev-multi`: two MPD-dev playlists merged into one example. The local LLM sees only the two titles
+and writes one request for songs fitting both; ground truth is the union of both playlists' hidden songs
+(`meta.parts` keeps each side) and seeds are concatenated. Titles must be kept by the free-text rewrite,
+differ after normalisation and share no word; each playlist is used once; both titles are in title
+buckets 0,1 or both outside, so `compare --title-buckets 0,1` (all titles of an example must be in the
+buckets) with `title_exclude_buckets: [0, 1]` gives the title-out slice (177 pairs). 913 pairs, 1,826
+examples; built by `python -m experiments.autoresearch.multiaspect` from cached rewrites. Report
+`multiaspect --coverage RUN_ID` (share of examples whose top-k hits both playlists) next to P@5: a method
+serving one aspect still scores on the union.
+
 ## Dependency freeze
 Experiments must not change dependencies (`pyproject.toml`, `uv.lock`, or packages installed by hand).
 Dependency changes go through the orchestrator on `ar/main`. `rerun` refuses when the `uv.lock` at

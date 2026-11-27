@@ -6,6 +6,27 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-11-26 — Multi-aspect dev set built and scored (Kartik)
+
+- **Set.** `mpd-dev-multi`: pairs of MPD-dev playlists with unrelated titles merged into one request by
+  the local Gemma model ("new rap" + "Party Playlist" -> "Can you make me a party playlist with all the
+  newest rap songs?"); ground truth is both playlists' hidden songs. 913 pairs, 1,826 examples; 177 pairs
+  use only held-out-bucket titles for title-out scoring. The model never declined a pair, so some pairs are
+  weak ("Lift" + "music") and requests read as "A and B", not a strict intersection.
+- **Title-out slice (177 pairs, own titles hidden), P@5.** Current stack .080; most-popular .099
+  (+.020 [-.007, +.048]); adapter fallback alone .064; union matching .090 (+.010, n.s.); union +
+  looser fuzzy threshold (`title_min_sim` 0.4) .109, **+.029 [+.008, +.049], passes the merge rule**.
+  All 913 pairs: current .117, threshold 0.4 .152 (+.036 [+.024, +.047]), lower title weight -.023 /
+  -.006, CLAP-only matching -.042. Both-playlist coverage (top 50 hits both) rises .186 -> .246, so the
+  gain is not one-aspect routing. Prompt + seeds .326 / .328 (seeds dominate).
+- **Reading.** With answers checked, the looser fuzzy title matching helps multi-aspect requests; the
+  earlier objection to it came from CLAP genre agreement (`adherence-freetext.md`), a proxy without
+  ground truth. Current stack is not clearly above most-popular on held-out-title pairs. Stack defaults
+  unchanged pending a decision; held-out splits not touched.
+- **Artifacts.** Branch `ar/multiaspect-dev` (from `ar/freetext-dev`); `experiments/autoresearch/multiaspect.py`;
+  configs `mx-*.yaml`; pair cache `$MLIP_DATA/freetext/pairs-m1-gemma.jsonl`. Run `mx-out-union-ms0.4`
+  reproduces exactly.
+
 ## 2026-11-24 — Free-text dev set built and scored (Kartik)
 
 - **Set.** `mpd-dev-freetext`: each MPD-dev title rewritten by a local Gemma 4 26B model into a listener
