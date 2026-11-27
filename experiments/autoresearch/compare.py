@@ -103,21 +103,29 @@ def _split_path(split: str):
 
 
 def split_titles(split: str) -> dict:
-    """{example_id: title} for a split file: `meta.title` when present (free-text splits keep the
-    source playlist title there), else the prompt; examples with a null prompt are omitted."""
+    """{example_id: title} for a split file: `meta.titles` (tuple, multi-playlist examples) when present,
+    else `meta.title` (free-text splits keep the source playlist title there), else the prompt;
+    examples with a null prompt are omitted."""
     path = _split_path(split)
     rows = (json.loads(line) for line in path.read_text().splitlines() if line.strip())
-    return {r["example_id"]: (r.get("meta") or {}).get("title") or r["prompt"]
-            for r in rows if r.get("prompt") is not None}
+    def title(r):
+        meta = r.get("meta") or {}
+        return tuple(meta["titles"]) if meta.get("titles") else meta.get("title") or r["prompt"]
+    return {r["example_id"]: title(r) for r in rows if r.get("prompt") is not None}
+
+
+def _in(title, buckets) -> bool:
+    """A title tuple (multi-playlist example) is in the slice only when every title is."""
+    return all(in_buckets(t, buckets) for t in ((title,) if isinstance(title, str) else title))
 
 
 def slice_runs(a: dict, b: dict, buckets, titles: dict, n_boot=1000) -> tuple:
-    """Copies of a and b keeping only examples whose title is in buckets; metrics.aggregate recomputed on the slice."""
+    """Copies of a and b keeping only examples whose title(s) are all in buckets; metrics.aggregate recomputed on the slice."""
     out = []
     for run in (a, b):
         r = copy.deepcopy(run)
         r["per_example"] = {e: v for e, v in run["per_example"].items()
-                            if e in titles and in_buckets(titles[e], buckets)}
+                            if e in titles and _in(titles[e], buckets)}
         r["metrics"]["aggregate"] = (aggregate(r["per_example"], n_boot=n_boot, group_key="group")
                                      if r["per_example"] else {"overall": {POP: {"mean": None}}})
         out.append(r)

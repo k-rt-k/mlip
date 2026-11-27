@@ -73,17 +73,18 @@ def load_cache(path: Path) -> dict:
     return out
 
 
-def rewrite_titles(titles, complete, path: Path) -> dict:
-    """{title: request or None}; calls `complete(messages) -> raw text` only for uncached titles and
-    appends each result to the cache file as it arrives."""
+def rewrite_titles(titles, complete, path: Path, messages=build_messages, version=PROMPT_VERSION) -> dict:
+    """{title: request or None}; calls `complete(messages(title)) -> raw text` only for uncached titles
+    and appends each result to the cache file as it arrives. `messages`/`version` let other builders
+    (e.g. `multiaspect`) reuse the cache with their own prompt and string keys."""
     cache = load_cache(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         for t in titles:
             if t in cache:
                 continue
-            raw = complete(build_messages(t))
-            cache[t] = {"title": t, "raw": raw, "request": parse_reply(raw), "version": PROMPT_VERSION}
+            raw = complete(messages(t))
+            cache[t] = {"title": t, "raw": raw, "request": parse_reply(raw), "version": version}
             f.write(json.dumps(cache[t], ensure_ascii=False) + "\n")
             f.flush()
     return {t: cache[t]["request"] for t in titles}
