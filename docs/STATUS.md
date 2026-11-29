@@ -6,6 +6,18 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-11-29 — Single-screen per-turn A/B study setup (Kartik)
+
+- **Ready on branch `feat/single-ab`** (from `feat/stack-arm`, not deployed): Playlist Lab setup
+  `single` shows one suggestion list; each round's recommender is drawn independently (default equal
+  weights over treatment and controls, tunable with `MLIP_STUDY_ARM_WEIGHTS`), stored per round with
+  its weights. If the drawn arm shows nothing, another arm fills the screen and the round is counted
+  as a fallback, never compared. `evaluation_app.results` reports per-turn designs (treatment keep rate
+  minus control keep rate per participant) separately from paired ones. Switch on with
+  `MLIP_STUDY_SETUP=single` (`docs/AWS_OPERATIONS.md` §8).
+- **Limitation:** rounds share one playlist, so kept songs from earlier rounds shape later rounds of
+  either arm; the final rating cannot be attributed to an arm.
+
 ## 2026-11-22 — Autoresearch loop and temporal shift study (Kartik)
 
 - **Harness (ready).** One-command, reproducible scoring on the full 1.03M-track
