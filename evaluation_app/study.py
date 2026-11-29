@@ -1,4 +1,9 @@
-"""Local SQLite state for a pilot that does not retain raw prompts or searches."""
+"""Local SQLite state for a pilot that does not retain raw prompts or searches.
+
+Setups: ``paired`` (two panels per round, control and sides drawn per session), ``manual`` (one chosen
+arm) and ``single`` (one panel per round; each round's arm is drawn independently by an
+``assignment.Assignment`` and stored with its weights in ``rounds.arm`` / ``rounds.assignment``).
+"""
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -7,11 +12,12 @@ from pathlib import Path
 from secrets import choice, token_urlsafe
 import sqlite3
 
+from .assignment import Assignment
 from .results import TREATMENTS
 
 
 ARMS = ("retrieval", "llm", "playlist_search", "stack")
-SETUPS = ("paired", "manual")
+SETUPS = ("paired", "manual", "single")
 MAX_PLAYLIST = 100
 
 SCHEMA = """
@@ -28,7 +34,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS playlist_video ON playlist(session_id, json_ex
 CREATE TABLE IF NOT EXISTS rounds (
     id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
     started_at TEXT NOT NULL, mode TEXT NOT NULL, seed_count INTEGER NOT NULL,
-    eligible_seed_count INTEGER, status TEXT NOT NULL
+    eligible_seed_count INTEGER, status TEXT NOT NULL, arm TEXT, assignment TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_pending_round ON rounds(session_id)
     WHERE status = 'pending';
@@ -68,7 +74,7 @@ def as_json(value):
 
 
 class Study:
-    def __init__(self, path, *, treatment="stack", controls=("retrieval",)):
+    def __init__(self, path, *, treatment="stack", controls=("retrieval",), assignment=None, rng=None):
         controls = tuple(controls)
         if (treatment not in ARMS or not controls or treatment in controls
                 or not set(controls) <= set(ARMS) or len(set(controls)) != len(controls)):
@@ -77,11 +83,19 @@ class Study:
         if treatment not in TREATMENTS or (treatment == "retrieval" and "stack" in controls):
             raise ValueError(f"Study treatment must be one of {TREATMENTS}; stack cannot control retrieval.")
         self.treatment, self.controls = treatment, controls
+        self.assignment = assignment or Assignment.equal(treatment, controls)
+        if self.assignment.arms[0] != treatment or set(self.assignment.arms[1:]) != set(controls):
+            raise ValueError("Per-turn assignment weights must cover exactly the treatment and controls.")
+        self.rng = rng   # None: SystemRandom per draw; tests inject a seeded Random
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.touch(mode=0o600, exist_ok=True)
         with self.connect() as db:
             db.executescript(SCHEMA)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(rounds)")}
+            for column in ("arm", "assignment"):   # databases created before the single setup
+                if column not in columns:
+                    db.execute(f"ALTER TABLE rounds ADD COLUMN {column} TEXT")
 
     @contextmanager
     def connect(self, *, write=False):
@@ -113,6 +127,8 @@ class Study:
                 control = choice([candidate for candidate, count in counts.items()
                                   if count == min(counts.values())])
                 arms = list(choice(((self.treatment, control), (control, self.treatment))))
+            elif setup == "single":
+                arms = list(self.assignment.arms)
             else:
                 arms = [arm]
             db.execute(
@@ -202,6 +218,9 @@ class Study:
             if not (has_text or seeds):
                 raise StudyConflict("Enter a request or add a song first.")
             mode = "text_and_playlist" if has_text and seeds else "text_only" if has_text else "playlist_only"
+            setup = db.execute("SELECT setup FROM sessions WHERE id = ?", (session_id,)).fetchone()["setup"]
+            arm = self.assignment.draw(self.rng) if setup == "single" else None
+            assignment = as_json(self.assignment.describe()) if arm else None
             excluded_songs = db.execute(
                 """SELECT DISTINCT offers.video_id, offers.recording FROM offers
                    JOIN rounds ON rounds.id = offers.round_id
@@ -210,10 +229,10 @@ class Study:
             exclusions = {(row["video_id"], row["recording"]) for row in excluded_songs}
             exclusions.update((track["video_id"], recording(track)) for track in seeds)
             round_id = db.execute(
-                """INSERT INTO rounds (session_id, started_at, mode, seed_count, status)
-                   VALUES (?,?,?,?,'pending')""", (session_id, now(), mode, len(seeds)),
+                """INSERT INTO rounds (session_id, started_at, mode, seed_count, status, arm, assignment)
+                   VALUES (?,?,?,?,'pending',?,?)""", (session_id, now(), mode, len(seeds), arm, assignment),
             ).lastrowid
-        return round_id, seeds, exclusions
+        return round_id, seeds, exclusions, arm
 
     def finalize_round(self, round_id, eligible_seeds, panels):
         known_recordings = {track["video_id"]: recording(track) for panel in panels for track in panel["tracks"]
