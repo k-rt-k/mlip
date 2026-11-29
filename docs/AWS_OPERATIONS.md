@@ -361,7 +361,15 @@ sessions; `upload-trial.sh` ships the new source packages and the bundle.
    override them (no secrets there). The preview unit has no env file; edit it.
    Pilot sessions already in the live sqlite stay analysable:
    `evaluation_app.results` reports each design separately (`by_design`,
-   schema_version 2).
+   schema_version 3).
+6. Single-screen per-turn A/B (optional): set `MLIP_STUDY_SETUP=single` in
+   `app.env`. Participants see one suggestion list; every round's recommender
+   is drawn independently. Weights default to equal over the treatment and
+   controls; tune with `MLIP_STUDY_ARM_WEIGHTS=stack=0.5,retrieval=0.5` (any
+   arms, positive weights; they also set the treatment and controls). Each
+   round stores its arm and weights, and results report each weighting as its
+   own `(per-turn, ...)` design. Paired and single sessions in one sqlite are
+   never pooled. Unset `MLIP_STUDY_SETUP` to return to the paired page.
 
 Rollback: remove `--stack-data` and the `MLIP_DATA` line from the retrieval
 unit, set `MLIP_STUDY_TREATMENT=retrieval` and

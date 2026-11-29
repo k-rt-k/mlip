@@ -5,6 +5,12 @@ is the treatment (``stack``, else ``retrieval``) minus its assigned control, usi
 only rounds where both panels were available and showed at least one song. The
 summary is keyed by design (``"stack vs retrieval"``, ``"retrieval vs llm"``, ...)
 and designs are never pooled. Rehearsals are a separate cohort.
+
+Single-screen sessions (``setup == "single"``) show one recommender per round, drawn independently
+each round (``rounds.arm``, weights in ``rounds.assignment``). Their difference is the participant's
+treatment keep rate minus each control's keep rate over rounds where the drawn arm (panel position 0)
+showed at least one song; fallback panels (position 1) are counted but never compared. Designs are
+keyed ``"stack vs retrieval (per-turn, retrieval=0.5 stack=0.5)"``, so weightings are never pooled.
 """
 
 import argparse
@@ -50,11 +56,12 @@ def _index(data):
     panels = _unique(data["panels"], lambda r: (r["round_id"], r["position"]), "panel")
     offers = _unique(data["offers"], lambda r: (r["round_id"], r["position"], r["rank"]), "offer")
     checkpoints = _unique(data["checkpoints"], lambda r: r["session_id"], "checkpoint")
+    sizes = {"paired": lambda n: n == 2, "manual": lambda n: n == 1, "single": lambda n: n >= 2}
     for session in sessions.values():
         arms = session["arms"]
-        if (not isinstance(arms, list) or len(arms) not in (1, 2) or len(set(arms)) != len(arms)
-                or not set(arms) <= ARMS or (session["setup"] == "paired") != (len(arms) == 2)
-                or (session["setup"] == "paired" and _treatment(arms) is None)):
+        if (not isinstance(arms, list) or session["setup"] not in sizes or not sizes[session["setup"]](len(arms))
+                or len(set(arms)) != len(arms) or not set(arms) <= ARMS
+                or (session["setup"] != "manual" and _treatment(arms) is None)):
             raise ValueError(f"Invalid arms for session {session['id']}")
     for session_id, _ in playlist:
         if session_id not in sessions:
@@ -66,8 +73,15 @@ def _index(data):
         round_row = rounds.get(panel["round_id"])
         if round_row is None or round_row["status"] != "complete":
             raise ValueError(f"Panel {key} has no complete round")
-        arms = sessions[round_row["session_id"]]["arms"]
-        if panel["position"] not in range(len(arms)) or panel["arm"] != arms[panel["position"]]:
+        session = sessions[round_row["session_id"]]
+        arms = session["arms"]
+        if session["setup"] == "single":
+            # Position 0 is the drawn arm; position 1 an optional fallback by another arm.
+            drawn = round_row.get("arm")
+            if (drawn not in arms or panel["position"] not in (0, 1) or panel["arm"] not in arms
+                    or (panel["arm"] == drawn) != (panel["position"] == 0)):
+                raise ValueError(f"Invalid panel arm or position for {key}")
+        elif panel["position"] not in range(len(arms)) or panel["arm"] != arms[panel["position"]]:
             raise ValueError(f"Invalid panel arm or position for {key}")
         if panel["status"] not in STATUSES:
             raise ValueError(f"Invalid panel status for {key}")
@@ -137,23 +151,97 @@ def _interval(values):
     return [draws[124], draws[4874]]
 
 
+def _weights_label(assignment):
+    """'retrieval=0.5 stack=0.5' from a stored assignment (JSON text or dict)."""
+    value = json.loads(assignment) if isinstance(assignment, str) else assignment or {}
+    return " ".join(f"{arm}={weight:g}" for arm, weight in sorted((value.get("weights") or {}).items()))
+
+
+def _single_participants(session, rounds, by_round, by_panel, playlist, checkpoints):
+    """One row per control the participant saw alongside the treatment, from position-0 panels."""
+    arms = session["arms"]
+    treatment = _treatment(arms)
+    session_rounds = sorted((r for r in rounds.values() if r["session_id"] == session["id"]
+                             and r["status"] == "complete"), key=lambda r: r["id"])
+    counts = {arm: _counts() for arm in arms}
+    n_rounds = dict.fromkeys(arms, 0)
+    mode_counts = {mode: {arm: _counts() for arm in arms} for mode in MODES}
+    mode_rounds = {mode: dict.fromkeys(arms, 0) for mode in MODES}
+    drawn = dict.fromkeys(arms, 0)
+    fallback = 0
+    labels = set()
+    for round_row in session_rounds:
+        panels = {p["position"]: p for p in by_round.get(round_row["id"], [])}
+        first = panels.get(0)
+        if first is None:
+            raise ValueError(f"Completed single round {round_row['id']} lacks its drawn panel")
+        drawn[first["arm"]] += 1
+        labels.add(_weights_label(round_row.get("assignment")))
+        fallback += 1 in panels
+        offers = by_panel.get((round_row["id"], 0), [])
+        if first["status"] == "ok" and offers:
+            _add(counts[first["arm"]], first, offers)
+            _add(mode_counts[round_row["mode"]][first["arm"]], first, offers)
+            n_rounds[first["arm"]] += 1
+            mode_rounds[round_row["mode"]][first["arm"]] += 1
+    if not n_rounds[treatment]:
+        return []
+    label = labels.pop() if len(labels) == 1 else "mixed weights"
+    duration = (datetime.fromisoformat(session["finished_at"])
+                - datetime.fromisoformat(session["started_at"])).total_seconds()
+    out = []
+    for control in arms:
+        if control == treatment or not n_rounds[control]:
+            continue
+        t, c = _rates(counts[treatment]), _rates(counts[control])
+        out.append({
+            "session_id": session["id"], "setup": "single", "treatment": treatment, "control": control,
+            "baseline": control, "design": f"{treatment} vs {control} (per-turn, {label})",
+            "panel_a": None, "panel_b": None, "rounds": len(session_rounds),
+            "paired_rounds": n_rounds[treatment] + n_rounds[control],
+            "treatment_rounds": n_rounds[treatment], "control_rounds": n_rounds[control],
+            "drawn_rounds": drawn, "fallback_rounds": fallback,
+            "paired_modes": {mode: mode_rounds[mode][treatment] + mode_rounds[mode][control]
+                             for mode in sorted(MODES)},
+            "mode_results": {
+                mode: {"paired_rounds": mode_rounds[mode][treatment] + mode_rounds[mode][control],
+                       "treatment": _rates(mode_counts[mode][treatment]),
+                       "baseline": _rates(mode_counts[mode][control])}
+                for mode in sorted(MODES)
+            },
+            "treatment_stats": t, "baseline_stats": c, "delta_keep_rate": t["keep_rate"] - c["keep_rate"],
+            "overlap_recordings": None,
+            "all_rounds": {arm: _rates(value) for arm, value in counts.items()},
+            "duration_seconds": duration,
+            "final_playlist_size": sum(key[0] == session["id"] for key in playlist),
+            "final_rating": session["rating"],
+            "round_five_rating": checkpoints.get(session["id"], {}).get("rating"),
+        })
+    return out
+
+
 def analyze(data, *, cohort="live"):
     """Return privacy-conscious participant rows and per-design summaries."""
     if cohort not in ("live", "rehearsal"):
         raise ValueError("Cohort must be live or rehearsal.")
     sessions, playlist, rounds, by_round, by_panel, checkpoints = _index(data)
     screening = {"sessions": len(sessions), "included": 0, "other_cohort": 0,
-                 "manual": 0, "incomplete": 0, "no_paired_rounds": 0}
+                 "manual": 0, "incomplete": 0, "no_paired_rounds": 0, "no_rounds_both_arms": 0}
     participants = []
     for session in sessions.values():
         if bool(session["rehearsal"]) != (cohort == "rehearsal"):
             screening["other_cohort"] += 1
             continue
-        if session["setup"] != "paired":
+        if session["setup"] == "manual":
             screening["manual"] += 1
             continue
         if not session["finished_at"]:
             screening["incomplete"] += 1
+            continue
+        if session["setup"] == "single":
+            rows = _single_participants(session, rounds, by_round, by_panel, playlist, checkpoints)
+            screening["included" if rows else "no_rounds_both_arms"] += 1
+            participants.extend(rows)
             continue
         arms = session["arms"]
         treatment = _treatment(arms)
@@ -191,7 +279,7 @@ def analyze(data, *, cohort="live"):
         duration = (datetime.fromisoformat(session["finished_at"])
                     - datetime.fromisoformat(session["started_at"])).total_seconds()
         participants.append({
-            "session_id": session["id"], "treatment": treatment, "control": baseline,
+            "session_id": session["id"], "setup": "paired", "treatment": treatment, "control": baseline,
             "baseline": baseline, "design": f"{treatment} vs {baseline}",
             "panel_a": arms[0], "panel_b": arms[1], "rounds": len(session_rounds),
             "paired_rounds": paired_rounds, "paired_modes": modes,
@@ -216,7 +304,7 @@ def analyze(data, *, cohort="live"):
         deltas = [row["delta_keep_rate"] for row in rows]
         by_design[design] = {
             "treatment": rows[0]["treatment"], "control": rows[0]["control"],
-            "participants": len(rows), "mean_participant_delta": mean(deltas),
+            "setup": rows[0]["setup"], "participants": len(rows), "mean_participant_delta": mean(deltas),
             "median_participant_delta": median(deltas),
             "participant_delta_ci95": _interval(deltas),
             "mean_treatment_keep_rate": mean(row["treatment_stats"]["keep_rate"] for row in rows),
@@ -227,14 +315,15 @@ def analyze(data, *, cohort="live"):
             "baseline_shown": sum(row["baseline_stats"]["shown"] for row in rows),
             "baseline_kept": sum(row["baseline_stats"]["kept"] for row in rows),
         }
-    return {"schema_version": 2, "cohort": cohort, "primary_metric":
+    return {"schema_version": 3, "cohort": cohort, "primary_metric":
             "mean of participant (treatment keep/shown minus assigned control keep/shown) "
-            "over rounds with at least one offer in both panels",
+            "over rounds with at least one offer in both panels (paired) or in the drawn arm's panel "
+            "(single, per-turn)",
             "screening": screening, "by_design": by_design, "participants": participants}
 
 
 def _participant_csv(path, rows):
-    fields = ("session_id", "design", "treatment", "baseline", "panel_a", "panel_b", "rounds", "paired_rounds",
+    fields = ("session_id", "setup", "design", "treatment", "baseline", "panel_a", "panel_b", "rounds", "paired_rounds",
               "treatment_shown", "treatment_kept", "treatment_keep_rate", "baseline_shown",
               "baseline_kept", "baseline_keep_rate", "delta_keep_rate", "overlap_recordings",
               "duration_seconds", "final_playlist_size", "final_rating", "round_five_rating")
@@ -277,7 +366,7 @@ def main():
         output.write("\n")
     if args.participants_csv:
         _participant_csv(args.participants_csv, result["participants"])
-    print(f"Included {result['screening']['included']} completed {args.cohort} paired sessions.")
+    print(f"Included {result['screening']['included']} completed {args.cohort} paired/single sessions.")
     for design, summary in result["by_design"].items():
         print(f"{design}: n={summary['participants']}, mean paired keep-rate difference="
               f"{summary['mean_participant_delta']}")

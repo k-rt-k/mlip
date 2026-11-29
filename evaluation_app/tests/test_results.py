@@ -52,7 +52,8 @@ def export_fixture():
 def test_paired_metric_uses_only_shared_eligible_rounds():
     result = analyze(export_fixture())
     assert result["screening"] == {"sessions": 3, "included": 1, "other_cohort": 1,
-                                    "manual": 0, "incomplete": 1, "no_paired_rounds": 0}
+                                    "manual": 0, "incomplete": 1, "no_paired_rounds": 0,
+                                    "no_rounds_both_arms": 0}
     row = result["participants"][0]
     assert row["paired_rounds"] == 1
     assert row["treatment_stats"]["shown"] == row["baseline_stats"]["shown"] == 2
@@ -156,4 +157,67 @@ def test_mirrored_decisions_must_agree():
     data = export_fixture()
     data["offers"][2]["decision"] = "reject"
     with pytest.raises(ValueError, match="Mirrored decision"):
+        analyze(data)
+
+
+W = '{"policy":"independent","weights":{"retrieval":0.5,"stack":0.5}}'
+
+
+def single_fixture():
+    """Single-screen sessions: s1 sees both arms (one fallback round), s2 only the treatment."""
+    t0, t1 = "2026-11-29T00:00:00+00:00", "2026-11-29T00:10:00+00:00"
+    sessions = [{"id": s, "rehearsal": 0, "setup": "single", "arms": ["stack", "retrieval"], "started_at": t0,
+                 "finished_at": t1, "rating": 5, "comments": None} for s in ("s1", "s2")]
+    rounds = [{"id": i, "session_id": s, "status": "complete", "mode": "text_only", "seed_count": 0,
+               "arm": arm, "assignment": W}
+              for i, s, arm in [(1, "s1", "stack"), (2, "s1", "retrieval"), (3, "s1", "stack"),
+                                (4, "s1", "retrieval"), (5, "s2", "stack")]]
+    panels = [{"round_id": r["id"], "position": 0, "arm": r["arm"], "status": "ok", "elapsed_ms": 1} for r in rounds]
+    panels[3]["status"] = "unavailable"                      # round 4: retrieval failed ...
+    panels.append({"round_id": 4, "position": 1, "arm": "stack", "status": "ok", "elapsed_ms": 1})  # ... fallback
+    offer = lambda rid, pos, rank, rec, d: {"round_id": rid, "position": pos, "rank": rank, "recording": rec,
+                                            "decision": d, "play_clicks": 0}
+    offers = [offer(1, 0, 1, "a", "keep"), offer(1, 0, 2, "b", None),
+              offer(2, 0, 1, "c", "reject"), offer(2, 0, 2, "d", None),
+              offer(3, 0, 1, "e", "keep"), offer(3, 0, 2, "f", "keep"),
+              offer(4, 1, 1, "g", "keep"), offer(4, 1, 2, "h", "keep"),
+              offer(5, 0, 1, "i", "keep")]
+    return {"sessions": sessions, "playlist": [], "rounds": rounds, "panels": panels, "offers": offers,
+            "checkpoints": []}
+
+
+def test_single_compares_drawn_arms_and_ignores_fallback():
+    result = analyze(single_fixture())
+    assert result["screening"]["included"] == 1 and result["screening"]["no_rounds_both_arms"] == 1
+    [row] = result["participants"]
+    assert row["setup"] == "single" and row["design"] == "stack vs retrieval (per-turn, retrieval=0.5 stack=0.5)"
+    assert row["treatment_rounds"] == 2 and row["control_rounds"] == 1 and row["fallback_rounds"] == 1
+    assert row["drawn_rounds"] == {"stack": 2, "retrieval": 2}
+    assert row["treatment_stats"]["shown"] == 4 and row["treatment_stats"]["kept"] == 3   # rounds 1, 3 only
+    assert row["baseline_stats"]["shown"] == 2 and row["baseline_stats"]["kept"] == 0
+    assert row["delta_keep_rate"] == pytest.approx(0.75)
+    assert result["by_design"][row["design"]]["setup"] == "single"
+
+
+def test_single_and_paired_and_weightings_never_pool():
+    data, paired = single_fixture(), export_fixture()
+    for r in paired["rounds"]:
+        r["id"] += 100
+    for table in ("panels", "offers", "checkpoints"):
+        for r in paired[table]:
+            r["round_id"] += 100
+    for table in ("sessions", "playlist", "rounds", "panels", "offers", "checkpoints"):
+        data[table] += paired[table]
+    designs = set(analyze(data)["by_design"])
+    assert designs == {"retrieval vs llm", "stack vs retrieval (per-turn, retrieval=0.5 stack=0.5)"}
+    other = single_fixture()
+    for r in other["rounds"]:
+        r["assignment"] = '{"policy":"independent","weights":{"retrieval":0.3,"stack":0.7}}'
+    assert set(analyze(other)["by_design"]) == {"stack vs retrieval (per-turn, retrieval=0.3 stack=0.7)"}
+
+
+def test_single_panel_must_match_drawn_arm():
+    data = single_fixture()
+    data["panels"][0]["arm"] = "retrieval"                  # round 1 drew stack
+    with pytest.raises(ValueError, match="panel arm"):
         analyze(data)
