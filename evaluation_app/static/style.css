@@ -99,7 +99,7 @@ input::placeholder, textarea::placeholder { color: #a29baa; }
 #search-status:not(:empty) { margin-top: .65rem; }
 .section-heading { padding: .15rem .05rem .7rem; }
 .panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
-body[data-setup="manual"] .panels { grid-template-columns: minmax(0, 1fr); }
+body[data-setup="manual"] .panels, body[data-setup="single"] .panels { grid-template-columns: minmax(0, 1fr); }
 .panel { min-height: 128px; }
 .panel h3 { font-size: .9rem; margin: 0 0 .45rem; font-weight: 690; color: var(--lavender); }
 .panel > .small { padding-top: .5rem; }
