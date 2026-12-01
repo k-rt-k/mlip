@@ -33,7 +33,7 @@ import requests
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'spotify/src'))
 sys.path.insert(1, str(REPO))  # eras -> evaluation.recordings
-from embeddings import get_embedder
+from embeddings import Clap, get_embedder
 from jobs import record, shard_of, require_persistent_out
 from previews import download_previews
 from embed import load_existing, save
@@ -267,7 +267,8 @@ def consumer(args):
             continue
         for bundle in bundles:
             if model is None and any(r['status']=='ready' for r in json.loads(bundle.read_text())['results']):
-                model = get_embedder('clap', device=args.device)
+                model = (Clap(args.device, revision=args.clap_revision) if args.clap_revision
+                         else get_embedder('clap', device=args.device))
             start = time.monotonic()
             embedded = consume(bundle, args.output, args.scratch, model)
             print(f'{bundle.stem}: {embedded} embeddings, {time.monotonic()-start:.1f}s', flush=True)
@@ -356,12 +357,15 @@ def main():
     p.add_argument('--exclude-isrcs', type=Path, help='file of ISRCs (one per line) to skip, e.g. the existing catalog')
     p.add_argument('--device', default='cuda')
     p.add_argument('--drain', action='store_true')
+    p.add_argument('--clap-revision', help='pin the CLAP snapshot (local runs; Babel uses its cached snapshot)')
+    p.add_argument('--local-test', action='store_true',
+                   help='allow output outside /data/user_data (non-Babel run); still refuses paths inside the repo')
     args = p.parse_args()
     # Deezer allows 50 requests / 5 s per IP; Babel shares egress IPs, so stay below it.
     if args.rate <= 0 or args.rate > 9 or args.threads < 1 or args.max_queue < 1:
         p.error('rate must be in (0,9], threads and max-queue must be positive')
-    args.output = require_persistent_out(args.output, REPO)
-    args.queue = require_persistent_out(args.queue, REPO)
+    args.output = require_persistent_out(args.output, REPO, local_test=args.local_test)
+    args.queue = require_persistent_out(args.queue, REPO, local_test=args.local_test)
     args.queue.mkdir(parents=True, exist_ok=True); args.scratch.mkdir(parents=True, exist_ok=True)
     # One producer owns the global API budget; one consumer owns final checkpoints.
     with (args.queue / f'{args.role}.lock').open('w') as lock:
