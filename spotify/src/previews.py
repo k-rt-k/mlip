@@ -73,14 +73,16 @@ def _is_mp3(header):
                                           header[0] == 0xff and header[1] & 0xe0 == 0xe0)
 
 
-def download_previews(tracks, out_dir=PREVIEW_DIR, pause=MIN_INTERVAL, retries=0, backoff=5.0, errors=None):
+def download_previews(tracks, out_dir=PREVIEW_DIR, pause=MIN_INTERVAL, retries=0, backoff=5.0, errors=None,
+                      timeout=30):
     """Fetch any missing previews into out_dir/<track_id>.mp3.
 
     Resumable: cached clips with MP3 headers are kept; invalid files are retried.
     Failed audio fetches are retried `retries` times with exponential backoff
     (CDN throttling is transient); a missing preview URL is not retried.
     Returns ({track_id: path}, [ids unavailable or whose download failed]);
-    `errors`, if given, receives {track_id: reason} for each failure.
+    `errors`, if given, receives {track_id: reason} for each failure. `timeout` (s) bounds each audio request:
+    a stalled CDN request otherwise holds a whole pipeline chunk.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     session = requests.Session()
@@ -109,7 +111,7 @@ def download_previews(tracks, out_dir=PREVIEW_DIR, pause=MIN_INTERVAL, retries=0
                 if attempt:
                     time.sleep(backoff * 2 ** (attempt - 1))
                 try:
-                    response = session.get(url, timeout=30)
+                    response = session.get(url, timeout=timeout)
                 except requests.RequestException as exc:
                     errors[tid] = type(exc).__name__
                     continue

@@ -195,7 +195,7 @@ def producer(args):
                 return {**status, 'status': skip}
             errors = {}
             _, missing = download_previews({tid: {'preview_url': match['preview']}}, args.scratch, pause=0,
-                                           retries=3, backoff=5, errors=errors)
+                                           retries=3, backoff=5, errors=errors, timeout=args.download_timeout)
             if missing:
                 status.update(status='download_failed', error=errors.get(tid))
             return status
@@ -308,7 +308,7 @@ def supervise(args):
                '--catalog', str(args.catalog), '--output', str(args.output),
                '--queue', str(args.queue), '--scratch', str(args.scratch),
                '--rate', str(args.rate), '--threads', str(args.threads),
-               '--max-queue', str(args.max_queue)]
+               '--max-queue', str(args.max_queue), '--download-timeout', str(args.download_timeout)]
     if args.min_isrc_year is not None:
         command += ['--min-isrc-year', str(args.min_isrc_year)]
     if args.exclude_isrcs:
@@ -357,6 +357,7 @@ def main():
     p.add_argument('--exclude-isrcs', type=Path, help='file of ISRCs (one per line) to skip, e.g. the existing catalog')
     p.add_argument('--device', default='cuda')
     p.add_argument('--drain', action='store_true')
+    p.add_argument('--download-timeout', type=float, default=30, help='seconds per preview request')
     p.add_argument('--clap-revision', help='pin the CLAP snapshot (local runs; Babel uses its cached snapshot)')
     p.add_argument('--local-test', action='store_true',
                    help='allow output outside /data/user_data (non-Babel run); still refuses paths inside the repo')
