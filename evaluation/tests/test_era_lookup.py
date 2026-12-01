@@ -73,3 +73,19 @@ def test_load_eras_and_rows(tmp_path):
     assert eras.loc["yt:v3"].era == "<=2009"
     assert era_of_rows(store, eras) == ["<=2009", "2021+", "2014-17", "<=2009"]
     assert era_of_rows(store.subset([0]), eras.drop("isrc:USAAA0000001")) == [None]
+
+
+def test_load_eras_adds_post2017_rows(tmp_path):
+    store = CatalogStore(["a1"], np.eye(1, 8, dtype="float32"), ["isrc:USAAA0000001"], np.zeros(1, "int64"),
+                         ["Ann"], {"a1": 0})
+    (tmp_path / "eras").mkdir()
+    (tmp_path / "post2017").mkdir()
+    pd.DataFrame([("catalog:a1", "catalog", "a1", None, 2012, None, 2012, "2010-13")],
+                 columns=["key", "source", "catalog_id", "video_id", "isrc_year", "deezer_date", "year", "era"]
+                 ).to_parquet(tmp_path / "eras" / "eras.parquet", index=False)
+    pd.DataFrame({"key": ["isrc:USNEW1900001"], "catalog_id": ["p17:x"], "isrc_year": [2019],
+                  "deezer_date": ["2019-06-01"]}).to_parquet(tmp_path / "post2017" / "eras.parquet")
+    assert set(load_eras(tmp_path, store=store).index) == {"isrc:USAAA0000001"}
+    e = load_eras(tmp_path, store=store, include_post2017=True)
+    r = e.loc["isrc:USNEW1900001"]
+    assert (r.isrc_year, r.deezer_year, r.era_isrc, r.era) == (2019, 2019, "2018-20", "2018-20")
