@@ -8,15 +8,16 @@ Large intermediates (rank caches, dev modified_at, run ids) go to $MLIP_DATA/tem
 """
 import argparse
 
-from experiments.temporal import catalog_gap, encoder_gap, intervention, mpd_years, word_usage
+from experiments.temporal import catalog_gap, distractors, encoder_gap, intervention, mpd_years, word_usage
 from experiments.temporal.common import FIGS, Shared, md_table, touch_ytm, write_md
 
-STEPS = {"intervention": intervention, "catalog_gap": catalog_gap, "encoder_gap": encoder_gap,
+STEPS = {"intervention": intervention, "distractors": distractors, "catalog_gap": catalog_gap, "encoder_gap": encoder_gap,
          "word_usage": word_usage, "mpd_years": mpd_years}
 QUESTIONS = {
     "catalog_gap": "Q1a. Are newer songs missing from the catalog?",
     "encoder_gap": "Q1b. Among songs the catalog has, are newer ones ranked worse (CLAP; co-occurrence contrast)?",
     "intervention": "Q2. Does adding the missing songs recover the loss, and what remains (encoder gap)?",
+    "distractors": "Q2b. Does that survive ~100k real post-2017 songs that are not answers?",
     "word_usage": "Q3. Do post-2017 music terms exist in MPD titles, and does CLAP treat them differently?",
     "mpd_years": "Q4. Is there drift inside the catalog window (2012-2017 mpd-dev playlists)?",
 }
@@ -77,7 +78,8 @@ def main(argv=None):
     for name in names:
         print(f"== {name}", flush=True)
         mod = STEPS[name]
-        results[name] = mod.run(sh, allow_dirty=a.allow_dirty, reuse=a.reuse_runs) if name == "intervention" else mod.run(sh)
+        results[name] = (mod.run(sh, allow_dirty=a.allow_dirty, reuse=a.reuse_runs) if name in ("intervention", "distractors")
+                         else mod.run(sh))
         print(results[name]["answer"], flush=True)
     if not a.only:
         write_md("summary", summary(results))

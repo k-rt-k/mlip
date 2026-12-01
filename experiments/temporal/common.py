@@ -288,8 +288,8 @@ class Shared:
 
     def store(self, kind: str):
         from evaluation.catalog_store import load_catalog
-        if kind == "full+pool":
-            touch_ytm("temporal study: full+pool catalog keys")
+        if kind.startswith("full+pool"):
+            touch_ytm(f"temporal study: {kind} catalog keys")
         return self._get(f"store:{kind}", lambda: load_catalog(kind))
 
     @property
