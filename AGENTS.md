@@ -26,9 +26,10 @@ co-occurrence + title matching + CLAP fallbacks (`methods/stack.py`).
 The field evaluation milestone (due 2026-11-19) deployed Playlist Lab, a
 randomized paired study of a treatment arm against one control (deployed:
 retrieval vs one baseline), on public AWS HTTPS (`evaluation_app/`,
-`deploy/aws/`, `docs/AWS_OPERATIONS.md`). The design is set at deploy time; a
-`stack` arm (default design stack vs retrieval) is deployment-ready on
-`feat/stack-arm`, not yet deployed. Live participant
+`deploy/aws/`, `docs/AWS_OPERATIONS.md`). The design is set at deploy time. For
+the second pilot, branch `feat/clap-plus` serves an improved-CLAP `clap_plus`
+arm (default design clap_plus vs llm/playlist_search, paired); a `stack` arm
+uses the same bundle mechanism. Neither is deployed yet. Live participant
 sessions, results analysis, and the field evaluation writeup remain open.
 Earlier milestones scored co-occurrence, YouTube Music continuation, Radio Pool,
 playlist search, zero-shot LLM, prompt-only FAISS retrieval, seed-only CLAP, and

@@ -6,6 +6,24 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-12-01 — Improved-CLAP `clap_plus` arm for the second pilot (Kartik)
+
+- **Ready on branch `feat/clap-plus`** (from `feat/single-ab`, not deployed):
+  `experiments/autoresearch/methods/clap_plus.py` routes each request to seed
+  centroid, text adapter, or their blend `normalise(w * adapter + (1 - w) *
+  centroid)`, each followed by a popularity rerank (no co-occurrence or title
+  matching); no usable signal returns the most popular songs. mpd-dev P@5 of the
+  seeds path is .103 (plain centroid .010); the text path is the stack's adapter
+  fallback (held-out mpd-test .067). Playlist Lab serves it as the `clap_plus`
+  arm from a checksummed bundle without the train matrix; default design
+  `clap_plus` vs `llm`/`playlist_search`, paired. `evaluation_app.stack_parity`
+  checks harness vs serving top-50 parity for either bundle arm. Deploy steps:
+  [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8.
+- **Remaining:** run the mpd-dev w sweep (`clap_plus-both-w{0.3,0.5,0.7}`;
+  w = 0.5 is untuned) and set the winner; export the bundle on the DGX and run
+  parity; deploy, re-measure memory and latency, and complete one private round
+  per arm before participants.
+
 ## 2026-11-29 — Single-screen per-turn A/B study setup (Kartik)
 
 - **Ready on branch `feat/single-ab`** (from `feat/stack-arm`, not deployed): Playlist Lab setup
