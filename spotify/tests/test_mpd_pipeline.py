@@ -140,3 +140,30 @@ def test_submit_consumer_passes_custom_paths(tmp_path, monkeypatch):
     assert captured['env']['PIPELINE_CATALOG'] == str(args.catalog)
     assert captured['env']['PIPELINE_OUTPUT'] == str(args.output)
     assert captured['env']['PIPELINE_QUEUE'] == str(args.queue)
+
+
+def test_era_filter_skips_old_and_excluded_isrcs():
+    new, old = {'isrc': 'USUM71812345'}, {'isrc': 'GBAYE0601234'}
+    assert pipeline.era_filter(new, 2018) is None
+    assert pipeline.era_filter(old, 2018) == 'out_of_era'
+    assert pipeline.era_filter(old) is None                     # no filter configured
+    assert pipeline.era_filter({'isrc': 'bad'}, 2018) == 'out_of_era'
+    assert pipeline.era_filter(new, 2018, frozenset({'USUM71812345'})) == 'excluded_isrc'
+
+
+def test_filtered_statuses_are_terminal(tmp_path):
+    prior = {'ids': ['a', 'b'], 'results': [{'id': 'a', 'status': 'out_of_era'},
+                                            {'id': 'b', 'status': 'excluded_isrc'}]}
+    calls = []
+    pipeline.prepare([{'id': 'a'}, {'id': 'b'}], prior, lambda t: calls.append(t) or {})
+    assert calls == []
+    out = tmp_path / 'shard-0-of-2'; out.mkdir()
+    pipeline.atomic_json(out / 'chunk-000000.json', prior)
+    assert pipeline.read_checkpoint(out / 'chunk-000000.json', ['a', 'b'])['complete']
+
+
+def test_load_isrcs(tmp_path):
+    f = tmp_path / 'isrcs.txt'
+    f.write_text('usum71812345\n\nGBAYE0601234\n')
+    assert pipeline.load_isrcs(f) == {'USUM71812345', 'GBAYE0601234'}
+    assert pipeline.load_isrcs(None) == frozenset()

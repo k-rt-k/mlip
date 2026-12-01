@@ -32,12 +32,17 @@ import requests
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'spotify/src'))
+sys.path.insert(1, str(REPO))  # eras -> evaluation.recordings
 from embeddings import get_embedder
 from jobs import record, shard_of, require_persistent_out
 from previews import download_previews
 from embed import load_existing, save
 from embed_mpd import resolve
 from deezer import LimitedSession, RateLimiter  # noqa: F401  (re-exported for tests)
+from eras import isrc_year
+
+# Final statuses: never re-fetched. `out_of_era` / `excluded_isrc` come from the optional producer filters.
+TERMINAL = ('embedded', 'no_strict_match', 'out_of_era', 'excluded_isrc')
 
 
 def atomic_json(path, value):
@@ -61,15 +66,13 @@ def read_checkpoint(path, ids):
     for result in previous['results']:
         if result['status'] == 'embedded' and result['id'] not in vectors:
             result['status'] = 'request_failed'
-    previous['complete'] = all(r['status'] in ('embedded', 'no_strict_match')
-                               for r in previous['results'])
+    previous['complete'] = all(r['status'] in TERMINAL for r in previous['results'])
     return previous
 
 
 def prepare(tracks, previous, fetch, executor=None):
     old = {r['id']: r for r in previous.get('results', [])}
-    pending = [t for t in tracks if old.get(t['id'], {}).get('status')
-               not in ('embedded', 'no_strict_match')]
+    pending = [t for t in tracks if old.get(t['id'], {}).get('status') not in TERMINAL]
     results = (executor.map(fetch, pending) if executor else map(fetch, pending))
     old.update((r['id'], r) for r in results)
     return {'ids': [t['id'] for t in tracks], 'results': [old[t['id']] for t in tracks]}
@@ -143,7 +146,7 @@ def consume(bundle, output, scratch, model):
         atomic_json(evidence, final)
         if vectors:
             save(target, vectors)
-        final['complete'] = all(r['status'] in ('embedded', 'no_strict_match') for r in final['results'])
+        final['complete'] = all(r['status'] in TERMINAL for r in final['results'])
         atomic_json(evidence, final)
         record(output / 'pipeline-events.jsonl', event='batch', shard=payload['shard'],
                chunk=payload['chunk'], embedded=len(vectors), new_embeddings=len(pending)-len(failures) if paths else 0,
@@ -157,8 +160,22 @@ def consume(bundle, output, scratch, model):
             path.unlink(missing_ok=True)
 
 
+def era_filter(match, min_isrc_year=None, exclude_isrcs=frozenset()):
+    """Status that skips a strict match before its preview download, or None to keep it."""
+    if match['isrc'].upper() in exclude_isrcs:
+        return 'excluded_isrc'
+    if min_isrc_year is not None and (isrc_year(match['isrc']) or 0) < min_isrc_year:
+        return 'out_of_era'
+    return None
+
+
+def load_isrcs(path):
+    return frozenset(line.strip().upper() for line in path.read_text().splitlines() if line.strip()) if path else frozenset()
+
+
 def producer(args):
     limiter = RateLimiter(args.rate)
+    exclude = load_isrcs(args.exclude_isrcs)
     local = threading.local()
     log = args.queue / 'producer-events.jsonl'
     (args.queue / 'producer-done.json').unlink(missing_ok=True)
@@ -173,6 +190,9 @@ def producer(args):
             status = dict(id=tid, status='ready', deezer_id=match['id'], isrc=match['isrc'],
                           artist=match['artist']['name'], title=match['title'], duration=match['duration'],
                           match_method='metadata_full_title_artist_duration_2s')
+            skip = era_filter(match, args.min_isrc_year, exclude)
+            if skip:
+                return {**status, 'status': skip}
             errors = {}
             _, missing = download_previews({tid: {'preview_url': match['preview']}}, args.scratch, pause=0,
                                            retries=3, backoff=5, errors=errors)
@@ -288,6 +308,10 @@ def supervise(args):
                '--queue', str(args.queue), '--scratch', str(args.scratch),
                '--rate', str(args.rate), '--threads', str(args.threads),
                '--max-queue', str(args.max_queue)]
+    if args.min_isrc_year is not None:
+        command += ['--min-isrc-year', str(args.min_isrc_year)]
+    if args.exclude_isrcs:
+        command += ['--exclude-isrcs', str(args.exclude_isrcs)]
     (args.queue / 'pipeline-error.json').unlink(missing_ok=True)
     producer_process = subprocess.Popen(command)
     job_file = args.queue / 'consumer-job.json'
@@ -328,6 +352,8 @@ def main():
     p.add_argument('--threads', type=int, default=8)
     p.add_argument('--max-queue', type=int, default=32)
     p.add_argument('--max-chunks', type=int)
+    p.add_argument('--min-isrc-year', type=int, help='skip strict matches whose ISRC year is earlier')
+    p.add_argument('--exclude-isrcs', type=Path, help='file of ISRCs (one per line) to skip, e.g. the existing catalog')
     p.add_argument('--device', default='cuda')
     p.add_argument('--drain', action='store_true')
     args = p.parse_args()
