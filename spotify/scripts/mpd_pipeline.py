@@ -175,6 +175,7 @@ def load_isrcs(path):
 
 def producer(args):
     limiter = RateLimiter(args.rate)
+    downloads = RateLimiter(args.download_rate) if args.download_rate else None   # CDN answers bursts with 429
     exclude = load_isrcs(args.exclude_isrcs)
     local = threading.local()
     log = args.queue / 'producer-events.jsonl'
@@ -194,8 +195,11 @@ def producer(args):
             if skip:
                 return {**status, 'status': skip}
             errors = {}
+            if downloads:
+                downloads.wait()
             _, missing = download_previews({tid: {'preview_url': match['preview']}}, args.scratch, pause=0,
-                                           retries=3, backoff=5, errors=errors, timeout=args.download_timeout)
+                                           retries=args.download_retries, backoff=5, errors=errors,
+                                           timeout=args.download_timeout)
             if missing:
                 status.update(status='download_failed', error=errors.get(tid))
             return status
@@ -308,7 +312,10 @@ def supervise(args):
                '--catalog', str(args.catalog), '--output', str(args.output),
                '--queue', str(args.queue), '--scratch', str(args.scratch),
                '--rate', str(args.rate), '--threads', str(args.threads),
-               '--max-queue', str(args.max_queue), '--download-timeout', str(args.download_timeout)]
+               '--max-queue', str(args.max_queue), '--download-timeout', str(args.download_timeout),
+               '--download-retries', str(args.download_retries)]
+    if args.download_rate:
+        command += ['--download-rate', str(args.download_rate)]
     if args.min_isrc_year is not None:
         command += ['--min-isrc-year', str(args.min_isrc_year)]
     if args.exclude_isrcs:
@@ -358,6 +365,9 @@ def main():
     p.add_argument('--device', default='cuda')
     p.add_argument('--drain', action='store_true')
     p.add_argument('--download-timeout', type=float, default=30, help='seconds per preview request')
+    p.add_argument('--download-retries', type=int, default=3,
+                   help='inline retries per preview (failures stay non-terminal and are re-fetched on a rerun)')
+    p.add_argument('--download-rate', type=float, help='preview downloads per second across threads (default: unlimited)')
     p.add_argument('--clap-revision', help='pin the CLAP snapshot (local runs; Babel uses its cached snapshot)')
     p.add_argument('--local-test', action='store_true',
                    help='allow output outside /data/user_data (non-Babel run); still refuses paths inside the repo')
