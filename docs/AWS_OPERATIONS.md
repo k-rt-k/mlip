@@ -350,9 +350,12 @@ with section 4.
    `.venv/bin/python -m evaluation_app.stack_service export --arm clap_plus --out <bundle>/clap_plus`
    `uv run --group gpu python -m evaluation_app.stack_parity --bundle <bundle>/clap_plus --n 200`
    (exit 0: every top-50 list matches the harness in all three modes).
-2. Commit, then upload as in section 7 (or `deploy/aws/upload-trial.sh <bundle>
-   ubuntu@HOST KEY`, which rsyncs `<bundle>/clap_plus/` and any
-   `<bundle>/stack/` to `/opt/playlist-lab/artifacts/<arm>/`).
+2. Commit, then upload the source as in section 7 (it keeps a rollback
+   backup) and, right after its `scp` while the pushed key is valid, the bundle:
+   `rsync -rt --partial-dir=.rsync-partial -e "ssh -o IdentitiesOnly=yes -i $HOME/.ssh/playlist-lab-aws" <bundle>/clap_plus/ "ubuntu@$host:/opt/playlist-lab/artifacts/clap_plus/"`.
+   (`deploy/aws/upload-trial.sh <bundle> ubuntu@HOST KEY` also rsyncs
+   `<bundle>/clap_plus/` and any `<bundle>/stack/`, but overwrites the source
+   without a backup.)
 3. On EC2, `bootstrap.sh` requires and verifies the bundle named by the
    retrieval unit's `--arm-data` and installs the pinned scipy and
    scikit-learn. For a routine update, run the section 7 update commands
