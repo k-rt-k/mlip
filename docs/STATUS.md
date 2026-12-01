@@ -41,19 +41,33 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 
 ## Final project: temporal distribution shift (topic submitted 2026-11-20)
 
-Committed study of the deployed retrieval arm, which ranks the MPD catalog
-(playlists from January 2010 to November 2017) with a pinned CLAP encoder.
-[Submitted answers](../milestones/final_project_topic.md). Analyses and report draft: Kartik.
+Study of the deployed CLAP retrieval arm over the MPD catalog (playlists from
+January 2010 to November 2017). [Submitted answers](../milestones/final_project_topic.md).
+Analyses and report: Kartik. Report: Overleaf `temporal_shift.tex` (renamed from
+`final_project.tex` on 2026-12-01); presented 2026-12-02
+(`sections/final_presentation.tex`); final report due one week later.
 
 - [x] Label catalog and reference songs with release dates (ISRC year + Deezer
   dates; `~/mlip-data/eras`, 2026-11-22).
-- [x] Score retrieval by release era (hit rate, recall, catalog coverage),
-  attribute losses to catalog vs encoder, and test word-usage shift
-  ([results/temporal](../results/temporal/summary.md), 2026-11-22).
-- [x] Draft the report: `final_project.tex` in the Overleaf project (study,
-  figures, and the autoresearch model revision with its math; 2026-11-22).
-- [ ] Compile and review the report in Overleaf (set `final_project.tex` as the
-  main document; not compiled locally), and align it with the final-report rubric.
+- [x] Score retrieval by release era, attribute losses to catalog vs encoder,
+  and test word-usage shift ([results/temporal](../results/temporal/summary.md);
+  `python -m experiments.temporal.run_all`, code in `experiments/temporal/`).
+- [x] Draft the report (`temporal_shift.tex`, figures in `figures/final_project/`).
+- [ ] Compile and review the report in Overleaf; align it with the final-report rubric.
+- [ ] **Open: does CLAP embed post-2017 audio worse?** Within 2009–17 there is no
+  era effect (odds ratio 1.10 [0.87, 1.42]). Post-2017 is unresolved: with the
+  missing YTM songs added (`full+pool`), `seed_centroid` finds 4 of 196
+  post-2017 hidden songs (0 before) and misses 95–99% of reachable songs in
+  every era (post-2017 minus ≤2009: 0.002 [−0.034, 0.073]). `full+pool` adds
+  only test songs, so it is an upper bound. Next steps, in order:
+  1. Add non-answer post-2017 distractors to `full+pool` so the intervention
+     is not answer-enriched.
+  2. Re-run the era analysis with improved CLAP (popularity re-rank, adapter),
+     which retrieves more hidden songs, so era contrasts have power.
+  3. Build a larger post-2017 test set with ground truth (public playlists
+     created after 2018, Deezer previews, era labels).
+  4. Record what the `mpd-sub` re-embedding experiments tried; the report says
+     none beat the frozen embeddings, with no details.
 - Seasonal variation (seasons, holidays) is assumed covered by the data and is
   not tested.
 
