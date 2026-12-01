@@ -9,7 +9,9 @@ post2017_collect.py), none of them ytm-test answers. Each method is re-scored by
   hit@50 among reachable songs with and without distractors, per era, and the post-2017 minus <=2009
   difference with distractors (joint group bootstrap),
   displaced share = reachable hits under full+pool that drop out of the top 50 once the distractors are added,
-  intrusion = share of top-50 slots taken by distractor rows, for examples with and without a post-2017 answer.
+  intrusion = share of top-50 slots taken by distractor rows, for examples with and without a post-2017 answer,
+  organic coverage = share of ytm-test hidden songs present in full+post2017 (no pool), per era: how much of the
+  catalog gap a generic post-2017 corpus closes without adding the answers themselves.
 Reproduction without new test touches: `run_all --reuse-runs` (run ids in $MLIP_DATA/temporal/distractor_runs.json).
 """
 import collections
@@ -113,6 +115,10 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
     eras = load_eras(include_post2017=True)
     res = {"run_ids": json.loads(temporal_dir(RUNS).read_text()), "distractors": len(extra_keys),
            "composition": composition(full_keys, extra_keys, eras)}
+    organic = hidden_records(load_split("ytm-test", "seeds"), sh.maps, sh.store("full+post2017").keys)
+    for r in organic:
+        r["present"] = float(r["in_catalog"])
+    res["organic_coverage"] = {s: by_era(organic, "present", s, binary=True) for s in SOURCES}
     for m in METHODS:
         pp = json.loads((pool_runs[m]["full+pool"] / "predictions.json").read_text())
         p17 = json.loads((p17_runs[m] / "predictions.json").read_text())
@@ -166,6 +172,9 @@ def _markdown(res) -> str:
         c = res["composition"][s]
         md += [f"### {s} era", "", md_table(["era", "full (MPD)", "post-2017 extension"],
                                             [[e, c[e]["full"], c[e]["post2017"]] for e in ERA_ORDER]), ""]
+    md += ["## Organic coverage: ytm-test hidden songs present in full+post2017 (no pool)", ""]
+    for s in SOURCES:
+        md += [f"### {s} era", "", era_table({"present": res["organic_coverage"][s]}, ""), ""]
     for m in METHODS:
         r = res[m]
         md += [f"## {m} ({METHODS[m]} mode)", "",
