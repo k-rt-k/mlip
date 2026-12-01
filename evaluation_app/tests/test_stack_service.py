@@ -90,7 +90,7 @@ def catalog(tmp_path):
 
 @pytest.fixture
 def rec(catalog, bundle):
-    r = S.StackRecommender(catalog, bundle, fake_encode)
+    r = S.BundleRecommender(catalog, bundle, fake_encode)
     r.warm()
     return r
 
@@ -192,7 +192,7 @@ def _ex(prompt, n_keys, n_seeds=None):
     ("p", 12, "max", 0.25), ("p", 13, "max", 0.1), (None, 20, "rrf", 0.1)])
 def test_request_cfg_norm_and_weight(bundle, prompt, n, norm, w):
     base = json.loads((bundle / "stack.json").read_text())
-    cfg = S.request_cfg(base, _ex(prompt, n))
+    cfg = S.request_cfg("stack", base, _ex(prompt, n))
     assert (cfg["norm"], cfg["w"], cfg["k_out"]) == (norm, w, 50)
     assert "w5" not in cfg and "w20" not in cfg and "w5" in base
 
@@ -227,28 +227,28 @@ def test_recommend_output_k_and_prompt_only_branches(rec):
     assert sum(rec.branches.values()) >= 5 and "none/title" in rec.branches
 
 
-def test_run_stack_returns_rows_and_branches(rec):
-    rows, branches = S.run_stack(_ex(None, 1), rec.store, rec.ctx, rec.cfg)
+def test_run_method_returns_rows_and_branches(rec):
+    rows, branches = S.run_method("stack", _ex(None, 1), rec.store, rec.ctx, rec.cfg)
     assert rows and all(isinstance(r, int) for r in rows) and branches == {"warm/none": 1}
 
 
 def test_init_loads_adapter_checkpoint_before_warm_up(catalog, bundle, monkeypatch):
-    stack = S.StackRecommender(catalog, bundle, fake_encode)
+    stack = S.BundleRecommender(catalog, bundle, fake_encode)
     assert not stack.ready and any(key[0] == CKPT for key in adapter._CACHE)
 
     def broken(path, store):
         raise ValueError("bad checkpoint")
     monkeypatch.setattr(S.adapter, "load_checkpoint", broken)
     with pytest.raises(ValueError, match="bad checkpoint"):
-        S.StackRecommender(catalog, bundle, fake_encode)
+        S.BundleRecommender(catalog, bundle, fake_encode)
 
 
 def test_warm_checks_encoder_revision(catalog, bundle):
-    stack = S.StackRecommender(catalog, bundle, fake_encode, encoder_revision=lambda: "other")
+    stack = S.BundleRecommender(catalog, bundle, fake_encode, encoder_revision=lambda: "other")
     with pytest.raises(ValueError, match="revision"):
         stack.warm()
     assert not stack.ready
-    stack = S.StackRecommender(catalog, bundle, fake_encode, encoder_revision=lambda: CLAP_REVISION)
+    stack = S.BundleRecommender(catalog, bundle, fake_encode, encoder_revision=lambda: CLAP_REVISION)
     stack.warm()
     assert stack.ready
 
@@ -308,12 +308,13 @@ def healthy(monkeypatch):
 def test_endpoint_404_and_health_without_stack(catalog, healthy):
     client = make_worker(catalog, "http://enc", 1).test_client()
     assert client.post("/recommend_stack", json={"prompt": "x", "seeds": [], "exclusions": []}).status_code == 404
-    assert client.get("/health").get_json()["stack"] is False
+    health = client.get("/health").get_json()
+    assert health["arm"] is None and "stack" not in health
 
 
 def test_endpoint_ready_not_ready_and_encoder_failure(catalog, bundle, healthy):
-    stack = S.StackRecommender(catalog, bundle, fake_encode)
-    client = make_worker(catalog, "http://enc", 1, stack=stack).test_client()
+    stack = S.BundleRecommender(catalog, bundle, fake_encode)
+    client = make_worker(catalog, "http://enc", 1, bundle=stack).test_client()
     body = {"prompt": "rock party", "seeds": [seed(1)], "exclusions": []}
     assert client.post("/recommend_stack", json=body).status_code == 503
     assert client.get("/health").get_json()["stack"] is False
@@ -350,3 +351,104 @@ def test_serving_modules_import_without_torch():
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=root)
     assert out.stdout.strip() == "False"
+
+
+# --- clap_plus bundle ---------------------------------------------------------------------
+
+@pytest.fixture
+def cp_bundle(data_root, tmp_path):
+    return S.export_bundle(tmp_path / "cp", arm="clap_plus", data=data_root)
+
+
+@pytest.fixture
+def cp(catalog, cp_bundle):
+    r = S.BundleRecommender(catalog, cp_bundle, fake_encode)
+    r.warm()
+    return r
+
+
+def test_clap_plus_bundle_has_no_train_matrix(cp_bundle):
+    h = _sha(IDS)[:16]
+    files = {str(p.relative_to(cp_bundle)) for p in cp_bundle.rglob("*") if p.is_file()}
+    assert files == {f"cache/train-matrix-{h}.json", "cache/occurrences-train.npy", "cache/occurrences-train.json",
+                     f"{CKPT}/weights.npz", f"{CKPT}/meta.json", "clap_plus.json", "SHA256SUMS"}
+    cfg = json.loads((cp_bundle / "clap_plus.json").read_text())
+    assert cfg["method"] == "experiments.autoresearch.methods.clap_plus:clap_plus"
+    assert cfg["text"]["checkpoint"] == CKPT and set(cfg["both"]) == {"w", "candidate_k", "beta"}
+    assert S.bundle_arm(cp_bundle) == "clap_plus" and S.request_cfg("clap_plus", cfg, _ex("p", 1))["k_out"] == 50
+    assert not {"method", "clap_revision"} & set(S.request_cfg("clap_plus", cfg, _ex("p", 1)))
+
+
+def test_clap_plus_load_does_not_preload_matrix(cp_bundle):
+    from evaluation.train_matrix import _PRELOADED
+    S.load_bundle(cp_bundle, IDS)
+    assert not _PRELOADED and cache_stamp(IDS)["ids_sha256"] == _sha(IDS)
+
+
+def test_export_refuses_other_arms_config(data_root, tmp_path):
+    with pytest.raises(ValueError, match="method"):
+        S.export_bundle(tmp_path / "x", arm="clap_plus", config=S.STACK_CONFIG, data=data_root)
+
+
+@pytest.mark.parametrize("break_it, match", [
+    (lambda b: (b / "stack.json").write_text("{}"), "exactly one"),
+    (lambda b: _rewrite(b, "clap_plus.json", lambda c: {**c, "method": "x:y"}), "method"),
+    (lambda b: _rewrite(b, "clap_plus.json", lambda c: {**c, "text": {**c["text"], "checkpoint": "other"}}),
+     "SHA256SUMS"),
+])
+def test_clap_plus_bundle_refusals(cp_bundle, break_it, match):
+    break_it(cp_bundle)
+    with pytest.raises(ValueError, match=match):
+        S.load_bundle(cp_bundle, IDS)
+
+
+def test_clap_plus_recommends_per_mode_and_counts_branches(cp):
+    seeds = [seed(i) for i in range(4)]
+    for prompt, sd in (("late night drive", []), (None, seeds), ("late night drive", seeds)):
+        tracks = cp.recommend(prompt, sd, [])
+        keys = [t["recording_key"] for t in tracks]
+        assert len(tracks) == 15 and len(set(keys)) == 15
+        assert not (sd and set(keys) & {f"isrc:{_isrc(i)}" for i in range(4)})
+    assert cp.recommend(None, [UNMATCHED], [])                         # no usable seed: popular
+    assert cp.branches == {"text": 2, "seeds": 2, "both": 1, "popular": 1}   # incl. the two warm-up calls
+
+
+def test_clap_plus_serving_matches_method(cp, catalog):
+    """Serving rows = clap_plus on the same Example with the bundle options and k_out 50."""
+    from experiments.autoresearch.methods.clap_plus import clap_plus
+    ex = S.build_example(catalog, "rock party", [seed(1), seed(2)])
+    want = clap_plus([ex], cp.store, {**{k: v for k, v in cp.cfg.items() if k not in S.META_KEYS}, "k_out": 50},
+                     cp.ctx)["serve"]
+    assert cp.run(ex) == want
+
+
+def test_worker_serves_only_the_bundle_arm(catalog, cp, healthy):
+    client = make_worker(catalog, "http://enc", 1, bundle=cp).test_client()
+    body = {"prompt": "rock party", "seeds": [seed(1)], "exclusions": []}
+    assert client.post("/recommend_stack", json=body).status_code == 404
+    response = client.post("/recommend_clap_plus", json=body)
+    assert response.status_code == 200 and response.get_json()["tracks"]
+    health = client.get("/health").get_json()
+    assert health["arm"] == "clap_plus" and health["clap_plus"] is True and "stack" not in health
+    assert health["clap_plus_branches"]["both"] == 1
+
+
+def test_backends_bundle_arms_match_service():
+    from evaluation_app.backends import BUNDLE_ARMS
+    assert set(BUNDLE_ARMS) == set(S.ARMS)
+
+
+def test_parity_harness_matches_serving_for_clap_plus(cp, cp_bundle, monkeypatch):
+    """stack_parity's harness path (batched slices, masked inputs) equals serving one at a time (toy store)."""
+    from evaluation.examples import mask_inputs
+    from evaluation_app import stack_parity as P
+    monkeypatch.setattr(P, "load_catalog", lambda kind: cp.store)
+    cfgs = P.harness_cfgs("clap_plus", cp_bundle)
+    assert all(c["k_out"] == 50 and "method" not in c for c in cfgs.values())
+    examples = [S.Example(f"mpd-dev:{p}:{n}", "mpd-dev", f"{NAMES[p % len(NAMES)]} mix {p}",
+                          tuple(IDS[p:p + n]), tuple(cp.store.keys[p:p + n]), frozenset(),
+                          {"n_seeds": n, "pid": p}) for p in range(6) for n in (2, 5)]
+    harness = P.harness_rows(examples, fake_encode, "k", "clap_plus", cfgs)
+    for mode in P.MODES:
+        serving = {e.example_id: cp.run(mask_inputs(e, mode)) for e in examples}
+        assert {i: list(r) for i, r in harness[mode].items()} == serving

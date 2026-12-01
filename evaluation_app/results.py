@@ -1,9 +1,10 @@
 """Summarize exported study events at the participant level.
 
 Run ``python -m evaluation_app.results --help``. The paired keep-rate difference
-is the treatment (``stack``, else ``retrieval``) minus its assigned control, using
+is the treatment (the first of ``TREATMENTS`` in the pair: ``clap_plus``, ``stack``, then
+``retrieval``) minus its assigned control, using
 only rounds where both panels were available and showed at least one song. The
-summary is keyed by design (``"stack vs retrieval"``, ``"retrieval vs llm"``, ...)
+summary is keyed by design (``"clap_plus vs llm"``, ``"stack vs retrieval"``, ...)
 and designs are never pooled. Rehearsals are a separate cohort.
 
 Single-screen sessions (``setup == "single"``) show one recommender per round, drawn independently
@@ -25,8 +26,8 @@ from .backends import TOP_K
 
 
 TABLES = ("sessions", "playlist", "rounds", "panels", "offers", "checkpoints")
-ARMS = {"retrieval", "llm", "playlist_search", "stack"}
-TREATMENTS = ("stack", "retrieval")
+ARMS = {"retrieval", "llm", "playlist_search", "stack", "clap_plus"}
+TREATMENTS = ("clap_plus", "stack", "retrieval")   # precedence: the first present is a pair's treatment
 MODES = {"text_only", "text_and_playlist", "playlist_only"}
 STATUSES = {"ok", "unavailable", "not_applicable"}
 

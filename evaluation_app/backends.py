@@ -19,6 +19,8 @@ VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 TOP_K = 5
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_MODEL = "deepseek/deepseek-v4-flash-0731"
+# Arms the retrieval worker serves from a bundle (evaluation_app.stack_service.ARMS) at /recommend_<arm>.
+BUNDLE_ARMS = ("stack", "clap_plus")
 LOG = logging.getLogger(__name__)
 
 
@@ -73,18 +75,17 @@ class Backends:
                 missing.append("LLM endpoint and model")
             elif self.llm_url == OPENROUTER_URL and not self.llm_key:
                 missing.append("an OpenRouter API key")
-        if "retrieval" in arms or "stack" in arms:
+        names = {"retrieval": "CPU retrieval service", **{arm: f"{arm} recommender" for arm in BUNDLE_ARMS}}
+        served = [arm for arm in names if arm in arms]
+        if served:
             try:
                 response = requests.get(self.retrieval_url + "/health", timeout=3)
                 response.raise_for_status()
                 health = response.json()
-                if "retrieval" in arms and not health.get("ready"):
-                    missing.append("CPU retrieval service")
-                if "stack" in arms and not (health.get("ready") and health.get("stack")):
-                    missing.append("stack recommender")
+                missing.extend(names[arm] for arm in served
+                               if not (health.get("ready") and (arm == "retrieval" or health.get(arm))))
             except (requests.RequestException, ValueError):
-                missing.extend(name for arm, name in (("retrieval", "CPU retrieval service"),
-                                                       ("stack", "stack recommender")) if arm in arms)
+                missing.extend(names[arm] for arm in served)
         return missing
 
     def annotate(self, tracks):
@@ -223,9 +224,9 @@ class Backends:
             return eligible_tracks(self.annotate(tracks), exclusions)[:TOP_K]
         if arm == "llm":
             candidates = self.llm_candidates(prompt, seeds)
-        elif arm in ("retrieval", "stack"):
+        elif arm == "retrieval" or arm in BUNDLE_ARMS:
             response = requests.post(
-                self.retrieval_url + ("/recommend_stack" if arm == "stack" else "/recommend"),
+                self.retrieval_url + ("/recommend" if arm == "retrieval" else "/recommend_" + arm),
                 json={"prompt": prompt, "seeds": seeds,
                       "exclusions": sorted({key for _, key in exclusions})},
                 timeout=45,
@@ -273,7 +274,7 @@ class RehearsalBackends:
         return None
 
     def recommend(self, arm, prompt, seeds, exclusions):
-        shift = {"retrieval": 0, "stack": 1, "llm": 2, "playlist_search": 3}[arm]
+        shift = {"retrieval": 0, "stack": 1, "llm": 2, "playlist_search": 3, "clap_plus": 4}[arm]
         return eligible_tracks(self.tracks[shift:] + self.tracks[:shift], exclusions)[:TOP_K]
 
 

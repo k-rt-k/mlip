@@ -1,9 +1,11 @@
-"""Serve the offline `stack` recommender inside the CPU retrieval worker (no torch).
+"""Serve an offline bundle recommender (`stack` or `clap_plus`) inside the CPU retrieval worker (no torch).
 
-Bundle: a directory mirroring the $MLIP_DATA layout with only what `stack` reads at serve time
-(train-matrix and occurrences caches for the full catalog ids, the adapter checkpoint), plus
-`stack.json` (method options) and `SHA256SUMS`. Built on the DGX with
-`python -m evaluation_app.stack_service export --out DIR` and verified on load.
+Bundle: a directory mirroring the $MLIP_DATA layout with only what the arm's method reads at serve time,
+plus `<arm>.json` (method options) and `SHA256SUMS`. `stack` needs the train-matrix cache (npz +
+stamp), the train occurrences and the adapter checkpoint; `clap_plus` needs the occurrences, the
+adapter checkpoint and only the train-matrix stamp json (the checkpoint guard reads it; no matrix).
+Built on the DGX with `python -m evaluation_app.stack_service export --arm ARM --out DIR [--config YAML]`
+and verified on load. One bundle (one arm) per worker process: loading sets MLIP_DATA.
 """
 import argparse
 import ast
@@ -14,12 +16,15 @@ import shutil
 import threading
 from collections import Counter
 from contextlib import closing, redirect_stdout
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import requests
 import yaml
 
+from autoresearch.checkpoints import config_checkpoints
 from autoresearch.paths import data_root
 from autoresearch.provenance import file_hash
 from autoresearch.text_cache import CLAP_REVISION   # torch-free: spotify.src.embeddings imports torch lazily
@@ -29,13 +34,16 @@ from evaluation.run_context import RunContext
 from evaluation.train_matrix import STAMP_KEYS, _ids_sha, preload_train_cache
 from evaluation_app.retrieval_service import readonly
 from experiments.autoresearch.methods import adapter
+from experiments.autoresearch.methods.clap_plus import clap_plus
 from experiments.autoresearch.methods.stack import stack
 from retrieval.gpu_rank import NumpyExactIndex
 
 REPO = Path(__file__).resolve().parents[1]
-STACK_CONFIG = REPO / "experiments" / "autoresearch" / "configs" / "final-stack-both-s0.5-mpd-test.yaml"
+CONFIGS = REPO / "experiments" / "autoresearch" / "configs"
+STACK_CONFIG = CONFIGS / "final-stack-both-s0.5-mpd-test.yaml"
+CLAP_PLUS_CONFIG = CONFIGS / "clap_plus-both-w0.5.yaml"   # UNTUNED w: point at the dev-sweep winner
 DROP = ("name", "split", "mode", "catalog", "seed", "method", "norm")
-METHOD = "experiments.autoresearch.methods.stack:stack"
+META_KEYS = ("method", "clap_revision")
 NORM_SEEDS, NORM_BOTH = "rrf", "max"
 K_OUT = 50
 W_SPLIT = 12      # n_seeds <= 12 uses w5, else w20
@@ -47,13 +55,65 @@ class EncoderUnavailable(RuntimeError):
     """The CLAP text encoder could not embed a prompt."""
 
 
+# --- per-arm request options ---------------------------------------------------------------
+
+def stack_request_cfg(base: dict, ex: Example) -> dict:
+    """stack cfg for one request: norm by input mode, w by seed-count bucket, k_out 50."""
+    cfg = {k: v for k, v in base.items() if k not in ("w5", "w20", "norm_seeds", "norm_both", *META_KEYS)}
+    has_seeds = bool(ex.seed_ids or ex.seed_keys)
+    n = ex.meta.get("n_seeds")
+    n = len(ex.seed_keys) if n is None else n
+    cfg["norm"] = base["norm_both"] if ex.prompt is not None and has_seeds else base["norm_seeds"]
+    cfg["w"] = base["w5"] if n <= W_SPLIT else base["w20"]
+    cfg["k_out"] = K_OUT
+    return cfg
+
+
+def plain_request_cfg(base: dict, ex: Example) -> dict:
+    """Method cfg for one request: the bundle options as is (routing is inside the method), k_out 50."""
+    return {**{k: v for k, v in base.items() if k not in META_KEYS}, "k_out": K_OUT}
+
+
+@dataclass(frozen=True)
+class ArmSpec:
+    method: Callable
+    method_path: str          # recorded in <arm>.json and checked on load
+    config: Path              # default export config
+    train_matrix: bool        # bundle carries (and serving preloads) the train-matrix npz
+    request_cfg: Callable
+    extra: dict               # options added to <arm>.json besides the config's
+
+
+ARMS = {
+    "stack": ArmSpec(stack, "experiments.autoresearch.methods.stack:stack", STACK_CONFIG, True, stack_request_cfg,
+                     {"norm_seeds": NORM_SEEDS, "norm_both": NORM_BOTH}),
+    "clap_plus": ArmSpec(clap_plus, "experiments.autoresearch.methods.clap_plus:clap_plus", CLAP_PLUS_CONFIG,
+                         False, plain_request_cfg, {}),
+}
+
+
+def request_cfg(arm: str, base: dict, ex: Example) -> dict:
+    return ARMS[arm].request_cfg(base, ex)
+
+
 # --- bundle -------------------------------------------------------------------------------
 
-def stack_options(config=STACK_CONFIG) -> dict:
-    """stack.json content: the final both-mode options, with per-mode norms and the CLAP revision."""
-    cfg = {k: v for k, v in yaml.safe_load(Path(config).read_text()).items() if k not in DROP}
-    return {**cfg, "norm_seeds": NORM_SEEDS, "norm_both": NORM_BOTH, "method": METHOD,
-            "clap_revision": CLAP_REVISION}
+def arm_options(arm: str, config=None) -> dict:
+    """<arm>.json content: the config's method options, arm extras, method path and CLAP revision."""
+    spec = ARMS[arm]
+    raw = yaml.safe_load(Path(config or spec.config).read_text())
+    if raw["method"] != spec.method_path:
+        raise ValueError(f"{config or spec.config}: method {raw['method']!r} is not {arm}'s {spec.method_path!r}")
+    cfg = {k: v for k, v in raw.items() if k not in DROP}
+    return {**cfg, **spec.extra, "method": spec.method_path, "clap_revision": CLAP_REVISION}
+
+
+def checkpoint_of(cfg: dict) -> str:
+    """The single adapter checkpoint (data-root relative dir) named in the options."""
+    cks = config_checkpoints(cfg)
+    if len(cks) != 1:
+        raise ValueError(f"expected one checkpoint in the options, found {cks}")
+    return cks[0]
 
 
 def _train_matrix_files(ids) -> list[str]:
@@ -61,10 +121,11 @@ def _train_matrix_files(ids) -> list[str]:
     return [f"cache/train-matrix-{h}.npz", f"cache/train-matrix-{h}.json"]
 
 
-def bundle_files(ids, cfg) -> list[str]:
-    """Data files (relative to the data root) the bundle must carry, besides stack.json."""
-    ck = cfg["fallback_opts"]["checkpoint"]
-    return [*_train_matrix_files(ids), "cache/occurrences-train.npy", "cache/occurrences-train.json",
+def bundle_files(ids, cfg, arm="stack") -> list[str]:
+    """Data files (relative to the data root) the bundle must carry, besides <arm>.json."""
+    ck = checkpoint_of(cfg)
+    matrix = _train_matrix_files(ids) if ARMS[arm].train_matrix else _train_matrix_files(ids)[1:]
+    return [*matrix, "cache/occurrences-train.npy", "cache/occurrences-train.json",
             f"{ck}/weights.npz", f"{ck}/meta.json"]
 
 
@@ -74,21 +135,29 @@ def write_checksums(root, rel_paths) -> None:
     (root / SUMS).write_text("".join(f"{file_hash(root / p)}  {p}\n" for p in rel_paths))
 
 
-def export_bundle(out, *, data=None) -> Path:
-    """Copy the stack's serve-time files for the full catalog ids from the data root into `out`."""
+def export_bundle(out, *, arm="stack", config=None, data=None) -> Path:
+    """Copy the arm's serve-time files for the full catalog ids from the data root into `out`."""
     out, root = Path(out), Path(data) if data is not None else data_root()
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} exists and is not empty")
     ids = json.loads((root / "serving" / "index" / "catalog.json").read_text())
-    cfg = stack_options()
-    files = bundle_files(ids, cfg)
+    cfg = arm_options(arm, config)
+    files = bundle_files(ids, cfg, arm)
     for rel in files:
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / rel, out / rel)
-    (out / "stack.json").write_text(json.dumps(cfg, indent=1, sort_keys=True))
-    write_checksums(out, [*files, "stack.json"])
+    (out / f"{arm}.json").write_text(json.dumps(cfg, indent=1, sort_keys=True))
+    write_checksums(out, [*files, f"{arm}.json"])
     verify_bundle(out, ids)
     return out
+
+
+def bundle_arm(path) -> str:
+    """The arm whose <arm>.json the bundle holds (exactly one)."""
+    found = [arm for arm in ARMS if (Path(path) / f"{arm}.json").is_file()]
+    if len(found) != 1:
+        raise ValueError(f"{path}: expected exactly one of {[a + '.json' for a in ARMS]}, found {found}")
+    return found[0]
 
 
 def _check_sums(path: Path, required) -> None:
@@ -107,66 +176,55 @@ def _check_sums(path: Path, required) -> None:
 
 
 def verify_bundle(path, ids) -> dict:
-    """Checksums, cache stamps vs `ids` and the adapter checkpoint; return stack.json. No side effects."""
+    """Checksums, cache stamps vs `ids` and the adapter checkpoint; return <arm>.json. No side effects."""
     path = Path(path)
-    if not (path / "stack.json").is_file():
-        raise ValueError(f"{path}: no stack.json")
+    arm = bundle_arm(path)
     if not (path / _train_matrix_files(ids)[1]).is_file():
         raise ValueError("bundle has no train-matrix cache for these catalog ids (ids_sha256 mismatch)")
-    cfg = json.loads((path / "stack.json").read_text())
-    _check_sums(path, [*bundle_files(ids, cfg), "stack.json"])   # stack.json itself is listed, so verified
+    cfg = json.loads((path / f"{arm}.json").read_text())
+    _check_sums(path, [*bundle_files(ids, cfg, arm), f"{arm}.json"])   # <arm>.json itself is listed, so verified
+    if cfg.get("method") != ARMS[arm].method_path:
+        raise ValueError(f"{arm}.json method {cfg.get('method')!r} is not {ARMS[arm].method_path!r}")
     ids_hash = _ids_sha(ids)
-    stamp_file = path / _train_matrix_files(ids)[1]
-    stamp = json.loads(stamp_file.read_text())
+    stamp = json.loads((path / _train_matrix_files(ids)[1]).read_text())
     if stamp.get("ids_sha256") != ids_hash:
         raise ValueError("train-matrix stamp ids_sha256 does not match the catalog ids")
     if json.loads((path / "cache" / "occurrences-train.json").read_text()).get("ids_sha256") != ids_hash:
         raise ValueError("occurrences stamp ids_sha256 does not match the catalog ids")
-    meta = json.loads((path / cfg["fallback_opts"]["checkpoint"] / "meta.json").read_text())
+    meta = json.loads((path / checkpoint_of(cfg) / "meta.json").read_text())
     ck = meta["train_matrix_stamp"]
     if any(ck.get(k) != stamp.get(k) for k in STAMP_KEYS):
         raise ValueError("adapter train_matrix_stamp differs from the bundle's train-matrix stamp")
     if ck.get("n_ids", len(ids)) != len(ids):   # legacy checkpoints lack n_ids; ids_sha256 already matched
         raise ValueError(f"adapter n_ids {ck['n_ids']} != catalog size {len(ids)}")
     if meta["config"].get("clap_revision") != cfg["clap_revision"]:
-        raise ValueError("adapter CLAP revision differs from stack.json clap_revision")
+        raise ValueError(f"adapter CLAP revision differs from {arm}.json clap_revision")
     return cfg
 
 
 def load_bundle(path, ids) -> dict:
     """Verify the bundle, then serve data from it: sets os.environ["MLIP_DATA"] to the bundle
-    (process-global: every later `data_path` call reads the bundle) and preloads the train matrix."""
+    (process-global: every later `data_path` call reads the bundle) and, for arms that need it,
+    preloads the train matrix."""
     path = Path(path).resolve()
     cfg = verify_bundle(path, ids)
     os.environ["MLIP_DATA"] = str(path)
-    preload_train_cache(list(ids), data=path)
+    if ARMS[bundle_arm(path)].train_matrix:
+        preload_train_cache(list(ids), data=path)
     return cfg
 
 
 # --- per-request logic (shared with stack_parity) ------------------------------------------
 
-def request_cfg(base: dict, ex: Example) -> dict:
-    """Method cfg for one request: norm by input mode, w by seed-count bucket, k_out 50."""
-    cfg = {k: v for k, v in base.items() if k not in ("w5", "w20", "norm_seeds", "norm_both", "method",
-                                                      "clap_revision")}
-    has_seeds = bool(ex.seed_ids or ex.seed_keys)
-    n = ex.meta.get("n_seeds")
-    n = len(ex.seed_keys) if n is None else n
-    cfg["norm"] = base["norm_both"] if ex.prompt is not None and has_seeds else base["norm_seeds"]
-    cfg["w"] = base["w5"] if n <= W_SPLIT else base["w20"]
-    cfg["k_out"] = K_OUT
-    return cfg
-
-
-def run_stack(ex: Example, store, ctx, base_cfg: dict) -> tuple[list[int], dict]:
-    """(ranked catalog rows, branch counts) of `stack` on one Example; its stdout print is captured
-    (redirect_stdout is process-wide, so the serving caller holds a lock around this)."""
+def run_method(arm: str, ex: Example, store, ctx, base_cfg: dict) -> tuple[list[int], dict]:
+    """(ranked catalog rows, branch counts) of the arm's method on one Example; its `<arm>-branches`
+    print is captured (redirect_stdout is process-wide, so the serving caller holds a lock around this)."""
     buf = io.StringIO()
     with redirect_stdout(buf):
-        out = stack([ex], store, request_cfg(base_cfg, ex), ctx)
+        out = ARMS[arm].method([ex], store, request_cfg(arm, base_cfg, ex), ctx)
     branches = {}
     for line in buf.getvalue().splitlines():
-        if line.startswith("stack-branches "):
+        if line.startswith(f"{arm}-branches "):
             branches = ast.literal_eval(line.split(" ", 1)[1])
     return [int(r) for r in out[ex.example_id]], branches
 
@@ -208,13 +266,15 @@ def http_encoder_revision(encoder_url: str):
     return revision
 
 
-class StackRecommender:
-    """`stack` over the worker's catalog; one request at a time (method caches are module-global)."""
+class BundleRecommender:
+    """The bundle arm's method over the worker's catalog; one request at a time (method caches are
+    module-global)."""
 
     def __init__(self, catalog, bundle_path, encode_text, encoder_revision=None):
         """`encoder_revision` (optional callable) returns the text encoder's CLAP revision, checked at warm-up."""
         self.catalog = catalog
         self.encoder_revision = encoder_revision
+        self.arm = bundle_arm(bundle_path)
         ids = list(catalog.index.ids)
         self.cfg = load_bundle(bundle_path, ids)
         index = catalog.index.index
@@ -227,26 +287,26 @@ class StackRecommender:
         self._count_lock = threading.Lock()          # guards `branches`, read by /health mid-request
         self._branches = Counter()
         self.ready = False
-        adapter.load_checkpoint(self.cfg["fallback_opts"]["checkpoint"], self.store)   # needs no encoder: fail startup
+        adapter.load_checkpoint(checkpoint_of(self.cfg), self.store)   # needs no encoder: fail startup
 
     @property
     def branches(self) -> dict:
-        """Served-request counts per `stack` branch (seed side/prompt side), for /health."""
+        """Served-request counts per method branch, for /health."""
         with self._count_lock:
             return dict(self._branches)
 
     def run(self, ex: Example) -> list[int]:
         with self.lock:
-            rows, branches = run_stack(ex, self.store, self.ctx, self.cfg)
+            rows, branches = run_method(self.arm, ex, self.store, self.ctx, self.cfg)
         with self._count_lock:
             self._branches.update(branches)
         return rows
 
     def warm(self) -> None:
-        """Check the encoder's CLAP revision, then build the lazy caches (title TF-IDF, cooc) with one
-        prompt and one seeds call."""
+        """Check the encoder's CLAP revision, then build the lazy caches (adapter, title TF-IDF, cooc)
+        with one prompt and one seeds call."""
         if self.encoder_revision is not None and self.encoder_revision() != self.cfg["clap_revision"]:
-            raise ValueError("text encoder CLAP revision differs from stack.json clap_revision")
+            raise ValueError(f"text encoder CLAP revision differs from {self.arm}.json clap_revision")
         n = min(5, len(self.store.ids))
         self.run(Example("serve", "", WARM_PROMPT, (), (), frozenset(), {"n_seeds": 0}))
         self.run(Example("serve", "", None, tuple(self.store.ids[:n]), tuple(self.store.keys[:n]),
@@ -280,10 +340,12 @@ class StackRecommender:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    export = sub.add_parser("export", help="write a stack bundle from the data root ($MLIP_DATA)")
+    export = sub.add_parser("export", help="write an arm bundle from the data root ($MLIP_DATA)")
     export.add_argument("--out", type=Path, required=True)
+    export.add_argument("--arm", choices=sorted(ARMS), default="stack")
+    export.add_argument("--config", type=Path, help="method options (default: the arm's ArmSpec.config)")
     args = parser.parse_args()
-    print(export_bundle(args.out))
+    print(export_bundle(args.out, arm=args.arm, config=args.config))
 
 
 if __name__ == "__main__":

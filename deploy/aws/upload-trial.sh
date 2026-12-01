@@ -39,9 +39,11 @@ rsync -rt --relative --partial-dir=.rsync-partial \
     "$bundle/./SHA256SUMS" "$bundle/./evaluation-app-lookup.sqlite" "$bundle/./clap.npz" \
     "$bundle/./seed-youtube-clap.npz" "$bundle/./index/index.faiss" \
     "$bundle/./index/catalog.json" "$bundle/./index/metadata.json" "$target:/opt/playlist-lab/artifacts/"
-if [[ -r "$bundle/stack/SHA256SUMS" ]]; then
-    rsync -rt --partial-dir=.rsync-partial \
-        -e "ssh -o IdentitiesOnly=yes -i '$key'" \
-        "$bundle/stack/" "$target:/opt/playlist-lab/artifacts/stack/"
-fi
+for arm in stack clap_plus; do   # bundle arms (evaluation_app.stack_service export --arm ARM)
+    if [[ -r "$bundle/$arm/SHA256SUMS" ]]; then
+        rsync -rt --partial-dir=.rsync-partial \
+            -e "ssh -o IdentitiesOnly=yes -i '$key'" \
+            "$bundle/$arm/" "$target:/opt/playlist-lab/artifacts/$arm/"
+    fi
+done
 printf 'Upload complete. On EC2 run sudo bash /opt/playlist-lab/app/deploy/aws/bootstrap.sh\n'

@@ -156,8 +156,15 @@ class Catalog:
         return tracks
 
 
-def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, stack=None):
-    """`stack` (optional `StackRecommender`) enables POST /recommend_stack."""
+def _bundle_status(bundle):
+    """/health fields of the bundle arm: `arm`, `<arm>` (warmed up) and `<arm>_branches`."""
+    if bundle is None:
+        return {"arm": None}
+    return {"arm": bundle.arm, bundle.arm: bool(bundle.ready), f"{bundle.arm}_branches": bundle.branches}
+
+
+def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, bundle=None):
+    """`bundle` (optional `BundleRecommender`) enables POST /recommend_<its arm>."""
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 128 * 1024
 
@@ -167,12 +174,9 @@ def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, sta
             response = requests.get(encoder_url + "/health", timeout=2)
             response.raise_for_status()
         except requests.RequestException:
-            return {"ready": False, "stack": bool(stack and stack.ready)}, 503
-        body = {"ready": True, "tracks": len(catalog.rows), "method": catalog.index.config.method,
-                "stack": bool(stack and stack.ready)}
-        if stack is not None:
-            body["stack_branches"] = stack.branches
-        return body
+            return {"ready": False, **_bundle_status(bundle)}, 503
+        return {"ready": True, "tracks": len(catalog.rows), "method": catalog.index.config.method,
+                **_bundle_status(bundle)}
 
     @app.post("/coverage")
     def coverage():
@@ -192,16 +196,16 @@ def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, sta
         faiss.omp_set_num_threads(threads)
         return {"tracks": catalog.shortlist(query, data["seeds"], data["exclusions"], candidate_k, output_k)}
 
-    @app.post("/recommend_stack")
-    def recommend_stack():
-        if stack is None:
+    @app.post("/recommend_<arm>")
+    def recommend_arm(arm):
+        if bundle is None or arm != bundle.arm:
             abort(404)
-        if not stack.ready:
+        if not bundle.ready:
             abort(503)
         from evaluation_app.stack_service import EncoderUnavailable
         data = request.get_json()
         try:
-            tracks = stack.recommend(data["prompt"], data["seeds"], data["exclusions"], output_k)
+            tracks = bundle.recommend(data["prompt"], data["seeds"], data["exclusions"], output_k)
         except EncoderUnavailable:
             abort(503)
         return {"tracks": tracks}
@@ -210,7 +214,7 @@ def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, sta
 
 
 def warm_in_background(stack, retry_seconds=10, exit=os._exit):
-    """Warm the stack off the main thread, retrying while the encoder service is still starting.
+    """Warm the bundle recommender off the main thread, retrying while the encoder service is still starting.
     Any other failure exits the process (status 1) so systemd restarts it and the failure is visible;
     only the exception type is logged (messages may carry request text)."""
     from evaluation_app.stack_service import EncoderUnavailable
@@ -219,13 +223,13 @@ def warm_in_background(stack, retry_seconds=10, exit=os._exit):
         while True:
             try:
                 stack.warm()
-                print("stack ready", flush=True)
+                print(f"{getattr(stack, 'arm', 'bundle')} ready", flush=True)
                 return
             except EncoderUnavailable:
-                print("stack warm-up waiting for the encoder", flush=True)
+                print("warm-up waiting for the encoder", flush=True)
                 time.sleep(retry_seconds)
             except Exception as error:   # noqa: BLE001 - any warm-up failure must stop the service
-                print(f"stack warm-up failed ({type(error).__name__}); exiting", flush=True)
+                print(f"warm-up failed ({type(error).__name__}); exiting", flush=True)
                 exit(1)
                 return
     thread = threading.Thread(target=loop, daemon=True)
@@ -242,7 +246,8 @@ def main():
     parser.add_argument("--encoder-url", default="http://127.0.0.1:8062")
     parser.add_argument("--port", type=int, default=8061)
     parser.add_argument("--threads", type=int, default=4)
-    parser.add_argument("--stack-data", type=Path, metavar="DIR", help="stack bundle; enables /recommend_stack")
+    parser.add_argument("--arm-data", "--stack-data", dest="arm_data", type=Path, metavar="DIR",
+                        help="stack or clap_plus bundle (evaluation_app.stack_service); enables /recommend_<arm>")
     args = parser.parse_args()
     if args.build_lookup:
         build_lookup(args.build_lookup, args.lookup)
@@ -256,13 +261,13 @@ def main():
         parser.error("Serving requires an exact or HNSWFlat index.")
     catalog = Catalog(index, args.lookup, args.seed_embeddings)
     encoder_url = args.encoder_url.rstrip("/")
-    stack = None
-    if args.stack_data:
-        from evaluation_app.stack_service import StackRecommender, http_encoder, http_encoder_revision
-        stack = StackRecommender(catalog, args.stack_data, http_encoder(encoder_url),
-                                 encoder_revision=http_encoder_revision(encoder_url))
-        warm_in_background(stack)
-    make_worker(catalog, encoder_url, args.threads, stack=stack).run(host="127.0.0.1", port=args.port)
+    bundle = None
+    if args.arm_data:
+        from evaluation_app.stack_service import BundleRecommender, http_encoder, http_encoder_revision
+        bundle = BundleRecommender(catalog, args.arm_data, http_encoder(encoder_url),
+                                   encoder_revision=http_encoder_revision(encoder_url))
+        warm_in_background(bundle)
+    make_worker(catalog, encoder_url, args.threads, bundle=bundle).run(host="127.0.0.1", port=args.port)
 
 
 if __name__ == "__main__":

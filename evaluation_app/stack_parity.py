@@ -1,12 +1,15 @@
-"""Served stack vs harness parity on MPD-dev (run on the DGX; uses the local CLAP TextEncoder).
+"""Served bundle arm (stack or clap_plus) vs harness parity on MPD-dev (run on the DGX; uses the local
+CLAP TextEncoder).
 
 python -m evaluation_app.stack_parity --bundle DIR --n 200 [--seed 0] [--free-text {trend,descriptive}]
 
-Samples whole MPD-dev playlists (both n_seeds examples each) until >= n examples. Per mode
-(prompt, seeds, both): (a) the harness path, `stack` per n_seeds slice on masked inputs as
-`evaluation.run` calls it, over `load_catalog("full")` from the data root with the final
-`final-stack-<mode>-mpd-test.yaml` options; (b) the serving path, the same masked Examples one at
-a time through `StackRecommender` (bundle-loaded store, ctx and per-request cfg via `run_stack`).
+The arm is the bundle's (`stack.json` or `clap_plus.json`). Samples whole MPD-dev playlists (both
+n_seeds examples each) until >= n examples. Per mode (prompt, seeds, both): (a) the harness path, the
+arm's method per n_seeds slice on masked inputs as `evaluation.run` calls it, over
+`load_catalog("full")` from the data root, with the final `final-stack-<mode>-mpd-test.yaml` options
+(stack) or the bundle's clap_plus.json options (clap_plus, every mode); (b) the serving path, the
+same masked Examples one at a time through `BundleRecommender` (bundle-loaded store, ctx and
+per-request cfg via `run_method`).
 Prints per mode how many top-50 row lists differ and the serving branch counts; exits 1 if any differ.
 --free-text replaces every sampled prompt (both paths) so unmatched-title requests exercise the
 `none/adapter` fallback: `trend` = the frozen temporal trend prompts (term and paraphrase
@@ -16,6 +19,7 @@ setting) long enough that few reach the TF-IDF title threshold. Neither touches 
 import argparse
 import dataclasses
 import gc
+import json
 import sys
 from collections import Counter
 from pathlib import Path
@@ -31,9 +35,8 @@ from evaluation.run import _call_sliced, _slice_contexts, _slices, opaque_key
 from evaluation.run_context import RunContext
 from evaluation.scoring import group_of
 from evaluation_app.retrieval_service import Catalog
-from evaluation_app.stack_service import StackRecommender
+from evaluation_app.stack_service import ARMS, META_KEYS, BundleRecommender, bundle_arm
 from experiments.autoresearch.methods import adapter, cooc, title
-from experiments.autoresearch.methods.stack import stack
 from retrieval import RetrievalIndex
 from retrieval.gpu_rank import NumpyExactIndex
 
@@ -92,25 +95,32 @@ def _context(encode, ranker):
     return make
 
 
-def harness_rows(examples, encode, key) -> dict:
+def harness_cfgs(arm, bundle) -> dict:
+    """{mode: harness cfg}: stack's final per-mode configs; clap_plus's bundle options for every mode."""
+    if arm == "stack":
+        return {mode: {**yaml.safe_load((CONFIGS / name).read_text()), "k_out": TOP} for mode, name in MODES.items()}
+    opts = json.loads((Path(bundle) / f"{arm}.json").read_text())
+    return {mode: {**{k: v for k, v in opts.items() if k not in META_KEYS}, "k_out": TOP} for mode in MODES}
+
+
+def harness_rows(examples, encode, key, arm, cfgs) -> dict:
     """{mode: {example_id: rows}} from the harness call pattern over the full catalog."""
     store = load_catalog("full")
     make = _context(encode, NumpyExactIndex(store.vectors))
     out = {}
-    for mode, name in MODES.items():
-        cfg = {**yaml.safe_load((CONFIGS / name).read_text()), "k_out": TOP}
+    for mode, cfg in cfgs.items():
         exs = for_mode(examples, mode)
         slices = _slices(exs)
-        out[mode] = _call_sliced(stack, slices, store, cfg, _slice_contexts(make, store, slices, mode),
+        out[mode] = _call_sliced(ARMS[arm].method, slices, store, cfg, _slice_contexts(make, store, slices, mode),
                                  key, mode, {})
     return out
 
 
 def serving_rows(examples, encode, bundle, root) -> tuple[dict, dict]:
-    """({mode: {example_id: rows}}, {mode: branch counts}) through StackRecommender (switches
+    """({mode: {example_id: rows}}, {mode: branch counts}) through BundleRecommender (switches
     MLIP_DATA to the bundle)."""
     index = RetrievalIndex.load(root / "serving" / "index")
-    rec = StackRecommender(Catalog(index, root / "serving" / "evaluation-app-lookup.sqlite"), bundle, encode)
+    rec = BundleRecommender(Catalog(index, root / "serving" / "evaluation-app-lookup.sqlite"), bundle, encode)
     rows, branches = {}, {}
     for mode in MODES:
         before = Counter(rec.branches)
@@ -133,7 +143,8 @@ def main():
     if args.free_text:
         examples = free_text(examples, args.free_text, args.seed)
     encode = TextEncoder(revision=CLAP_REVISION).encode   # cache dir fixed now, under the data root
-    a = harness_rows(examples, encode, opaque_key(split))
+    arm = bundle_arm(args.bundle)
+    a = harness_rows(examples, encode, opaque_key(split), arm, harness_cfgs(arm, args.bundle))
     for mod in (adapter, cooc, title):       # drop the harness store before building the serving one
         mod._CACHE.clear()
     gc.collect()
@@ -142,7 +153,7 @@ def main():
     for mode in MODES:
         diff = sorted(i for i in a[mode] if list(a[mode][i][:TOP]) != list(b[mode][i][:TOP]))
         failed |= bool(diff)
-        print(f"{mode}: {len(diff)}/{len(a[mode])} top-{TOP} lists differ" + (f", e.g. {diff[:5]}" if diff else ""))
+        print(f"{arm} {mode}: {len(diff)}/{len(a[mode])} top-{TOP} lists differ" + (f", e.g. {diff[:5]}" if diff else ""))
         print(f"{mode} serving branches: {branches[mode]}")
     sys.exit(1 if failed else 0)
 

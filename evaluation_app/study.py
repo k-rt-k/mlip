@@ -16,7 +16,7 @@ from .assignment import Assignment
 from .results import TREATMENTS
 
 
-ARMS = ("retrieval", "llm", "playlist_search", "stack")
+ARMS = ("retrieval", "llm", "playlist_search", "stack", "clap_plus")
 SETUPS = ("paired", "manual", "single")
 MAX_PLAYLIST = 100
 
@@ -74,14 +74,17 @@ def as_json(value):
 
 
 class Study:
-    def __init__(self, path, *, treatment="stack", controls=("retrieval",), assignment=None, rng=None):
+    def __init__(self, path, *, treatment="clap_plus", controls=("llm", "playlist_search"), assignment=None,
+                 rng=None):
         controls = tuple(controls)
         if (treatment not in ARMS or not controls or treatment in controls
                 or not set(controls) <= set(ARMS) or len(set(controls)) != len(controls)):
             raise ValueError("Study needs a known treatment and distinct known controls excluding it.")
         # results.py treats the first of TREATMENTS in a pair as the treatment.
-        if treatment not in TREATMENTS or (treatment == "retrieval" and "stack" in controls):
-            raise ValueError(f"Study treatment must be one of {TREATMENTS}; stack cannot control retrieval.")
+        if treatment not in TREATMENTS or any(TREATMENTS.index(arm) < TREATMENTS.index(treatment)
+                                              for arm in controls if arm in TREATMENTS):
+            raise ValueError(f"Study treatment must be one of {TREATMENTS} and precede any treatment-arm "
+                             "control in that order.")
         self.treatment, self.controls = treatment, controls
         self.assignment = assignment or Assignment.equal(treatment, controls)
         if self.assignment.arms[0] != treatment or set(self.assignment.arms[1:]) != set(controls):

@@ -138,6 +138,39 @@ def test_designs_are_never_pooled(tmp_path):
     assert all(s["participants"] == 1 for s in result["by_design"].values())
 
 
+def _with_session(data, session_id, arms, round_id, mode="text_only"):
+    """Append a finished paired session with one round where both panels showed one song."""
+    data["sessions"].append({**data["sessions"][0], "id": session_id, "arms": arms})
+    data["rounds"].append({"id": round_id, "session_id": session_id, "status": "complete", "mode": mode,
+                           "seed_count": 0})
+    for position, (arm, decision) in enumerate(zip(arms, ("keep", "reject"))):
+        data["panels"].append({"round_id": round_id, "position": position, "arm": arm, "status": "ok",
+                               "elapsed_ms": 1})
+        data["offers"].append({"round_id": round_id, "position": position, "rank": 1,
+                               "recording": f"{session_id}-{arm}", "decision": decision, "play_clicks": 0})
+    return data
+
+
+@pytest.mark.parametrize("arms, control", [(["clap_plus", "llm"], "llm"),
+                                           (["playlist_search", "clap_plus"], "playlist_search"),
+                                           (["stack", "clap_plus"], "stack"),
+                                           (["retrieval", "clap_plus"], "retrieval")])
+def test_clap_plus_is_a_treatment_arm(arms, control):
+    row = next(r for r in analyze(_with_session(export_fixture(), "cp", arms, 9))["participants"]
+               if r["session_id"] == "cp")
+    assert (row["treatment"], row["control"], row["design"]) == ("clap_plus", control, f"clap_plus vs {control}")
+
+
+def test_clap_plus_designs_are_never_pooled_with_pilot_one():
+    data = _with_session(_with_session(export_fixture(), "a", ["clap_plus", "llm"], 9),
+                         "b", ["llm", "clap_plus"], 10)
+    data = _with_session(data, "c", ["clap_plus", "playlist_search"], 11)
+    result = analyze(data)
+    assert set(result["by_design"]) == {"retrieval vs llm", "clap_plus vs llm", "clap_plus vs playlist_search"}
+    assert result["by_design"]["clap_plus vs llm"]["participants"] == 2
+    assert result["by_design"]["retrieval vs llm"]["participants"] == 1
+
+
 def test_participant_csv_uses_treatment_columns(tmp_path):
     from evaluation_app.results import _participant_csv
     path = tmp_path / "p.csv"

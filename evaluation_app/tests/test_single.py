@@ -25,6 +25,8 @@ def test_parse_normalises_and_orders_treatment_first():
     assert a.arms == ("stack", "retrieval") and a.treatment == "stack"
     assert a.describe() == {"policy": "independent", "weights": {"retrieval": 0.25, "stack": 0.75}}
     assert Assignment.parse("stack=1,retrieval=1,llm=2").arms == ("stack", "llm", "retrieval")
+    assert Assignment.parse("llm=1,clap_plus=1,playlist_search=1").arms == ("clap_plus", "llm", "playlist_search")
+    assert Assignment.parse("stack=1,clap_plus=1").treatment == "clap_plus"
 
 
 @pytest.mark.parametrize("text", ["stack=1", "stack=1,bogus=1", "stack=0,retrieval=1", "stack=-1,retrieval=1",

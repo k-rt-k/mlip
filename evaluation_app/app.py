@@ -20,6 +20,7 @@ COOKIE = "mlip_study_session"
 ARM_LABELS = {
     "retrieval": "Team retrieval",
     "stack": "Team recommender (v2)",
+    "clap_plus": "Team recommender (v3)",
     "llm": "LLM baseline",
     "playlist_search": "YouTube Music baseline",
 }
@@ -79,11 +80,11 @@ def create_app(db_path=None, *, setup="paired", rehearsal=False, backends=None,
             if arm_weights is not None:
                 raise
             raise ValueError(f"{error} Check MLIP_STUDY_ARM_WEIGHTS.") from None
-    treatment = treatment or os.getenv("MLIP_STUDY_TREATMENT") or (assignment.treatment if assignment else "stack")
+    treatment = treatment or os.getenv("MLIP_STUDY_TREATMENT") or (assignment.treatment if assignment else "clap_plus")
     if controls is None:
         env_controls = os.getenv("MLIP_STUDY_CONTROLS")
         controls = ([name.strip() for name in env_controls.split(",") if name.strip()] if env_controls
-                    else list(assignment.arms[1:]) if assignment else ["retrieval"])
+                    else list(assignment.arms[1:]) if assignment else ["llm", "playlist_search"])
     try:
         study = Study(db_path or os.getenv("MLIP_STUDY_DB", default_db), treatment=treatment, controls=controls,
                       assignment=assignment, rng=rng)

@@ -280,7 +280,7 @@ def test_manual_testing_and_balanced_pairs(tmp_path):
 def test_live_session_stops_when_arm_is_missing(tmp_path):
     class MissingBackend(RehearsalBackends):
         def ready(self, arms):
-            assert set(arms) == {"stack", "retrieval"}
+            assert set(arms) == {"clap_plus", "llm", "playlist_search"}
             return ["LLM endpoint and model"]
 
     client = create_app(tmp_path / "missing.sqlite", backends=MissingBackend()).test_client()
@@ -307,13 +307,13 @@ def test_study_balances_configurable_controls_and_sides(tmp_path):
 
 @pytest.mark.parametrize("treatment, controls", [
     ("llm", ("retrieval",)), ("playlist_search", ("llm",)), ("retrieval", ("stack",)),
-    ("retrieval", ("llm", "stack"))])
+    ("retrieval", ("llm", "stack")), ("stack", ("clap_plus",)), ("retrieval", ("clap_plus",))])
 def test_study_rejects_designs_results_cannot_analyse(tmp_path, treatment, controls):
     with pytest.raises(ValueError):
         Study(tmp_path / "q.sqlite", treatment=treatment, controls=controls)
 
 
-@pytest.mark.parametrize("name, value", [("MLIP_STUDY_TREATMENT", "bogus"), ("MLIP_STUDY_CONTROLS", "stack"),
+@pytest.mark.parametrize("name, value", [("MLIP_STUDY_TREATMENT", "bogus"), ("MLIP_STUDY_CONTROLS", "clap_plus"),
                                          ("MLIP_STUDY_CONTROLS", "retrieval,nope")])
 def test_invalid_study_env_names_the_variable(tmp_path, monkeypatch, name, value):
     monkeypatch.setenv(name, value)
@@ -321,7 +321,8 @@ def test_invalid_study_env_names_the_variable(tmp_path, monkeypatch, name, value
         create_app(tmp_path / "s.sqlite", backends=RehearsalBackends())
 
 
-def test_default_design_serves_stack_against_retrieval(tmp_path):
+def test_default_design_is_clap_plus_against_llm_and_playlist_search(tmp_path):
+    """Second pilot: paired clap_plus vs llm or playlist_search; playlist_search skips text + playlist."""
     seen = []
 
     class Fake(RehearsalBackends):
@@ -329,13 +330,53 @@ def test_default_design_serves_stack_against_retrieval(tmp_path):
             seen.append(arm)
             return super().recommend(arm, prompt, seeds, exclusions)
 
-    client = create_app(tmp_path / "s.sqlite", backends=Fake()).test_client()
-    start(client)
-    assert len(suggest(client, "jazz")["round"]["panels"]) == 2
-    assert sorted(seen) == ["retrieval", "stack"]
+    app = create_app(tmp_path / "s.sqlite", backends=Fake())
+    for _ in range(4):
+        client = app.test_client()
+        start(client)
+        round_ = suggest(client, "jazz")["round"]
+        assert len(round_["panels"]) == 2 and all(p["offers"] for p in round_["panels"])
+        track = client.post("/api/search", json={"query": "Daft"}).get_json()["tracks"][0]
+        assert client.post("/api/playlist", json={"action": "add", "selection": track["selection"]}).status_code == 200
+        suggest(client, "more like this")
+        assert client.post("/api/finish", json={}).status_code == 200
+    with Study(tmp_path / "s.sqlite").connect() as db:
+        arms = [set(json.loads(r["arms"])) for r in db.execute("SELECT arms FROM sessions")]
+        combined = {(p["arm"], p["status"]) for p in db.execute(
+            "SELECT panels.arm, panels.status FROM panels JOIN rounds ON rounds.id = round_id WHERE mode = 'text_and_playlist'")}
+    assert arms.count({"clap_plus", "llm"}) == 2 and arms.count({"clap_plus", "playlist_search"}) == 2
+    assert combined == {("clap_plus", "ok"), ("llm", "ok"), ("playlist_search", "not_applicable")}
+    assert set(seen) == {"clap_plus", "llm", "playlist_search"}
     manual = create_app(tmp_path / "m.sqlite", setup="manual", backends=Fake()).test_client()
     page = manual.get("/").data
-    assert b"Team recommender (v2)" in page and b"Team retrieval" in page and b"LLM baseline" not in page
+    assert b"Team recommender (v3)" in page and b"LLM baseline" in page and b"Team retrieval" not in page
+
+
+def test_clap_plus_posts_to_its_endpoint_and_ready_reports_missing(monkeypatch):
+    calls = []
+
+    class Reply:
+        def __init__(self, body):
+            self.body = body
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.body
+
+    backends = Backends("http://127.0.0.1:8061")
+    monkeypatch.setattr("evaluation_app.backends.requests.get",
+                        lambda url, **kw: Reply({"ready": True, "arm": "stack", "stack": True}))
+    assert backends.ready(["clap_plus", "stack"]) == ["clap_plus recommender"]
+    monkeypatch.setattr("evaluation_app.backends.requests.get",
+                        lambda url, **kw: Reply({"ready": True, "arm": "clap_plus", "clap_plus": True}))
+    assert backends.ready(["clap_plus", "llm"]) == ["LLM endpoint and model"]
+    monkeypatch.setattr("evaluation_app.backends.requests.post",
+                        lambda url, **kw: calls.append(url) or Reply({"tracks": []}))
+    monkeypatch.setattr(Backends, "resolve_candidates", lambda self, c, e: c)
+    backends.recommend("clap_plus", "p", [], set())
+    assert calls == ["http://127.0.0.1:8061/recommend_clap_plus"]
 
 
 def test_stack_arm_posts_to_recommend_stack_and_ready_reports_missing(monkeypatch):
