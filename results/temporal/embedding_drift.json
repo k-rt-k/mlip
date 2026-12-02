@@ -1,0 +1,186 @@
+{
+ "answer": "Probe AUC vs MPD 2014-17: MPD <=2009 0.82, MPD 2010-13 0.67, MPD 2018+ 0.70, DISCO 2018-20 0.74, DISCO 2021+ 0.81; nearest-catalog cosine: MPD <=2009 0.927, MPD 2010-13 0.926, MPD 2014-17 0.930, MPD 2018+ 0.927, DISCO 2018-20 0.924, DISCO 2021+ 0.920.",
+ "centroid_cos": {
+  "DISCO 2018-20": {
+   "DISCO 2018-20": 1.0,
+   "DISCO 2021+": 0.993335,
+   "MPD 2010-13": 0.928846,
+   "MPD 2014-17": 0.959787,
+   "MPD 2018+": 0.938421,
+   "MPD <=2009": 0.868294
+  },
+  "DISCO 2021+": {
+   "DISCO 2018-20": 0.993335,
+   "DISCO 2021+": 1.0,
+   "MPD 2010-13": 0.88852,
+   "MPD 2014-17": 0.926099,
+   "MPD 2018+": 0.907279,
+   "MPD <=2009": 0.820758
+  },
+  "MPD 2010-13": {
+   "DISCO 2018-20": 0.928846,
+   "DISCO 2021+": 0.88852,
+   "MPD 2010-13": 1.0,
+   "MPD 2014-17": 0.98638,
+   "MPD 2018+": 0.978802,
+   "MPD <=2009": 0.970483
+  },
+  "MPD 2014-17": {
+   "DISCO 2018-20": 0.959787,
+   "DISCO 2021+": 0.926099,
+   "MPD 2010-13": 0.98638,
+   "MPD 2014-17": 1.0,
+   "MPD 2018+": 0.968467,
+   "MPD <=2009": 0.935816
+  },
+  "MPD 2018+": {
+   "DISCO 2018-20": 0.938421,
+   "DISCO 2021+": 0.907279,
+   "MPD 2010-13": 0.978802,
+   "MPD 2014-17": 0.968467,
+   "MPD 2018+": 1.0,
+   "MPD <=2009": 0.977095
+  },
+  "MPD <=2009": {
+   "DISCO 2018-20": 0.868294,
+   "DISCO 2021+": 0.820758,
+   "MPD 2010-13": 0.970483,
+   "MPD 2014-17": 0.935816,
+   "MPD 2018+": 0.977095,
+   "MPD <=2009": 1.0
+  }
+ },
+ "dup_threshold": 0.99,
+ "figures": {
+  "embedding_drift_nn": "CLAP audio embeddings: mean cosine to the nearest MPD catalog row by song group (MPD = catalog rows by ISRC era; DISCO = LAION-DISCO-12M songs not in MPD), 95% artist-group bootstrap CIs."
+ },
+ "groups": {
+  "DISCO 2018-20": {
+   "centroid_cos_to_ref": 0.959787,
+   "n": 5000,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.924742,
+    "lo": 0.922933,
+    "mean": 0.923832,
+    "n": 5000,
+    "n_groups": 4672,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_ref": {
+    "ci": "fold range",
+    "hi": 0.752135,
+    "lo": 0.725275,
+    "mean": 0.7408,
+    "n": 10000
+   },
+   "spread": 0.383685
+  },
+  "DISCO 2021+": {
+   "centroid_cos_to_ref": 0.926099,
+   "n": 5000,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.920799,
+    "lo": 0.919017,
+    "mean": 0.919891,
+    "n": 5000,
+    "n_groups": 4738,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_ref": {
+    "ci": "fold range",
+    "hi": 0.825862,
+    "lo": 0.798221,
+    "mean": 0.814687,
+    "n": 10000
+   },
+   "spread": 0.402589
+  },
+  "MPD 2010-13": {
+   "centroid_cos_to_ref": 0.98638,
+   "n": 5000,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.92746,
+    "lo": 0.925136,
+    "mean": 0.926242,
+    "n": 5000,
+    "n_groups": 4279,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_ref": {
+    "ci": "fold range",
+    "hi": 0.700004,
+    "lo": 0.654906,
+    "mean": 0.672857,
+    "n": 10000
+   },
+   "spread": 0.32349
+  },
+  "MPD 2014-17": {
+   "centroid_cos_to_ref": 1.0,
+   "n": 5000,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.931013,
+    "lo": 0.929214,
+    "mean": 0.930124,
+    "n": 5000,
+    "n_groups": 4466,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_ref": null,
+   "spread": 0.371195
+  },
+  "MPD 2018+": {
+   "centroid_cos_to_ref": 0.968467,
+   "n": 5000,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.927875,
+    "lo": 0.925372,
+    "mean": 0.92666,
+    "n": 5000,
+    "n_groups": 3387,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_ref": {
+    "ci": "fold range",
+    "hi": 0.718187,
+    "lo": 0.682406,
+    "mean": 0.704557,
+    "n": 10000
+   },
+   "spread": 0.339878
+  },
+  "MPD <=2009": {
+   "centroid_cos_to_ref": 0.935816,
+   "n": 5000,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.927815,
+    "lo": 0.925685,
+    "mean": 0.92673,
+    "n": 5000,
+    "n_groups": 4134,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_ref": {
+    "ci": "fold range",
+    "hi": 0.822827,
+    "lo": 0.812367,
+    "mean": 0.818558,
+    "n": 10000
+   },
+   "spread": 0.339255
+  }
+ },
+ "n_per_group": 5000
+}
