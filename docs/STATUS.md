@@ -59,14 +59,18 @@ Analyses and report: Kartik. Report: Overleaf `temporal_shift.tex` (renamed from
   missing YTM songs added (`full+pool`), `seed_centroid` finds 4 of 196
   post-2017 hidden songs (0 before) and misses 95–99% of reachable songs in
   every era (post-2017 minus ≤2009: 0.002 [−0.034, 0.073]). `full+pool` adds
-  only test songs, so it is an upper bound. Next steps, in order:
-  1. Add non-answer post-2017 distractors to `full+pool` so the intervention
-     is not answer-enriched.
-  2. Re-run the era analysis with improved CLAP (popularity re-rank, adapter),
+  only test songs, so it is an upper bound. Adding 81,940 real non-answer
+  songs released 2018+ (`full+pool+post2017`; LAION-DISCO-12M songs, Deezer
+  previews, ISRC and Deezer year >= 2018; `$MLIP_DATA/post2017/`, branch
+  `ar/post2017-corpus`) changes almost nothing: reachable hits 61/973 -> 60/973,
+  1 of 61 hits displaced, distractors take 6% of top-50 slots
+  ([distractors.md](../results/temporal/distractors.md)). The extension alone
+  covers 7 of 196 ISRC-dated post-2017 hidden songs. Next steps, in order:
+  1. Re-run the era analysis with improved CLAP (popularity re-rank, adapter),
      which retrieves more hidden songs, so era contrasts have power.
-  3. Build a larger post-2017 test set with ground truth (public playlists
+  2. Build a larger post-2017 test set with ground truth (public playlists
      created after 2018, Deezer previews, era labels).
-  4. Record what the `mpd-sub` re-embedding experiments tried; the report says
+  3. Record what the `mpd-sub` re-embedding experiments tried; the report says
      none beat the frozen embeddings, with no details.
 - Seasonal variation (seasons, holidays) is assumed covered by the data and is
   not tested.

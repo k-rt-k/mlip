@@ -1,0 +1,1038 @@
+{
+ "answer": "With 81,940 non-answer songs added (81,940 ISRC-dated 2018+), seed_centroid's hit@50 among reachable hidden songs goes from 0.063 [0.033, 0.110] (61/973) to 0.062 [0.033, 0.109] (60/973); 0.016 [0.000, 0.054] (1/61) of full+pool hits are displaced. Distractors take 0.061 [0.027, 0.109] of top-50 slots for examples with a post-2017 answer vs 0.036 [0.003, 0.076] (n<10) without. Post-2017 minus <=2009 among reachable (ISRC): 0.002 [-0.034, 0.073] without distractors, 0.002 [-0.034, 0.073] with them.",
+ "clap_text": {
+  "deezer": {
+   "displaced": {
+    "2010-13": {
+     "ci": "exact",
+     "hi": 0.975,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1,
+     "n_groups": 1,
+     "tiny": true
+    },
+    "2021+": {
+     "ci": "exact",
+     "hi": 0.975,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1,
+     "n_groups": 1,
+     "tiny": true
+    }
+   },
+   "hit_among_reachable_p17": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.017244,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.004167,
+     "n": 240,
+     "n_groups": 33,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "exact",
+     "hi": 0.108881,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 392,
+     "n_groups": 32,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "exact",
+     "hi": 0.108881,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 372,
+     "n_groups": 32,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.002611,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.00114,
+     "n": 877,
+     "n_groups": 32,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "exact",
+     "hi": 0.119445,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 879,
+     "n_groups": 29,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "exact",
+     "hi": 0.105763,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 239,
+     "n_groups": 33,
+     "tiny": false
+    }
+   },
+   "hit_among_reachable_pool": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.017244,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.004167,
+     "n": 240,
+     "n_groups": 33,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "exact",
+     "hi": 0.108881,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 392,
+     "n_groups": 32,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "exact",
+     "hi": 0.108881,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 372,
+     "n_groups": 32,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.002611,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.00114,
+     "n": 877,
+     "n_groups": 32,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "exact",
+     "hi": 0.119445,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 879,
+     "n_groups": 29,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "exact",
+     "hi": 0.105763,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 239,
+     "n_groups": 33,
+     "tiny": false
+    }
+   },
+   "post2017_minus_le2009": {
+    "pool": {
+     "diff": 0.000801,
+     "hi": 0.001957,
+     "lo": 0.0,
+     "n_a": 1249,
+     "n_b": 879
+    },
+    "pool+post2017": {
+     "diff": 0.000801,
+     "hi": 0.001957,
+     "lo": 0.0,
+     "n_a": 1249,
+     "n_b": 879
+    }
+   }
+  },
+  "intrusion": {
+   "with_post2017_answer": {
+    "ci": "bootstrap",
+    "hi": 0.048704,
+    "lo": 0.014074,
+    "mean": 0.029412,
+    "n": 51,
+    "n_groups": 36,
+    "tiny": false
+   },
+   "without": {
+    "ci": "bootstrap",
+    "hi": 0.015556,
+    "lo": 0.0,
+    "mean": 0.006667,
+    "n": 9,
+    "n_groups": 5,
+    "tiny": true
+   }
+  },
+  "isrc": {
+   "displaced": {
+    "2021+": {
+     "ci": "exact",
+     "hi": 0.975,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1,
+     "n_groups": 1,
+     "tiny": true
+    },
+    "<=2009": {
+     "ci": "exact",
+     "hi": 0.975,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1,
+     "n_groups": 1,
+     "tiny": true
+    }
+   },
+   "hit_among_reachable_p17": {
+    "2010-13": {
+     "ci": "exact",
+     "hi": 0.112189,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 253,
+     "n_groups": 31,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "exact",
+     "hi": 0.123436,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 362,
+     "n_groups": 28,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "exact",
+     "hi": 0.123436,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 243,
+     "n_groups": 28,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.002793,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.00129,
+     "n": 775,
+     "n_groups": 25,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.002928,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.000854,
+     "n": 1171,
+     "n_groups": 30,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "exact",
+     "hi": 0.137185,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 195,
+     "n_groups": 25,
+     "tiny": false
+    }
+   },
+   "hit_among_reachable_pool": {
+    "2010-13": {
+     "ci": "exact",
+     "hi": 0.112189,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 253,
+     "n_groups": 31,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "exact",
+     "hi": 0.123436,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 362,
+     "n_groups": 28,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "exact",
+     "hi": 0.123436,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 243,
+     "n_groups": 28,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.002793,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.00129,
+     "n": 775,
+     "n_groups": 25,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.002928,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.000854,
+     "n": 1171,
+     "n_groups": 30,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "exact",
+     "hi": 0.137185,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 195,
+     "n_groups": 25,
+     "tiny": false
+    }
+   },
+   "post2017_minus_le2009": {
+    "pool": {
+     "diff": 0.000128,
+     "hi": 0.001974,
+     "lo": -0.002758,
+     "n_a": 1018,
+     "n_b": 1171
+    },
+    "pool+post2017": {
+     "diff": 0.000128,
+     "hi": 0.001974,
+     "lo": -0.002758,
+     "n_a": 1018,
+     "n_b": 1171
+    }
+   }
+  },
+  "overall": {
+   "displaced": {
+    "ci": "exact",
+    "hi": 0.841886,
+    "hits": 0,
+    "lo": 0.0,
+    "mean": 0.0,
+    "n": 2,
+    "n_groups": 2,
+    "tiny": true
+   },
+   "reach_hit_p17": {
+    "ci": "bootstrap",
+    "hi": 0.001654,
+    "hits": 2,
+    "lo": 0.0,
+    "mean": 0.000667,
+    "n": 2999,
+    "n_groups": 40,
+    "tiny": false
+   },
+   "reach_hit_pool": {
+    "ci": "bootstrap",
+    "hi": 0.001654,
+    "hits": 2,
+    "lo": 0.0,
+    "mean": 0.000667,
+    "n": 2999,
+    "n_groups": 40,
+    "tiny": false
+   }
+  }
+ },
+ "composition": {
+  "deezer": {
+   "2010-13": {
+    "full": 4543,
+    "post2017": 0
+   },
+   "2014-17": {
+    "full": 8144,
+    "post2017": 0
+   },
+   "2018-20": {
+    "full": 721,
+    "post2017": 28790
+   },
+   "2021+": {
+    "full": 984,
+    "post2017": 53150
+   },
+   "<=2009": {
+    "full": 6576,
+    "post2017": 0
+   },
+   "unknown": {
+    "full": 1005026,
+    "post2017": 0
+   }
+  },
+  "isrc": {
+   "2010-13": {
+    "full": 270549,
+    "post2017": 0
+   },
+   "2014-17": {
+    "full": 332248,
+    "post2017": 0
+   },
+   "2018-20": {
+    "full": 17936,
+    "post2017": 31823
+   },
+   "2021+": {
+    "full": 16965,
+    "post2017": 50117
+   },
+   "<=2009": {
+    "full": 388138,
+    "post2017": 0
+   },
+   "unknown": {
+    "full": 158,
+    "post2017": 0
+   }
+  }
+ },
+ "distractors": 81940,
+ "figures": {
+  "distractors_clap_text_deezer": "clap_text (prompt mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with 81,940 post-2017 non-answer songs added, by deezer era, 95% group-bootstrap or exact CIs.",
+  "distractors_clap_text_isrc": "clap_text (prompt mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with 81,940 post-2017 non-answer songs added, by isrc era, 95% group-bootstrap or exact CIs.",
+  "distractors_seed_centroid_deezer": "seed_centroid (seeds mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with 81,940 post-2017 non-answer songs added, by deezer era, 95% group-bootstrap or exact CIs.",
+  "distractors_seed_centroid_isrc": "seed_centroid (seeds mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with 81,940 post-2017 non-answer songs added, by isrc era, 95% group-bootstrap or exact CIs."
+ },
+ "organic_coverage": {
+  "deezer": {
+   "2010-13": {
+    "ci": "bootstrap",
+    "hi": 0.885258,
+    "hits": 59,
+    "lo": 0.515666,
+    "mean": 0.694118,
+    "n": 85,
+    "n_groups": 13,
+    "tiny": false
+   },
+   "2014-17": {
+    "ci": "bootstrap",
+    "hi": 0.797135,
+    "hits": 64,
+    "lo": 0.47673,
+    "mean": 0.646465,
+    "n": 99,
+    "n_groups": 12,
+    "tiny": false
+   },
+   "2018-20": {
+    "ci": "bootstrap",
+    "hi": 0.411349,
+    "hits": 26,
+    "lo": 0.146618,
+    "mean": 0.282609,
+    "n": 92,
+    "n_groups": 13,
+    "tiny": false
+   },
+   "2021+": {
+    "ci": "bootstrap",
+    "hi": 0.463173,
+    "hits": 26,
+    "lo": 0.023616,
+    "mean": 0.134715,
+    "n": 193,
+    "n_groups": 12,
+    "tiny": false
+   },
+   "<=2009": {
+    "ci": "bootstrap",
+    "hi": 0.713262,
+    "hits": 172,
+    "lo": 0.410765,
+    "mean": 0.565789,
+    "n": 304,
+    "n_groups": 12,
+    "tiny": false
+   },
+   "unknown": {
+    "ci": "bootstrap",
+    "hi": 0.020863,
+    "hits": 17,
+    "lo": 0.002293,
+    "mean": 0.008551,
+    "n": 1988,
+    "n_groups": 20,
+    "tiny": false
+   }
+  },
+  "isrc": {
+   "2010-13": {
+    "ci": "bootstrap",
+    "hi": 0.761243,
+    "hits": 39,
+    "lo": 0.307667,
+    "mean": 0.541667,
+    "n": 72,
+    "n_groups": 11,
+    "tiny": false
+   },
+   "2014-17": {
+    "ci": "bootstrap",
+    "hi": 0.745496,
+    "hits": 46,
+    "lo": 0.25999,
+    "mean": 0.547619,
+    "n": 84,
+    "n_groups": 10,
+    "tiny": false
+   },
+   "2018-20": {
+    "ci": "bootstrap",
+    "hi": 0.065226,
+    "hits": 1,
+    "lo": 0.0,
+    "mean": 0.02439,
+    "n": 41,
+    "n_groups": 10,
+    "tiny": false
+   },
+   "2021+": {
+    "ci": "bootstrap",
+    "hi": 0.232558,
+    "hits": 6,
+    "lo": 0.0,
+    "mean": 0.03871,
+    "n": 155,
+    "n_groups": 9,
+    "tiny": false
+   },
+   "<=2009": {
+    "ci": "bootstrap",
+    "hi": 0.736708,
+    "hits": 272,
+    "lo": 0.491628,
+    "mean": 0.621005,
+    "n": 438,
+    "n_groups": 13,
+    "tiny": false
+   },
+   "unknown": {
+    "ci": "exact",
+    "hi": 0.168433,
+    "hits": 0,
+    "lo": 0.0,
+    "mean": 0.0,
+    "n": 1971,
+    "n_groups": 20,
+    "tiny": false
+   }
+  }
+ },
+ "run_ids": {
+  "temporal-clap_text-prompt-ytm-test-fullpoolp17": "20261201-223339-030891-3bca90-ed4be91-1d2f",
+  "temporal-seed_centroid-seeds-ytm-test-fullpoolp17": "20261201-223330-410303-d6ad96-ed4be91-bde5"
+ },
+ "seed_centroid": {
+  "deezer": {
+   "displaced": {
+    "2010-13": {
+     "ci": "exact",
+     "hi": 0.975,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1,
+     "n_groups": 1,
+     "tiny": true
+    },
+    "2014-17": {
+     "ci": "exact",
+     "hi": 0.707598,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 3,
+     "n_groups": 3,
+     "tiny": true
+    },
+    "2018-20": {
+     "ci": "exact",
+     "hi": 0.975,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 2,
+     "n_groups": 1,
+     "tiny": true
+    },
+    "2021+": {
+     "ci": "exact",
+     "hi": 0.707598,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 3,
+     "n_groups": 3,
+     "tiny": true
+    },
+    "<=2009": {
+     "ci": "exact",
+     "hi": 0.707598,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 8,
+     "n_groups": 3,
+     "tiny": true
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.083333,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.022727,
+     "n": 44,
+     "n_groups": 8,
+     "tiny": false
+    }
+   },
+   "hit_among_reachable_p17": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.042254,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.011765,
+     "n": 85,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.06317,
+     "hits": 3,
+     "lo": 0.0,
+     "mean": 0.030303,
+     "n": 99,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.054545,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.021739,
+     "n": 92,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.04878,
+     "hits": 3,
+     "lo": 0.0,
+     "mean": 0.015544,
+     "n": 193,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.053873,
+     "hits": 8,
+     "lo": 0.0,
+     "mean": 0.026316,
+     "n": 304,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.325132,
+     "hits": 43,
+     "lo": 0.102853,
+     "mean": 0.215,
+     "n": 200,
+     "n_groups": 20,
+     "tiny": false
+    }
+   },
+   "hit_among_reachable_pool": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.042254,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.011765,
+     "n": 85,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.06317,
+     "hits": 3,
+     "lo": 0.0,
+     "mean": 0.030303,
+     "n": 99,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.054545,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.021739,
+     "n": 92,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.04878,
+     "hits": 3,
+     "lo": 0.0,
+     "mean": 0.015544,
+     "n": 193,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.053873,
+     "hits": 8,
+     "lo": 0.0,
+     "mean": 0.026316,
+     "n": 304,
+     "n_groups": 12,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.32726,
+     "hits": 44,
+     "lo": 0.107345,
+     "mean": 0.22,
+     "n": 200,
+     "n_groups": 20,
+     "tiny": false
+    }
+   },
+   "post2017_minus_le2009": {
+    "pool": {
+     "diff": -0.008772,
+     "hi": 0.013511,
+     "lo": -0.032384,
+     "n_a": 285,
+     "n_b": 304
+    },
+    "pool+post2017": {
+     "diff": -0.008772,
+     "hi": 0.013511,
+     "lo": -0.032384,
+     "n_a": 285,
+     "n_b": 304
+    }
+   }
+  },
+  "intrusion": {
+   "with_post2017_answer": {
+    "ci": "bootstrap",
+    "hi": 0.108757,
+    "lo": 0.027333,
+    "mean": 0.06129,
+    "n": 31,
+    "n_groups": 16,
+    "tiny": false
+   },
+   "without": {
+    "ci": "bootstrap",
+    "hi": 0.075556,
+    "lo": 0.002848,
+    "mean": 0.035556,
+    "n": 9,
+    "n_groups": 5,
+    "tiny": true
+   }
+  },
+  "isrc": {
+   "displaced": {
+    "2010-13": {
+     "ci": "exact",
+     "hi": 0.975,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 2,
+     "n_groups": 1,
+     "tiny": true
+    },
+    "2014-17": {
+     "ci": "exact",
+     "hi": 0.707598,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 3,
+     "n_groups": 3,
+     "tiny": true
+    },
+    "2018-20": {
+     "ci": "exact",
+     "hi": 0.975,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 2,
+     "n_groups": 1,
+     "tiny": true
+    },
+    "2021+": {
+     "ci": "exact",
+     "hi": 0.841886,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 2,
+     "n_groups": 2,
+     "tiny": true
+    },
+    "<=2009": {
+     "ci": "exact",
+     "hi": 0.707598,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 8,
+     "n_groups": 3,
+     "tiny": true
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.083333,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.022727,
+     "n": 44,
+     "n_groups": 8,
+     "tiny": false
+    }
+   },
+   "hit_among_reachable_p17": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.088235,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.027778,
+     "n": 72,
+     "n_groups": 11,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.078958,
+     "hits": 3,
+     "lo": 0.0,
+     "mean": 0.035714,
+     "n": 84,
+     "n_groups": 10,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.206897,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.04878,
+     "n": 41,
+     "n_groups": 10,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.046933,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.012903,
+     "n": 155,
+     "n_groups": 9,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.04296,
+     "hits": 8,
+     "lo": 0.0,
+     "mean": 0.018265,
+     "n": 438,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.350751,
+     "hits": 43,
+     "lo": 0.117647,
+     "mean": 0.234973,
+     "n": 183,
+     "n_groups": 20,
+     "tiny": false
+    }
+   },
+   "hit_among_reachable_pool": {
+    "2010-13": {
+     "ci": "bootstrap",
+     "hi": 0.088235,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.027778,
+     "n": 72,
+     "n_groups": 11,
+     "tiny": false
+    },
+    "2014-17": {
+     "ci": "bootstrap",
+     "hi": 0.078958,
+     "hits": 3,
+     "lo": 0.0,
+     "mean": 0.035714,
+     "n": 84,
+     "n_groups": 10,
+     "tiny": false
+    },
+    "2018-20": {
+     "ci": "bootstrap",
+     "hi": 0.206897,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.04878,
+     "n": 41,
+     "n_groups": 10,
+     "tiny": false
+    },
+    "2021+": {
+     "ci": "bootstrap",
+     "hi": 0.046933,
+     "hits": 2,
+     "lo": 0.0,
+     "mean": 0.012903,
+     "n": 155,
+     "n_groups": 9,
+     "tiny": false
+    },
+    "<=2009": {
+     "ci": "bootstrap",
+     "hi": 0.04296,
+     "hits": 8,
+     "lo": 0.0,
+     "mean": 0.018265,
+     "n": 438,
+     "n_groups": 13,
+     "tiny": false
+    },
+    "unknown": {
+     "ci": "bootstrap",
+     "hi": 0.355456,
+     "hits": 44,
+     "lo": 0.12177,
+     "mean": 0.240437,
+     "n": 183,
+     "n_groups": 20,
+     "tiny": false
+    }
+   },
+   "post2017_minus_le2009": {
+    "pool": {
+     "diff": 0.002143,
+     "hi": 0.073397,
+     "lo": -0.034035,
+     "n_a": 196,
+     "n_b": 438
+    },
+    "pool+post2017": {
+     "diff": 0.002143,
+     "hi": 0.073397,
+     "lo": -0.034035,
+     "n_a": 196,
+     "n_b": 438
+    }
+   }
+  },
+  "overall": {
+   "displaced": {
+    "ci": "bootstrap",
+    "hi": 0.053571,
+    "hits": 1,
+    "lo": 0.0,
+    "mean": 0.016393,
+    "n": 61,
+    "n_groups": 14,
+    "tiny": false
+   },
+   "reach_hit_p17": {
+    "ci": "bootstrap",
+    "hi": 0.108771,
+    "hits": 60,
+    "lo": 0.032701,
+    "mean": 0.061665,
+    "n": 973,
+    "n_groups": 20,
+    "tiny": false
+   },
+   "reach_hit_pool": {
+    "ci": "bootstrap",
+    "hi": 0.110247,
+    "hits": 61,
+    "lo": 0.033296,
+    "mean": 0.062693,
+    "n": 973,
+    "n_groups": 20,
+    "tiny": false
+   }
+  }
+ }
+}
