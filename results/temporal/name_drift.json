@@ -1,8 +1,8 @@
 {
  "answer": "Audio drift (earliest year with >= 50 playlists vs 2017, beyond the same-size 2017-vs-2017 value, background-adjusted): 20/22 terms (chill, sad, happy, relax, sleep, mellow, rainy, feels, vibes, love, hype, party, dance, study, focus, workout, gym, running, summer, throwback). CLAP text-audio alignment falls over 2013-2017 for 8 (happy, mellow, love, party, dance, workout, gym, summer) and rises for 3 (chill, feels, throwback). Largest usage growth 2014->2017: feels x10.7, hype x8.0, vibes x5.4.",
  "figures": {
-  "name_drift_alignment": "Slope per year of CLAP text-audio alignment (term text vs playlist audio, minus the year's background) for mood-term playlists; 95% playlist-bootstrap CI.",
-  "name_drift_audio": "Background-adjusted audio drift of each mood term's playlists, earliest year with >= 50 playlists vs 2017, minus the same-size 2017-vs-2017 value; 95% bootstrap CI."
+  "name_drift_alignment": "Per-year slope of CLAP text-audio alignment (term text vs playlist audio, minus the year's background), 2013-2017, with 95% playlist-bootstrap CIs.",
+  "name_drift_audio": "Background-adjusted audio drift of each mood/activity term's MPD playlists, year vs 2017, minus the same-size 2017-vs-2017 value (0 = no drift); blank = fewer than 50 playlists. CIs in name_drift.md."
  },
  "n_playlists_by_year": {
   "2013": 39061,

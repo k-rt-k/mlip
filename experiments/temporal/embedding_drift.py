@@ -18,7 +18,8 @@ import numpy as np
 from autoresearch.paths import data_path
 from evaluation.era_lookup import load_eras
 from spotify.src.eras import era_of, isrc_year
-from experiments.temporal.common import IN_WINDOW, POST_2017, bar_figure, boot_stat, fmt, md_table, write_json, write_md
+from experiments.temporal.common import (IN_WINDOW, POST_2017, boot_stat, fmt, grouped_bars, heatmap_figure, md_table,
+                                         write_json, write_md)
 
 N = 5000
 DUP = 0.99
@@ -132,12 +133,20 @@ def _answer(res) -> str:
 
 def _figures(res) -> dict:
     G = res["groups"]
-    nn = {k: G[k]["nn_cosine"] for k in G}
-    bar_figure("embedding_drift_nn", {"nearest catalog row": nn}, "Cosine to the nearest MPD catalog row "
-               f"(near-duplicates > {DUP} ignored), by group", "cosine", cats=list(G))
-    return {"embedding_drift_nn": "CLAP audio embeddings: mean cosine to the nearest MPD catalog row by song group "
-                                  "(MPD = catalog rows by ISRC era; DISCO = LAION-DISCO-12M songs not in MPD), 95% "
-                                  "artist-group bootstrap CIs."}
+    series = {f"vs {REF} (all groups)": {k: G[k]["probe_auc_vs_ref"] for k in G if G[k]["probe_auc_vs_ref"]}}
+    if any(G[k]["probe_auc_vs_disco_ref"] for k in G):
+        series[f"vs {DISCO_REF} (same source)"] = {k: G[k]["probe_auc_vs_disco_ref"] for k in G
+                                                   if G[k]["probe_auc_vs_disco_ref"]}
+    grouped_bars("embedding_drift_auc", series, list(G), "How separable is each group's CLAP audio from 2014-17 songs?",
+                 "linear-probe AUC (0.5 = indistinguishable)", ylim=(0.5, 1.0))
+    names = list(res["centroid_cos"])
+    heatmap_figure("embedding_drift_centroids", [[res["centroid_cos"][a][b] for b in names] for a in names], names, names,
+                   "Centroid cosine between groups", "cosine", digits=3)
+    return {"embedding_drift_auc": "5-fold linear-probe AUC separating each group's CLAP audio vectors from MPD 2014-17 "
+                                   f"(and, for LAION-DISCO groups, from DISCO 2014-17, which holds song source fixed); "
+                                   "whiskers = range over folds.",
+            "embedding_drift_centroids": "Cosine between group centroids of CLAP audio vectors (MPD catalog rows and "
+                                         "LAION-DISCO songs, by ISRC era)."}
 
 
 def _markdown(res) -> str:

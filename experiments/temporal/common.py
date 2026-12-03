@@ -275,6 +275,112 @@ def bar_figure(name: str, series: dict[str, dict], title: str, ylabel: str, cats
     return p
 
 
+SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")   # categorical slots 1-4 (dataviz reference palette)
+MUTED = "#a3a29b"
+INK, INK2 = "#0b0b0b", "#52514e"
+
+
+def _save(fig, name: str) -> Path:
+    import matplotlib.pyplot as plt
+    fig.tight_layout()
+    FIGS.mkdir(parents=True, exist_ok=True)
+    p = FIGS / f"{name}.png"
+    fig.savefig(p, dpi=150, metadata={"Software": None})
+    plt.close(fig)
+    return p
+
+
+def heatmap_figure(name: str, values, rows, cols, title: str, label: str, *, digits=2, vmin=None, vmax=None) -> Path:
+    """Annotated single-hue heatmap (light = low, dark = high); NaN cells blank."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+    v = np.asarray(values, dtype=float)
+    cmap = LinearSegmentedColormap.from_list("blue", ["#f0f6fe", "#86b6ef", "#2a78d6", "#104281"]).with_extremes(
+        bad="#ffffff")
+    fig, ax = plt.subplots(figsize=(1.0 * len(cols) + 2.4, 0.32 * len(rows) + 1.3))
+    im = ax.imshow(np.ma.masked_invalid(v), cmap=cmap, aspect="auto", vmin=vmin, vmax=vmax)
+    hi = np.nanmax(v) if vmax is None else vmax
+    lo = np.nanmin(v) if vmin is None else vmin
+    for (i, j), x in np.ndenumerate(v):
+        if np.isfinite(x):
+            dark = (x - lo) / max(hi - lo, 1e-12) > 0.55
+            ax.text(j, i, f"{x:.{digits}f}", ha="center", va="center", fontsize=7, color="white" if dark else INK)
+    ax.set_xticks(range(len(cols)), cols, fontsize=8)
+    ax.set_yticks(range(len(rows)), rows, fontsize=8)
+    ax.tick_params(length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    cb = fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
+    cb.set_label(label, fontsize=8, color=INK2)
+    cb.ax.tick_params(labelsize=7)
+    ax.set_title(title, fontsize=9, color=INK)
+    return _save(fig, name)
+
+
+def dot_figure(name: str, stats: dict[str, dict], title: str, xlabel: str, *, zero=0.0, groups=None) -> Path:
+    """Horizontal dot + 95% CI per row, sorted by mean. Rows whose CI excludes `zero` are coloured by side
+    (below: slot 2, above: slot 1), others muted; `groups` {row: tag} appends a tag to the label."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    items = sorted(stats.items(), key=lambda kv: kv[1]["mean"])
+    fig, ax = plt.subplots(figsize=(5.6, 0.24 * len(items) + 1.2))
+    for i, (k, s) in enumerate(items):
+        c = SERIES[1] if s["hi"] < zero else SERIES[0] if s["lo"] > zero else MUTED
+        ax.plot([s["lo"], s["hi"]], [i, i], color=c, lw=1.6, solid_capstyle="round")
+        ax.plot(s["mean"], i, "o", ms=5, color=c, mec="white", mew=1)
+    ax.axvline(zero, color=INK2, lw=0.8, ls=(0, (3, 3)))
+    ax.set_yticks(range(len(items)), [f"{k} ({groups[k]})" if groups and groups.get(k) else k for k, _ in items],
+                  fontsize=8)
+    ax.set_xlabel(xlabel, fontsize=8, color=INK2)
+    ax.tick_params(labelsize=7, length=0)
+    ax.grid(axis="x", color="#e6e5e0", lw=0.6)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    ax.set_title(title, fontsize=9, color=INK)
+    return _save(fig, name)
+
+
+def grouped_bars(name: str, series: dict[str, dict], cats, title: str, ylabel: str, *, ylim=None, counts=False) -> Path:
+    """Thin grouped bars (palette slots in fixed order) with CI whiskers when stats carry lo/hi; legend for >= 2
+    series. `series` maps label -> {category: {"mean", "lo"?, "hi"?}}; `counts` labels bars with their value."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    width = 0.78 / max(len(series), 1)
+    fig, ax = plt.subplots(figsize=(max(5.0, 0.95 * len(cats) + 1.6), 3.2))
+    base = ylim[0] if ylim else 0
+    for i, (lab, st) in enumerate(series.items()):
+        xs = np.arange(len(cats)) + (i - (len(series) - 1) / 2) * width
+        y = np.array([np.nan if st.get(c) is None else st[c]["mean"] for c in cats], dtype=float)
+        ax.bar(xs, np.nan_to_num(y - base), width * 0.92, bottom=base, color=SERIES[i], label=lab)
+        lo = np.array([np.nan if (st.get(c) or {}).get("lo") is None else st[c]["lo"] for c in cats], dtype=float)
+        hi = np.array([np.nan if (st.get(c) or {}).get("hi") is None else st[c]["hi"] for c in cats], dtype=float)
+        if np.isfinite(lo).any():
+            ax.errorbar(xs, y, yerr=[np.clip(y - lo, 0, None), np.clip(hi - y, 0, None)], fmt="none", ecolor=INK2,
+                        capsize=2, lw=0.8)
+        if counts:
+            for x, v in zip(xs, y):
+                if np.isfinite(v) and v > 0:
+                    ax.text(x, v, f"{v:,.0f}", ha="center", va="bottom", fontsize=6.5, color=INK2)
+    ax.set_xticks(np.arange(len(cats)), cats, fontsize=8)
+    ax.set_ylabel(ylabel, fontsize=8, color=INK2)
+    if ylim:
+        ax.set_ylim(*ylim)
+    ax.tick_params(labelsize=7, length=0)
+    ax.grid(axis="y", color="#e6e5e0", lw=0.6)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    if len(series) > 1:
+        ax.legend(fontsize=7, frameon=False)
+    ax.set_title(title, fontsize=9, color=INK)
+    return _save(fig, name)
+
+
 class Shared:
     """Lazily loaded resources reused across analyses in one run_all invocation."""
 

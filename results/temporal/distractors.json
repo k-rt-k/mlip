@@ -440,6 +440,7 @@
  "figures": {
   "distractors_clap_text_deezer": "clap_text (prompt mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with 81,940 post-2017 non-answer songs added, by deezer era, 95% group-bootstrap or exact CIs.",
   "distractors_clap_text_isrc": "clap_text (prompt mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with 81,940 post-2017 non-answer songs added, by isrc era, 95% group-bootstrap or exact CIs.",
+  "distractors_composition": "Catalog rows by ISRC era: the MPD catalog and the 81,940 post-2017 LAION-DISCO songs added as non-answer distractors.",
   "distractors_seed_centroid_deezer": "seed_centroid (seeds mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with 81,940 post-2017 non-answer songs added, by deezer era, 95% group-bootstrap or exact CIs.",
   "distractors_seed_centroid_isrc": "seed_centroid (seeds mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with 81,940 post-2017 non-answer songs added, by isrc era, 95% group-bootstrap or exact CIs."
  },

@@ -27,7 +27,7 @@ from evaluation.run import run_config
 from evaluation.scoring import group_of
 from experiments.temporal import intervention
 from experiments.temporal.common import (ERA_ORDER, METHODS, POST_2017, REPO, SOURCES, bar_figure, boot_diff, boot_stat,
-                                         by_era, era_table, fmt, hidden_records, load_split, md_table, temporal_dir,
+                                         by_era, era_table, fmt, grouped_bars, hidden_records, load_split, md_table, temporal_dir,
                                          write_json, write_md)
 
 KIND = "full+pool+post2017"
@@ -149,7 +149,14 @@ def _answer(res) -> str:
 
 
 def _figures(res) -> dict:
-    figs = {}
+    c = res["composition"]["isrc"]
+    eras = [e for e in ERA_ORDER if e != "unknown"]
+    grouped_bars("distractors_composition", {"MPD catalog (full)": {e: {"mean": c[e]["full"]} for e in eras},
+                                             "post-2017 extension": {e: {"mean": c[e]["post2017"]} for e in eras}},
+                 eras, "Catalog songs by ISRC era, before and after the post-2017 extension", "catalog songs",
+                 counts=True)
+    figs = {"distractors_composition": f"Catalog rows by ISRC era: the MPD catalog and the {res['distractors']:,} "
+                                       "post-2017 LAION-DISCO songs added as non-answer distractors."}
     for m in METHODS:
         for s in SOURCES:
             f = f"distractors_{m}_{s}"

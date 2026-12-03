@@ -1,49 +1,100 @@
 {
- "answer": "Probe AUC vs MPD 2014-17: MPD <=2009 0.82, MPD 2010-13 0.67, MPD 2018+ 0.70, DISCO 2018-20 0.74, DISCO 2021+ 0.81; nearest-catalog cosine: MPD <=2009 0.927, MPD 2010-13 0.926, MPD 2014-17 0.930, MPD 2018+ 0.927, DISCO 2018-20 0.924, DISCO 2021+ 0.920.",
+ "answer": "Probe AUC vs MPD 2014-17: MPD <=2009 0.82, MPD 2010-13 0.67, MPD 2018+ 0.70, DISCO <=2009 0.86, DISCO 2010-13 0.76, DISCO 2014-17 0.74, DISCO 2018-20 0.74, DISCO 2021+ 0.81; selection-matched (vs DISCO 2014-17): DISCO <=2009 0.75, DISCO 2010-13 0.62, DISCO 2018-20 0.66, DISCO 2021+ 0.73; nearest-catalog cosine: MPD <=2009 0.927, MPD 2010-13 0.926, MPD 2014-17 0.930, MPD 2018+ 0.927, DISCO <=2009 0.921, DISCO 2010-13 0.922, DISCO 2014-17 0.923, DISCO 2018-20 0.924, DISCO 2021+ 0.920.",
  "centroid_cos": {
+  "DISCO 2010-13": {
+   "DISCO 2010-13": 1.0,
+   "DISCO 2014-17": 0.992984,
+   "DISCO 2018-20": 0.950008,
+   "DISCO 2021+": 0.932626,
+   "DISCO <=2009": 0.979364,
+   "MPD 2010-13": 0.95384,
+   "MPD 2014-17": 0.943832,
+   "MPD 2018+": 0.977365,
+   "MPD <=2009": 0.946087
+  },
+  "DISCO 2014-17": {
+   "DISCO 2010-13": 0.992984,
+   "DISCO 2014-17": 1.0,
+   "DISCO 2018-20": 0.976832,
+   "DISCO 2021+": 0.962535,
+   "DISCO <=2009": 0.96169,
+   "MPD 2010-13": 0.95321,
+   "MPD 2014-17": 0.959146,
+   "MPD 2018+": 0.976634,
+   "MPD <=2009": 0.92977
+  },
   "DISCO 2018-20": {
+   "DISCO 2010-13": 0.950008,
+   "DISCO 2014-17": 0.976832,
    "DISCO 2018-20": 1.0,
    "DISCO 2021+": 0.993335,
+   "DISCO <=2009": 0.891203,
    "MPD 2010-13": 0.928846,
    "MPD 2014-17": 0.959787,
    "MPD 2018+": 0.938421,
    "MPD <=2009": 0.868294
   },
   "DISCO 2021+": {
+   "DISCO 2010-13": 0.932626,
+   "DISCO 2014-17": 0.962535,
    "DISCO 2018-20": 0.993335,
    "DISCO 2021+": 1.0,
+   "DISCO <=2009": 0.860552,
    "MPD 2010-13": 0.88852,
    "MPD 2014-17": 0.926099,
    "MPD 2018+": 0.907279,
    "MPD <=2009": 0.820758
   },
+  "DISCO <=2009": {
+   "DISCO 2010-13": 0.979364,
+   "DISCO 2014-17": 0.96169,
+   "DISCO 2018-20": 0.891203,
+   "DISCO 2021+": 0.860552,
+   "DISCO <=2009": 1.0,
+   "MPD 2010-13": 0.936632,
+   "MPD 2014-17": 0.911024,
+   "MPD 2018+": 0.970379,
+   "MPD <=2009": 0.971898
+  },
   "MPD 2010-13": {
+   "DISCO 2010-13": 0.95384,
+   "DISCO 2014-17": 0.95321,
    "DISCO 2018-20": 0.928846,
    "DISCO 2021+": 0.88852,
+   "DISCO <=2009": 0.936632,
    "MPD 2010-13": 1.0,
    "MPD 2014-17": 0.98638,
    "MPD 2018+": 0.978802,
    "MPD <=2009": 0.970483
   },
   "MPD 2014-17": {
+   "DISCO 2010-13": 0.943832,
+   "DISCO 2014-17": 0.959146,
    "DISCO 2018-20": 0.959787,
    "DISCO 2021+": 0.926099,
+   "DISCO <=2009": 0.911024,
    "MPD 2010-13": 0.98638,
    "MPD 2014-17": 1.0,
    "MPD 2018+": 0.968467,
    "MPD <=2009": 0.935816
   },
   "MPD 2018+": {
+   "DISCO 2010-13": 0.977365,
+   "DISCO 2014-17": 0.976634,
    "DISCO 2018-20": 0.938421,
    "DISCO 2021+": 0.907279,
+   "DISCO <=2009": 0.970379,
    "MPD 2010-13": 0.978802,
    "MPD 2014-17": 0.968467,
    "MPD 2018+": 1.0,
    "MPD <=2009": 0.977095
   },
   "MPD <=2009": {
+   "DISCO 2010-13": 0.946087,
+   "DISCO 2014-17": 0.92977,
    "DISCO 2018-20": 0.868294,
    "DISCO 2021+": 0.820758,
+   "DISCO <=2009": 0.971898,
    "MPD 2010-13": 0.970483,
    "MPD 2014-17": 0.935816,
    "MPD 2018+": 0.977095,
@@ -52,9 +103,60 @@
  },
  "dup_threshold": 0.99,
  "figures": {
-  "embedding_drift_nn": "CLAP audio embeddings: mean cosine to the nearest MPD catalog row by song group (MPD = catalog rows by ISRC era; DISCO = LAION-DISCO-12M songs not in MPD), 95% artist-group bootstrap CIs."
+  "embedding_drift_auc": "5-fold linear-probe AUC separating each group's CLAP audio vectors from MPD 2014-17 (and, for LAION-DISCO groups, from DISCO 2014-17, which holds song source fixed); whiskers = range over folds.",
+  "embedding_drift_centroids": "Cosine between group centroids of CLAP audio vectors (MPD catalog rows and LAION-DISCO songs, by ISRC era)."
  },
  "groups": {
+  "DISCO 2010-13": {
+   "centroid_cos_to_ref": 0.943832,
+   "n": 1844,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.923572,
+    "lo": 0.920766,
+    "mean": 0.922212,
+    "n": 1844,
+    "n_groups": 1704,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": {
+    "ci": "fold range",
+    "hi": 0.639508,
+    "lo": 0.591388,
+    "mean": 0.616007,
+    "n": 3688
+   },
+   "probe_auc_vs_ref": {
+    "ci": "fold range",
+    "hi": 0.779474,
+    "lo": 0.745832,
+    "mean": 0.760273,
+    "n": 3688
+   },
+   "spread": 0.367443
+  },
+  "DISCO 2014-17": {
+   "centroid_cos_to_ref": 0.959146,
+   "n": 3421,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.92433,
+    "lo": 0.922192,
+    "mean": 0.923274,
+    "n": 3421,
+    "n_groups": 3202,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_ref": {
+    "ci": "fold range",
+    "hi": 0.754587,
+    "lo": 0.729692,
+    "mean": 0.740731,
+    "n": 6842
+   },
+   "spread": 0.377456
+  },
   "DISCO 2018-20": {
    "centroid_cos_to_ref": 0.959787,
    "n": 5000,
@@ -67,7 +169,13 @@
     "n_groups": 4672,
     "tiny": false
    },
-   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_disco_ref": {
+    "ci": "fold range",
+    "hi": 0.666306,
+    "lo": 0.653009,
+    "mean": 0.659712,
+    "n": 6842
+   },
    "probe_auc_vs_ref": {
     "ci": "fold range",
     "hi": 0.752135,
@@ -89,7 +197,13 @@
     "n_groups": 4738,
     "tiny": false
    },
-   "probe_auc_vs_disco_ref": null,
+   "probe_auc_vs_disco_ref": {
+    "ci": "fold range",
+    "hi": 0.744287,
+    "lo": 0.726393,
+    "mean": 0.734517,
+    "n": 6842
+   },
    "probe_auc_vs_ref": {
     "ci": "fold range",
     "hi": 0.825862,
@@ -98,6 +212,34 @@
     "n": 10000
    },
    "spread": 0.402589
+  },
+  "DISCO <=2009": {
+   "centroid_cos_to_ref": 0.911024,
+   "n": 4252,
+   "nn_cosine": {
+    "ci": "bootstrap",
+    "hi": 0.922186,
+    "lo": 0.92019,
+    "mean": 0.9212,
+    "n": 4252,
+    "n_groups": 3769,
+    "tiny": false
+   },
+   "probe_auc_vs_disco_ref": {
+    "ci": "fold range",
+    "hi": 0.776557,
+    "lo": 0.737368,
+    "mean": 0.753042,
+    "n": 6842
+   },
+   "probe_auc_vs_ref": {
+    "ci": "fold range",
+    "hi": 0.872359,
+    "lo": 0.849012,
+    "mean": 0.861728,
+    "n": 8504
+   },
+   "spread": 0.384299
   },
   "MPD 2010-13": {
    "centroid_cos_to_ref": 0.98638,

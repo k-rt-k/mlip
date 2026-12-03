@@ -24,8 +24,8 @@ import yaml
 from autoresearch.gpu_lock import gpu_slot
 from evaluation.train_matrix import load_train_matrix
 from experiments.autoresearch.methods.title import normalize
-from experiments.temporal.common import (REPO, bar_figure, boot_slope, boot_stat, exact_ci, fmt, md_table, write_json,
-                                         write_md)
+from experiments.temporal.common import (REPO, boot_slope, boot_stat, dot_figure, exact_ci, fmt, heatmap_figure,
+                                         md_table, write_json, write_md)
 
 TERMS = REPO / "experiments" / "temporal" / "mood_terms.yaml"
 YEARS = (2013, 2014, 2015, 2016, 2017)    # 2013 = <=2013
@@ -130,17 +130,21 @@ def _answer(res) -> str:
 
 def _figures(res) -> dict:
     T = res["terms"]
-    first = {t: next(iter(T[t]["audio_drift_vs_2017"].values()), None) for t in T}
-    bar_figure("name_drift_audio", {"drift vs 2017": {t: s for t, s in first.items() if s}},
-               "Mood-term audio drift: earliest year vs 2017 (0 = no drift)", "cosine drift", cats=[t for t in T if first[t]])
+    years = YEARS[:-1]
+    grid = [[(T[t]["audio_drift_vs_2017"].get(y) or {}).get("mean", np.nan) for y in years] for t in T]
+    heatmap_figure("name_drift_audio", grid, [f"{t} ({T[t]['kind'].split('_')[0]})" for t in T],
+                   ["<=2013" if y == YEARS[0] else str(y) for y in years],
+                   "What users file under each term, vs 2017 (background-adjusted)", "audio drift (0 = none)",
+                   digits=2, vmin=0)
     slope = {t: {"mean": T[t]["clap_alignment_slope"]["slope"], "lo": T[t]["clap_alignment_slope"]["lo"],
                  "hi": T[t]["clap_alignment_slope"]["hi"]} for t in T}
-    bar_figure("name_drift_alignment", {"slope per year": slope},
-               "CLAP text-audio alignment of mood terms: slope per year 2013-2017", "cosine / year", cats=list(T))
-    return {"name_drift_audio": "Background-adjusted audio drift of each mood term's playlists, earliest year with "
-                                f">= {MIN_N} playlists vs 2017, minus the same-size 2017-vs-2017 value; 95% bootstrap CI.",
-            "name_drift_alignment": "Slope per year of CLAP text-audio alignment (term text vs playlist audio, minus "
-                                    "the year's background) for mood-term playlists; 95% playlist-bootstrap CI."}
+    dot_figure("name_drift_alignment", slope, "CLAP text-audio alignment of each term, change per year 2013-2017",
+               "slope of alignment (cosine per year); orange = falling, blue = rising, grey = CI includes 0")
+    return {"name_drift_audio": "Background-adjusted audio drift of each mood/activity term's MPD playlists, year vs "
+                                "2017, minus the same-size 2017-vs-2017 value (0 = no drift); blank = fewer than "
+                                f"{MIN_N} playlists. CIs in name_drift.md.",
+            "name_drift_alignment": "Per-year slope of CLAP text-audio alignment (term text vs playlist audio, minus "
+                                    "the year's background), 2013-2017, with 95% playlist-bootstrap CIs."}
 
 
 def _markdown(res) -> str:
