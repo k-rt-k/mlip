@@ -13,16 +13,21 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   centroid, text adapter, or their blend `normalise(w * adapter + (1 - w) *
   centroid)`, each followed by a popularity rerank (no co-occurrence or title
   matching); no usable signal returns the most popular songs. mpd-dev P@5 of the
-  seeds path is .103 (plain centroid .010); the text path is the stack's adapter
-  fallback (held-out mpd-test .067). Playlist Lab serves it as the `clap_plus`
+  seeds path is .103 (plain centroid .010), of the blend .098 at w = 0.3 (dev
+  sweep 0.1-0.7; 0.1-0.3 tie, 0.5 .092, 0.7 .084); the text path is the stack's
+  adapter fallback (held-out mpd-test .067). Playlist Lab serves it as the `clap_plus`
   arm from a checksummed bundle without the train matrix; default design
   `clap_plus` vs `llm`/`playlist_search`, paired. `evaluation_app.stack_parity`
   checks harness vs serving top-50 parity for either bundle arm. Deploy steps:
   [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8.
-- **Remaining:** run the mpd-dev w sweep (`clap_plus-both-w{0.3,0.5,0.7}`;
-  w = 0.5 is untuned) and set the winner; export the bundle on the DGX and run
-  parity; deploy, re-measure memory and latency, and complete one private round
-  per arm before participants.
+- **Single setup fixes (2026-12-03):** per-turn results count every drawn
+  round against the drawn arm (empty or not-applicable draws = zero keeps) and
+  compare within request mode; each session keeps the weights it started with;
+  `MLIP_STUDY_ARM_WEIGHTS` overrides the units' treatment/controls; the empty
+  drawn panel is no longer sent to the browser.
+- **Remaining:** export the bundle on the DGX and run parity; deploy,
+  re-measure memory and latency, and complete one private round per arm before
+  participants.
 
 ## 2026-11-29 — Single-screen per-turn A/B study setup (Kartik)
 

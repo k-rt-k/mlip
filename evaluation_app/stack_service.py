@@ -41,7 +41,7 @@ from retrieval.gpu_rank import NumpyExactIndex
 REPO = Path(__file__).resolve().parents[1]
 CONFIGS = REPO / "experiments" / "autoresearch" / "configs"
 STACK_CONFIG = CONFIGS / "final-stack-both-s0.5-mpd-test.yaml"
-CLAP_PLUS_CONFIG = CONFIGS / "clap_plus-both-w0.5.yaml"   # UNTUNED w: point at the dev-sweep winner
+CLAP_PLUS_CONFIG = CONFIGS / "clap_plus-both-w0.3.yaml"   # mpd-dev sweep winner (see methods/clap_plus.py)
 DROP = ("name", "split", "mode", "catalog", "seed", "method", "norm")
 META_KEYS = ("method", "clap_revision")
 NORM_SEEDS, NORM_BOTH = "rrf", "max"

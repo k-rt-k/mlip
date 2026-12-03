@@ -8,4 +8,4 @@ seed: 0
 k_out: 50
 seeds: {candidate_k: 5000, beta: 4.0}
 text: {checkpoint: autoresearch/checkpoints/adapter-9c18197c81d1, candidate_k: 20000, beta: 8.0}
-both: {w: 0.5, candidate_k: 20000, beta: 8.0}
+both: {w: 0.3, candidate_k: 20000, beta: 8.0}

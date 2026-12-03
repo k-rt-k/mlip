@@ -5,7 +5,8 @@
 - text only: trained adapter on the CLAP text vector -> nearest audio -> popularity rerank, as
   stack's adapter fallback (candidate_k 20000, beta 8).
 - text + seeds: normalise(w * adapter vector + (1 - w) * seed centroid) -> top `both.candidate_k`
-  -> popularity rerank. `both.w` = 0.5 is UNTUNED until the clap_plus-both-w*.yaml dev sweep picks it.
+  -> popularity rerank. `both.w` = 0.3 from the mpd-dev sweep (P@5 w 0.1 .098, 0.2 .098, 0.3 .098, 0.5 .092, 0.7 .084:
+  a plateau at 0.1-0.3; its most text-weighted point, since dev prompts are playlist titles).
 - no usable signal (no text and no seed vector), or an empty list: `pop.popular`.
 Seeds with no vector (not in the catalog, no direct vector) are ignored. Nested cfg `seeds`, `text`,
 `both` override DEFAULTS; top level `k_out`. Branch counts are printed per call as
@@ -19,7 +20,7 @@ from experiments.autoresearch.methods.stack import ADAPTER_CKPT
 
 DEFAULTS = {"seeds": {"candidate_k": 5000, "beta": 4.0},
             "text": {"checkpoint": ADAPTER_CKPT, "candidate_k": 20000, "beta": 8.0},
-            "both": {"w": 0.5, "candidate_k": 20000, "beta": 8.0}}   # both.w UNTUNED
+            "both": {"w": 0.3, "candidate_k": 20000, "beta": 8.0}}
 BRANCHES = ("seeds", "text", "both", "popular")
 
 
