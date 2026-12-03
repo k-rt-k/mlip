@@ -33,6 +33,17 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   upper bound: the pool is answer-enriched). Post-2017 trend terms never appear
   in MPD titles, and CLAP matches them less strongly than old genre names. The
   post-2017 encoder question stays unresolved for lack of hits.
+- **Drift (2026-12-02, branch `ar/post2017-corpus`).** Covariate drift (Q5,
+  [embedding_drift.md](../results/temporal/embedding_drift.md)): with song source
+  held fixed (LAION-DISCO by ISRC era, pre-2018 control sample), CLAP audio
+  separates from 2014-17 gradually in both directions (probe AUC 2010-13 0.62,
+  <=2009 0.75, 2018-20 0.66, 2021+ 0.73), and the nearest catalog song is as
+  close for 2021+ songs (cos 0.920) as for 2014-17 (0.923): no jump, no coverage
+  hole. Concept drift (Q6, [name_drift.md](../results/temporal/name_drift.md);
+  22 mood/activity terms frozen in `experiments/temporal/mood_terms.yaml`): 20/22
+  terms select different audio before 2017 than in 2017 (background-adjusted,
+  beyond a same-size null), and CLAP text-audio alignment falls over 2013-17 for
+  8 (dance, party, workout, ...), rises for chill, feels, throwback.
 - **Limits.** MPD "prompts" are playlist titles (97.8% match a training title),
   so free-text quality rests on the 20 YTM prompts. ISRC and Deezer agree on era
   about 76% of the time; ~70% of YTM hidden songs have no era label.
@@ -53,6 +64,7 @@ Analyses and report: Kartik. Report: Overleaf `temporal_shift.tex` (renamed from
   and test word-usage shift ([results/temporal](../results/temporal/summary.md);
   `python -m experiments.temporal.run_all`, code in `experiments/temporal/`).
 - [x] Draft the report (`temporal_shift.tex`, figures in `figures/final_project/`).
+- [x] Drift analyses: Q2b distractors, Q5 embedding drift, Q6 mood-name drift (report sections and figures added 2026-12-02).
 - [ ] Compile and review the report in Overleaf; align it with the final-report rubric.
 - [ ] **Open: does CLAP embed post-2017 audio worse?** Within 2009–17 there is no
   era effect (odds ratio 1.10 [0.87, 1.42]). Post-2017 is unresolved: with the
