@@ -44,30 +44,35 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 Study of the deployed CLAP retrieval arm over the MPD catalog (playlists from
 January 2010 to November 2017). [Submitted answers](../milestones/final_project_topic.md).
 Analyses and report: Kartik. Report: Overleaf `temporal_shift.tex` (renamed from
-`final_project.tex` on 2026-12-01); presented 2026-12-02
-(`sections/final_presentation.tex`); final report due one week later.
+`final_project.tex` on 2026-12-01; Q2b, Q5 and Q6 added 2026-12-02); presented
+2026-12-02 (`sections/final_presentation.tex`); final report due one week later.
 
 - [x] Label catalog and reference songs with release dates (ISRC year + Deezer
   dates; `~/mlip-data/eras`, 2026-11-22).
 - [x] Score retrieval by release era, attribute losses to catalog vs encoder,
   and test word-usage shift ([results/temporal](../results/temporal/summary.md);
   `python -m experiments.temporal.run_all`, code in `experiments/temporal/`).
+- [x] Post-2017 distractors (Q2b): 81,940 real post-2017 non-answer songs
+  (LAION-DISCO sample, same Deezer-preview CLAP pipeline) added to `full+pool`
+  change almost nothing (reachable hits 61 to 60 of 973), so the pool result is
+  not an artefact of answer enrichment.
+- [x] Audio-embedding drift (Q5): newer songs drift gradually in CLAP space at
+  the same rate as older eras (same-source probe AUC vs 2014–17: 0.66 for
+  2018–20, 0.73 for 2021+, 0.62 for 2010–13), and their nearest catalog song is
+  as close as for older songs (cosine 0.920 vs 0.923). No evidence that CLAP
+  places post-2017 audio worse; the measured loss is missing songs.
+- [x] Mood-name concept drift (Q6): 20 of 22 frozen mood/activity terms select
+  measurably different music in earlier years than in 2017, and CLAP text–audio
+  alignment falls over 2013–17 for 8 of them (e.g. dance −40%, party, workout).
+  Prompt retrieval should lean on current playlist titles or a retrained adapter.
 - [x] Draft the report (`temporal_shift.tex`, figures in `figures/final_project/`).
 - [ ] Compile and review the report in Overleaf; align it with the final-report rubric.
-- [ ] **Open: does CLAP embed post-2017 audio worse?** Within 2009–17 there is no
-  era effect (odds ratio 1.10 [0.87, 1.42]). Post-2017 is unresolved: with the
-  missing YTM songs added (`full+pool`), `seed_centroid` finds 4 of 196
-  post-2017 hidden songs (0 before) and misses 95–99% of reachable songs in
-  every era (post-2017 minus ≤2009: 0.002 [−0.034, 0.073]). `full+pool` adds
-  only test songs, so it is an upper bound. Next steps, in order:
-  1. Add non-answer post-2017 distractors to `full+pool` so the intervention
-     is not answer-enriched.
-  2. Re-run the era analysis with improved CLAP (popularity re-rank, adapter),
-     which retrieves more hidden songs, so era contrasts have power.
-  3. Build a larger post-2017 test set with ground truth (public playlists
-     created after 2018, Deezer previews, era labels).
-  4. Record what the `mpd-sub` re-embedding experiments tried; the report says
-     none beat the frozen embeddings, with no details.
+- [ ] Remaining limits: the distractors are a random LAION-DISCO sample (39k
+  candidates lost to failed preview downloads), and concept drift is measured
+  only to 2017. Next steps if time allows: re-run the era analysis with improved
+  CLAP (popularity re-rank, adapter) for more hits; a post-2017 test set with
+  ground truth (playlists created after 2018); record what the `mpd-sub`
+  re-embedding experiments tried.
 - Seasonal variation (seasons, holidays) is assumed covered by the data and is
   not tested.
 
