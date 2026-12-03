@@ -224,11 +224,13 @@ def test_single_compares_drawn_arms_and_ignores_fallback():
     assert result["screening"]["included"] == 1 and result["screening"]["no_rounds_both_arms"] == 1
     [row] = result["participants"]
     assert row["setup"] == "single" and row["design"] == "stack vs retrieval (per-turn, retrieval=0.5 stack=0.5)"
-    assert row["treatment_rounds"] == 2 and row["control_rounds"] == 1 and row["fallback_rounds"] == 1
+    # The failed retrieval round 4 counts against retrieval (intention to treat); its fallback is ignored.
+    assert row["treatment_rounds"] == 2 and row["control_rounds"] == 2 and row["fallback_rounds"] == 1
     assert row["drawn_rounds"] == {"stack": 2, "retrieval": 2}
     assert row["treatment_stats"]["shown"] == 4 and row["treatment_stats"]["kept"] == 3   # rounds 1, 3 only
     assert row["baseline_stats"]["shown"] == 2 and row["baseline_stats"]["kept"] == 0
-    assert row["delta_keep_rate"] == pytest.approx(0.75)
+    assert row["treatment_stats"]["keep_rate"] == pytest.approx(3 / 10)   # kept / (TOP_K * drawn rounds)
+    assert row["delta_keep_rate"] == pytest.approx(0.3)
     assert result["by_design"][row["design"]]["setup"] == "single"
 
 
@@ -254,3 +256,37 @@ def test_single_panel_must_match_drawn_arm():
     data["panels"][0]["arm"] = "retrieval"                  # round 1 drew stack
     with pytest.raises(ValueError, match="panel arm"):
         analyze(data)
+
+
+def test_single_compares_only_within_shared_modes():
+    data = single_fixture()
+    # Round 2 (retrieval) becomes a playlist-only round, a mode stack was never drawn in: not compared.
+    data["rounds"][1]["mode"] = "playlist_only"
+    [row] = analyze(data)["participants"]
+    assert row["paired_modes"] == {"playlist_only": 0, "text_and_playlist": 0, "text_only": 3}
+    assert row["control_rounds"] == 1 and row["delta_keep_rate"] == pytest.approx(0.3)
+
+
+def test_single_rejects_mixed_weights_within_a_session():
+    data = single_fixture()
+    data["rounds"][0]["assignment"] = '{"policy":"independent","weights":{"retrieval":0.3,"stack":0.7}}'
+    with pytest.raises(ValueError, match="mixes assignment weights"):
+        analyze(data)
+
+
+def test_single_three_arms_one_row_per_control_and_not_applicable_counts_against_drawn():
+    data = single_fixture()
+    W3 = '{"policy":"independent","weights":{"clap_plus":0.3333333333333333,"llm":0.3333333333333333,"playlist_search":0.3333333333333333}}'
+    for s in data["sessions"]:
+        s["arms"] = ["clap_plus", "llm", "playlist_search"]
+    arm_of = {1: "clap_plus", 2: "llm", 3: "clap_plus", 4: "playlist_search", 5: "clap_plus"}
+    for r in data["rounds"]:
+        r["arm"], r["assignment"] = arm_of[r["id"]], W3
+    for p in data["panels"]:
+        p["arm"] = arm_of[p["round_id"]] if p["position"] == 0 else "clap_plus"
+    data["panels"][3]["status"] = "not_applicable"            # playlist_search cannot serve round 4
+    rows = {row["control"]: row for row in analyze(data)["participants"]}
+    assert set(rows) == {"llm", "playlist_search"}
+    assert len({row["design"] for row in rows.values()}) == 2
+    assert rows["playlist_search"]["baseline_stats"]["keep_rate"] == 0        # 0 kept of 5 offered slots
+    assert rows["playlist_search"]["delta_keep_rate"] == pytest.approx(0.3)

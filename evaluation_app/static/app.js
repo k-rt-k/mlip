@@ -204,7 +204,8 @@ function renderPanels() {
         unavailable: "Suggestions are temporarily unavailable.",
         ok: "No suggestions for this round. Try another request or add a song that can guide recommendations.",
       };
-      section.append(node("p", "small", messages[panel.status]));
+      // Single screen: one neutral message, so the text does not reveal which recommender was drawn.
+      section.append(node("p", "small", single ? messages.ok : messages[panel.status]));
       return section;
     }
     const list = node("ul", "track-list");

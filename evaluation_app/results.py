@@ -9,8 +9,9 @@ and designs are never pooled. Rehearsals are a separate cohort.
 
 Single-screen sessions (``setup == "single"``) show one recommender per round, drawn independently
 each round (``rounds.arm``, weights in ``rounds.assignment``). Their difference is the participant's
-treatment keep rate minus each control's keep rate over rounds where the drawn arm (panel position 0)
-showed at least one song; fallback panels (position 1) are counted but never compared. Designs are
+treatment minus each control's kept songs per offered slot over every round the arm was drawn (empty or
+failed draws count as zero keeps), compared within request mode; fallback panels (position 1) are counted
+but never compared. Designs are
 keyed ``"stack vs retrieval (per-turn, retrieval=0.5 stack=0.5)"``, so weightings are never pooled.
 """
 
@@ -159,16 +160,20 @@ def _weights_label(assignment):
 
 
 def _single_participants(session, rounds, by_round, by_panel, playlist, checkpoints):
-    """One row per control the participant saw alongside the treatment, from position-0 panels."""
+    """One row per control, from the drawn arm's panels (position 0), compared within request mode.
+
+    Every drawn round counts against the drawn arm, including empty, unavailable and not-applicable
+    panels (intention to treat): its rate is kept songs per offered slot, kept / (TOP_K * drawn rounds).
+    The participant's delta is the mean over modes in which both arms were drawn of (treatment rate -
+    control rate), weighted by the pair's drawn rounds in that mode; rounds in other modes are not
+    compared. Fallback panels (position 1) are counted but never compared.
+    """
     arms = session["arms"]
     treatment = _treatment(arms)
     session_rounds = sorted((r for r in rounds.values() if r["session_id"] == session["id"]
                              and r["status"] == "complete"), key=lambda r: r["id"])
-    counts = {arm: _counts() for arm in arms}
-    n_rounds = dict.fromkeys(arms, 0)
     mode_counts = {mode: {arm: _counts() for arm in arms} for mode in MODES}
-    mode_rounds = {mode: dict.fromkeys(arms, 0) for mode in MODES}
-    drawn = dict.fromkeys(arms, 0)
+    mode_drawn = {mode: dict.fromkeys(arms, 0) for mode in MODES}
     fallback = 0
     labels = set()
     for round_row in session_rounds:
@@ -176,48 +181,63 @@ def _single_participants(session, rounds, by_round, by_panel, playlist, checkpoi
         first = panels.get(0)
         if first is None:
             raise ValueError(f"Completed single round {round_row['id']} lacks its drawn panel")
-        drawn[first["arm"]] += 1
         labels.add(_weights_label(round_row.get("assignment")))
         fallback += 1 in panels
-        offers = by_panel.get((round_row["id"], 0), [])
-        if first["status"] == "ok" and offers:
-            _add(counts[first["arm"]], first, offers)
-            _add(mode_counts[round_row["mode"]][first["arm"]], first, offers)
-            n_rounds[first["arm"]] += 1
-            mode_rounds[round_row["mode"]][first["arm"]] += 1
-    if not n_rounds[treatment]:
-        return []
-    label = labels.pop() if len(labels) == 1 else "mixed weights"
+        mode_drawn[round_row["mode"]][first["arm"]] += 1
+        _add(mode_counts[round_row["mode"]][first["arm"]], first, by_panel.get((round_row["id"], 0), []))
+    if len(labels) > 1:
+        raise ValueError(f"Single session {session['id']} mixes assignment weights across rounds")
+    label = labels.pop() if labels else ""
+    itt = lambda mode, arm: mode_counts[mode][arm]["kept"] / (TOP_K * mode_drawn[mode][arm])
+    total = lambda arm, modes: _rates(_sum(mode_counts[m][arm] for m in modes))
     duration = (datetime.fromisoformat(session["finished_at"])
                 - datetime.fromisoformat(session["started_at"])).total_seconds()
     out = []
     for control in arms:
-        if control == treatment or not n_rounds[control]:
+        if control == treatment:
             continue
-        t, c = _rates(counts[treatment]), _rates(counts[control])
+        shared = sorted(m for m in MODES if mode_drawn[m][treatment] and mode_drawn[m][control])
+        if not shared:
+            continue
+        n = {m: mode_drawn[m][treatment] + mode_drawn[m][control] for m in shared}
+        delta = sum(n[m] * (itt(m, treatment) - itt(m, control)) for m in shared) / sum(n.values())
+        t_rate = sum(n[m] * itt(m, treatment) for m in shared) / sum(n.values())
+        c_rate = sum(n[m] * itt(m, control) for m in shared) / sum(n.values())
+        t, c = total(treatment, shared), total(control, shared)
         out.append({
             "session_id": session["id"], "setup": "single", "treatment": treatment, "control": control,
             "baseline": control, "design": f"{treatment} vs {control} (per-turn, {label})",
             "panel_a": None, "panel_b": None, "rounds": len(session_rounds),
-            "paired_rounds": n_rounds[treatment] + n_rounds[control],
-            "treatment_rounds": n_rounds[treatment], "control_rounds": n_rounds[control],
-            "drawn_rounds": drawn, "fallback_rounds": fallback,
-            "paired_modes": {mode: mode_rounds[mode][treatment] + mode_rounds[mode][control]
-                             for mode in sorted(MODES)},
+            "paired_rounds": sum(n.values()),
+            "treatment_rounds": sum(mode_drawn[m][treatment] for m in shared),
+            "control_rounds": sum(mode_drawn[m][control] for m in shared),
+            "drawn_rounds": {arm: sum(mode_drawn[m][arm] for m in MODES) for arm in arms},
+            "fallback_rounds": fallback,
+            "paired_modes": {mode: n.get(mode, 0) for mode in sorted(MODES)},
             "mode_results": {
-                mode: {"paired_rounds": mode_rounds[mode][treatment] + mode_rounds[mode][control],
-                       "treatment": _rates(mode_counts[mode][treatment]),
-                       "baseline": _rates(mode_counts[mode][control])}
+                mode: {"paired_rounds": n.get(mode, 0),
+                       "treatment": {**_rates(mode_counts[mode][treatment]), "drawn": mode_drawn[mode][treatment]},
+                       "baseline": {**_rates(mode_counts[mode][control]), "drawn": mode_drawn[mode][control]}}
                 for mode in sorted(MODES)
             },
-            "treatment_stats": t, "baseline_stats": c, "delta_keep_rate": t["keep_rate"] - c["keep_rate"],
+            "treatment_stats": {**t, "keep_rate": t_rate, "shown_keep_rate": t["keep_rate"]},
+            "baseline_stats": {**c, "keep_rate": c_rate, "shown_keep_rate": c["keep_rate"]},
+            "delta_keep_rate": delta,
             "overlap_recordings": None,
-            "all_rounds": {arm: _rates(value) for arm, value in counts.items()},
+            "all_rounds": {arm: total(arm, MODES) for arm in arms},
             "duration_seconds": duration,
             "final_playlist_size": sum(key[0] == session["id"] for key in playlist),
             "final_rating": session["rating"],
             "round_five_rating": checkpoints.get(session["id"], {}).get("rating"),
         })
+    return out
+
+
+def _sum(counts):
+    out = _counts()
+    for c in counts:
+        for key, value in c.items():
+            out[key] += value
     return out
 
 
@@ -318,8 +338,8 @@ def analyze(data, *, cohort="live"):
         }
     return {"schema_version": 3, "cohort": cohort, "primary_metric":
             "mean of participant (treatment keep/shown minus assigned control keep/shown) "
-            "over rounds with at least one offer in both panels (paired) or in the drawn arm's panel "
-            "(single, per-turn)",
+            "over rounds with at least one offer in both panels (paired); single, per-turn: kept per offered "
+            "slot over every round the arm was drawn (empty draws count as zero), within request mode",
             "screening": screening, "by_design": by_design, "participants": participants}
 
 

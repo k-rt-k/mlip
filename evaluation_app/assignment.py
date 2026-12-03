@@ -7,6 +7,8 @@ change of weights stays analysable. A new policy (blocked, adaptive, ...) only n
 ``draw(rng)`` and ``describe()``.
 """
 
+import json
+from math import isfinite
 from secrets import SystemRandom
 
 from .results import ARMS, TREATMENTS
@@ -19,8 +21,8 @@ class Assignment:
         weights = dict(weights)
         if not set(weights) <= ARMS:
             raise ValueError(f"Unknown arms in weights: {sorted(set(weights) - ARMS)}")
-        if any(not isinstance(w, (int, float)) or not w > 0 for w in weights.values()):
-            raise ValueError("Arm weights must be positive numbers.")
+        if any(not isinstance(w, (int, float)) or not (w > 0 and isfinite(w)) for w in weights.values()):
+            raise ValueError("Arm weights must be positive finite numbers.")
         treatment = next((arm for arm in TREATMENTS if arm in weights), None)
         if treatment is None or len(weights) < 2:
             raise ValueError(f"Weights need one of {TREATMENTS} as treatment and at least one control.")
@@ -43,6 +45,14 @@ class Assignment:
                 raise ValueError(f"Expected arm=weight pairs, got {text!r}")
             weights[arm.strip()] = float(value)
         return cls(weights)
+
+    @classmethod
+    def from_description(cls, description):
+        """Rebuild from ``describe()`` output (JSON text or dict), e.g. a session's stored weights."""
+        value = json.loads(description) if isinstance(description, str) else description
+        if value.get("policy") != "independent":
+            raise ValueError(f"Unknown assignment policy {value.get('policy')!r}")
+        return cls(value["weights"])
 
     @classmethod
     def equal(cls, treatment, controls):

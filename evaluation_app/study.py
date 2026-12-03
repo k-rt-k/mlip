@@ -24,7 +24,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT,
     rehearsal INTEGER NOT NULL, setup TEXT NOT NULL, arms TEXT NOT NULL,
-    rating INTEGER, comments TEXT
+    rating INTEGER, comments TEXT, assignment TEXT
 );
 CREATE TABLE IF NOT EXISTS playlist (
     session_id TEXT NOT NULL REFERENCES sessions(id), recording TEXT NOT NULL,
@@ -99,6 +99,8 @@ class Study:
             for column in ("arm", "assignment"):   # databases created before the single setup
                 if column not in columns:
                     db.execute(f"ALTER TABLE rounds ADD COLUMN {column} TEXT")
+            if "assignment" not in {row[1] for row in db.execute("PRAGMA table_info(sessions)")}:
+                db.execute("ALTER TABLE sessions ADD COLUMN assignment TEXT")
 
     @contextmanager
     def connect(self, *, write=False):
@@ -134,9 +136,12 @@ class Study:
                 arms = list(self.assignment.arms)
             else:
                 arms = [arm]
+            # A single session keeps the weights it started with, so a mid-study change of weights only
+            # affects new sessions.
+            assignment = as_json(self.assignment.describe()) if setup == "single" else None
             db.execute(
-                "INSERT INTO sessions (id, started_at, rehearsal, setup, arms) VALUES (?,?,?,?,?)",
-                (session_id, now(), int(rehearsal), setup, as_json(arms)),
+                "INSERT INTO sessions (id, started_at, rehearsal, setup, arms, assignment) VALUES (?,?,?,?,?,?)",
+                (session_id, now(), int(rehearsal), setup, as_json(arms), assignment),
             )
         return session_id
 
@@ -152,6 +157,8 @@ class Study:
                 """SELECT id, mode FROM rounds WHERE session_id = ? AND status = 'complete'
                    ORDER BY id DESC LIMIT 1""", (session_id,),
             ).fetchone()
+            single = db.execute("SELECT setup FROM sessions WHERE id = ?",
+                                (session_id,)).fetchone()["setup"] == "single"
             if not round_row:
                 return {"playlist": seeds, "round": None}
             round_id = round_row["id"]
@@ -172,6 +179,9 @@ class Study:
                     "offers": [{**json.loads(row["track"]), "decision": row["decision"]}
                                for row in offers],
                 })
+        if single:
+            # Only the panel on screen: a fallback's presence would reveal that the drawn arm showed nothing.
+            panels = [next((panel for panel in panels if panel["offers"]), panels[-1])] if panels else []
         return {"playlist": seeds, "round": {**dict(round_row), "number": round_number, "panels": panels},
                 "round_five_rating": checkpoint["rating"] if checkpoint else None}
 
@@ -221,9 +231,13 @@ class Study:
             if not (has_text or seeds):
                 raise StudyConflict("Enter a request or add a song first.")
             mode = "text_and_playlist" if has_text and seeds else "text_only" if has_text else "playlist_only"
-            setup = db.execute("SELECT setup FROM sessions WHERE id = ?", (session_id,)).fetchone()["setup"]
-            arm = self.assignment.draw(self.rng) if setup == "single" else None
-            assignment = as_json(self.assignment.describe()) if arm else None
+            session = db.execute("SELECT setup, assignment FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            arm = assignment = None
+            if session["setup"] == "single":
+                policy = (Assignment.from_description(session["assignment"]) if session["assignment"]
+                          else self.assignment)   # sessions started before weights were stored per session
+                arm = policy.draw(self.rng)
+                assignment = as_json(policy.describe())
             excluded_songs = db.execute(
                 """SELECT DISTINCT offers.video_id, offers.recording FROM offers
                    JOIN rounds ON rounds.id = offers.round_id

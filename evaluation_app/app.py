@@ -80,11 +80,16 @@ def create_app(db_path=None, *, setup="paired", rehearsal=False, backends=None,
             if arm_weights is not None:
                 raise
             raise ValueError(f"{error} Check MLIP_STUDY_ARM_WEIGHTS.") from None
-    treatment = treatment or os.getenv("MLIP_STUDY_TREATMENT") or (assignment.treatment if assignment else "clap_plus")
+    if assignment is not None:
+        # Weights define the arms; the unit files' MLIP_STUDY_TREATMENT/CONTROLS defaults must not clash.
+        from_env = [name for name in from_env if name == "MLIP_STUDY_ARM_WEIGHTS"]
+        treatment = treatment or assignment.treatment
+        controls = list(assignment.arms[1:]) if controls is None else controls
+    treatment = treatment or os.getenv("MLIP_STUDY_TREATMENT") or "clap_plus"
     if controls is None:
         env_controls = os.getenv("MLIP_STUDY_CONTROLS")
         controls = ([name.strip() for name in env_controls.split(",") if name.strip()] if env_controls
-                    else list(assignment.arms[1:]) if assignment else ["llm", "playlist_search"])
+                    else ["llm", "playlist_search"])
     try:
         study = Study(db_path or os.getenv("MLIP_STUDY_DB", default_db), treatment=treatment, controls=controls,
                       assignment=assignment, rng=rng)
@@ -270,7 +275,8 @@ def create_app(db_path=None, *, setup="paired", rehearsal=False, backends=None,
             # arm fills the screen at position 1, which the analysis counts separately.
             panels = [timed_recommend(backends, drawn, prompt, seeds, exclusions)]
             if panels[0]["status"] != "ok" or not panels[0]["tracks"]:
-                fallback = study.treatment if drawn != study.treatment else study.controls[0]
+                session_arms = json.loads(row["arms"])
+                fallback = session_arms[0] if drawn != session_arms[0] else session_arms[1]
                 panels.append(timed_recommend(backends, fallback, prompt, seeds, exclusions))
         else:
             with ThreadPoolExecutor(max_workers=2) as executor:

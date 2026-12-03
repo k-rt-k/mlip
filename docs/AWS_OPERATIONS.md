@@ -386,10 +386,16 @@ with section 4.
    is drawn independently. Weights default to equal over the treatment and
    controls; tune with
    `MLIP_STUDY_ARM_WEIGHTS=clap_plus=0.5,llm=0.25,playlist_search=0.25` (any
-   arms, positive weights; they also set the treatment and controls). Each
-   round stores its arm and weights, and results report each weighting as its
-   own `(per-turn, ...)` design. Paired and single sessions in one sqlite are
-   never pooled. Unset `MLIP_STUDY_SETUP` to return to the paired page.
+   arms, positive finite weights; when set they define the treatment and
+   controls and override `MLIP_STUDY_TREATMENT`/`MLIP_STUDY_CONTROLS`). Each
+   session keeps the weights it started with, so weights can be changed
+   mid-study (edit `app.env`, restart `playlist-lab-study.service`): only new
+   sessions use them. Each round stores its arm and weights, and results report
+   each weighting as its own `(per-turn, ...)` design. Results count every drawn
+   round against the drawn arm (empty or not-applicable draws count as zero
+   keeps) and compare arms within request mode. Paired and single sessions in
+   one sqlite are never pooled. Unset `MLIP_STUDY_SETUP` to return to the
+   paired page.
 
 To serve `stack` instead, export with `--arm stack --out <bundle>/stack`, point
 the retrieval unit's `MLIP_DATA` and `--arm-data` at

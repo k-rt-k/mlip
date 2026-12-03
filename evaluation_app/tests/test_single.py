@@ -31,7 +31,7 @@ def test_parse_normalises_and_orders_treatment_first():
 
 @pytest.mark.parametrize("text", ["stack=1", "stack=1,bogus=1", "stack=0,retrieval=1", "stack=-1,retrieval=1",
                                   "llm=1,playlist_search=1", "retrieval=1,stack=1,", "stack", "stack=1,stack=2",
-                                  "retrieval=1,llm=1,stack=x"])
+                                  "retrieval=1,llm=1,stack=x", "stack=inf,retrieval=1", "stack=nan,retrieval=1"])
 def test_parse_rejects_bad_weights(text):
     if text == "retrieval=1,stack=1,":          # trailing comma is fine
         assert Assignment.parse(text).arms == ("stack", "retrieval")
@@ -144,7 +144,7 @@ def test_failed_drawn_arm_falls_back_and_is_recorded(tmp_path):
     for i in range(6):
         state = client.post("/api/recommend", json={"prompt": f"synthetic {i}"}).get_json()
         shown = [p for p in state["round"]["panels"] if p["offers"]]
-        assert len(shown) == 1
+        assert len(shown) == 1 and len(state["round"]["panels"]) == 1   # the empty drawn panel is not sent
         seen.add(shown[0]["position"])
     assert seen == {0, 1}          # retrieval draws shown at 0; stack draws fall back to retrieval at 1
     db = sqlite3.connect(tmp_path / "f.sqlite")
@@ -171,3 +171,36 @@ def test_public_study_setup_from_env(tmp_path, monkeypatch):
     monkeypatch.setenv("MLIP_STUDY_ARM_WEIGHTS", "stack=1")
     with pytest.raises(ValueError, match="MLIP_STUDY_ARM_WEIGHTS"):
         create_app(public_study=True, backends=RehearsalBackends())
+
+
+def test_session_keeps_the_weights_it_started_with(tmp_path):
+    path = tmp_path / "w.sqlite"
+    old = Study(path, treatment="stack", controls=("retrieval",), assignment=Assignment.parse("stack=1,retrieval=1"))
+    session = old.create(False, "single")
+    new = Study(path, treatment="stack", controls=("retrieval",), assignment=Assignment.parse("stack=9,retrieval=1"))
+    new.start_round(session, True)
+    fresh = new.create(False, "single")
+    with new.connect() as db:
+        stored = [json.loads(r[0])["weights"] for r in db.execute("SELECT assignment FROM sessions ORDER BY rowid")]
+        drawn_with = json.loads(db.execute("SELECT assignment FROM rounds").fetchone()[0])["weights"]
+    assert stored == [{"retrieval": 0.5, "stack": 0.5}, {"retrieval": 0.1, "stack": 0.9}] and fresh
+    assert drawn_with == {"retrieval": 0.5, "stack": 0.5}
+
+
+def test_weights_take_precedence_over_unit_treatment_and_controls(tmp_path, monkeypatch):
+    monkeypatch.setenv("MLIP_STUDY_DB", str(tmp_path / "pub.sqlite"))
+    monkeypatch.setenv("MLIP_STUDY_SETUP", "single")
+    monkeypatch.setenv("MLIP_STUDY_TREATMENT", "clap_plus")          # as in the unit files
+    monkeypatch.setenv("MLIP_STUDY_CONTROLS", "llm,playlist_search")
+    monkeypatch.setenv("MLIP_STUDY_ARM_WEIGHTS", "clap_plus=2,llm=1,playlist_search=1,retrieval=1")
+    client = create_app(public_study=True, backends=RehearsalBackends()).test_client()
+    client.post("/api/session", json={"consent": True})
+    db = sqlite3.connect(tmp_path / "pub.sqlite")
+    assert json.loads(db.execute("SELECT arms FROM sessions").fetchone()[0]) == [
+        "clap_plus", "llm", "playlist_search", "retrieval"]
+
+
+def test_single_empty_message_is_neutral():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "static" / "app.js").read_text()
+    assert "single ? messages.ok : messages[panel.status]" in js
