@@ -278,7 +278,8 @@ rm -f /tmp/playlist-lab-update.tar
 bash scripts/operations/connect.sh
 ```
 
-In the EC2 shell, record the printed backup path. `uv sync --frozen` makes the
+In the EC2 shell, record the printed backup path. The app environment is
+root-owned (created by `bootstrap.sh`), so `uv` runs with `sudo`. `uv sync --frozen` makes the
 app environment match the lockfile exactly, which removes the bundle arms'
 scipy and scikit-learn; reinstall those pins after every sync (the retrieval
 service crash-loops without them). The unit files are reinstalled from the
@@ -295,9 +296,9 @@ sudo tar -cf "$backup_dir/source.tar" .python-version pyproject.toml uv.lock dep
 printf 'Rollback backup: %s\n' "$backup_dir/source.tar"
 tar -xf /tmp/playlist-lab-update.tar -C /opt/playlist-lab/app
 rm -f /tmp/playlist-lab-update.tar
-/usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
-/usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
-/usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
+sudo /usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
+sudo /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
+sudo /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
 for unit in playlist-lab-retrieval.service playlist-lab-app.service playlist-lab-preview.service playlist-lab-study.service; do sudo install -m 0644 "deploy/aws/$unit" /etc/systemd/system/; done
 sudo install -m 0644 deploy/aws/playlist-lab-preview.nginx /etc/nginx/conf.d/playlist-lab-preview.conf
 sudo systemctl daemon-reload
@@ -314,9 +315,9 @@ fails, run this on EC2 with the `backup_dir` value printed above:
 ```bash
 cd /opt/playlist-lab/app
 sudo tar -xf "$backup_dir/source.tar" -C /opt/playlist-lab/app
-/usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
-/usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
-/usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
+sudo /usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
+sudo /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
+sudo /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
 for unit in playlist-lab-retrieval.service playlist-lab-app.service playlist-lab-preview.service playlist-lab-study.service; do sudo install -m 0644 "deploy/aws/$unit" /etc/systemd/system/; done
 sudo install -m 0644 deploy/aws/playlist-lab-preview.nginx /etc/nginx/conf.d/playlist-lab-preview.conf
 sudo systemctl daemon-reload
