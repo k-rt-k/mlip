@@ -30,3 +30,23 @@ def test_build_examples_applies_selection_rule():
     (e,) = ex
     assert e.seed_keys == ("isrc:N0", "isrc:N1") and e.hidden_keys == {"isrc:O0", "isrc:N2", "isrc:O1"}
     assert e.prompt == "Mix" and e.meta["source_example_id"] == "keep" and e.split == "p17-test"
+
+
+def test_q7_helpers(tmp_path):
+    import pandas as pd
+    from types import SimpleNamespace
+    from evaluation.examples import Example
+    from experiments.temporal.p17test import analyse, era_labels, records, with_seed_rows
+    store = SimpleNamespace(ids=["r0", "r1", "r2"], keys=["isrc:A", "isrc:B", "isrc:B"])
+    e = Example("p17-test:p", "p17-test", "t", (), ("isrc:B", "isrc:X"),
+                frozenset({"isrc:US1201000001", "isrc:US1202100001", "isrc:B"}), {"source_example_id": "p"})
+    (f,) = with_seed_rows([e], store)
+    assert f.seed_ids == ("r1",)                                     # first row per key; unknown seed key skipped
+    pd.DataFrame({"key": ["isrc:US1202100001"], "deezer_date": ["2021-03-01"]}).to_parquet(tmp_path / "e.parquet")
+    eras = era_labels(["isrc:US1201000001", "isrc:US1202100001"], tmp_path / "e.parquet")
+    assert eras["isrc:US1202100001"] == {"era_isrc": "2021+", "era_deezer": "2021+"}
+    assert eras["isrc:US1201000001"] == {"era_isrc": "2010-13", "era_deezer": "unknown"}
+    recs = records([f], {f.example_id: ["isrc:US1202100001"]}, eras, mpd_keys=set())
+    assert [(r["key"], r["hit50"]) for r in recs] == [("isrc:US1201000001", 0.0), ("isrc:US1202100001", 1.0)]
+    a = analyse(recs)
+    assert a["isrc"]["post_minus_pre_not_in_mpd"]["diff"] == 1.0 and a["n_not_in_mpd"] == 2

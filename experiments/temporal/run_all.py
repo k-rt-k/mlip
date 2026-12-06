@@ -11,12 +11,12 @@ Large intermediates (rank caches, dev modified_at, run ids) go to $MLIP_DATA/tem
 import argparse
 
 from experiments.temporal import (catalog_gap, distractors, embedding_drift, encoder_gap, intervention, mpd_years,
-                                  name_drift, word_usage)
+                                  name_drift, p17test, word_usage)
 from experiments.temporal.common import FIGS, Shared, md_table, touch_ytm, write_md
 
 STEPS = {"intervention": intervention, "distractors": distractors, "catalog_gap": catalog_gap, "encoder_gap": encoder_gap,
          "word_usage": word_usage, "mpd_years": mpd_years,
-         "embedding_drift": embedding_drift, "name_drift": name_drift}
+         "embedding_drift": embedding_drift, "name_drift": name_drift, "p17test": p17test}
 QUESTIONS = {
     "catalog_gap": "Q1a. Are newer songs missing from the catalog?",
     "encoder_gap": "Q1b. Among songs the catalog has, are newer ones ranked worse (CLAP; co-occurrence contrast)?",
@@ -26,6 +26,7 @@ QUESTIONS = {
     "mpd_years": "Q4. Is there drift inside the catalog window (2012-2017 mpd-dev playlists)?",
     "embedding_drift": "Q5. Do CLAP audio embeddings of newer songs drift away from the catalog's?",
     "name_drift": "Q6. Does what users file under mood playlist names drift (2013-2017), and does CLAP keep up?",
+    "p17test": "Q7. On a post-2017 test set with real answers, does CLAP rank post-2017 songs worse than older ones?",
 }
 
 
