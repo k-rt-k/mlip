@@ -75,12 +75,12 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   [1.16, 1.62]; flexible popularity control 1.02-1.58, direction not robust). Its
   text path (adapter) ranks 2014-17 songs lower at equal popularity in most fits
   (ISRC 0.64 [0.57, 0.74], Deezer 0.71 [0.59, 0.85]; flexible 0.70-0.82).
-  Post-2017 stays unanswerable, now for a structural reason: the popularity
-  rerank scores songs by MPD training occurrences, which are 0 for every added
+  `clap_plus` cannot answer the post-2017 question, for a structural reason
+  (Q7 below answers it for plain CLAP): the popularity rerank scores songs by MPD training occurrences, which are 0 for every added
   pool or post-2017 song, so on ytm-test `clap_plus` never places an added song
   in its top 50 (0 of 5,000 slots, vs 167 of 2,000 for the plain centroid) and
-  finds 0/196 ISRC post-2017 hidden songs. A popularity prior learned from the
-  old catalog hides new music.
+  finds 0/196 ISRC post-2017 hidden songs (0/2,272 non-MPD songs on the Q7 test
+  set). A popularity prior learned from the old catalog hides new music.
 - **Drift (2026-12-02, branch `ar/post2017-corpus`).** Covariate drift (Q5,
   [embedding_drift.md](../results/temporal/embedding_drift.md)): with song source
   held fixed (LAION-DISCO by ISRC era, pre-2018 control sample), CLAP audio
@@ -131,14 +131,28 @@ Analyses and report: Kartik. Report: Overleaf `temporal_shift.tex` (renamed from
   plain `seed_centroid`/`clap_text` baselines (harness checks); every method,
   including the text adapter, uses the frozen CLAP vectors. The report's claim
   that "no re-embedded encoder beat the frozen embeddings" was corrected.
-- [ ] Compile and review the report in Overleaf (no local LaTeX toolchain); align
-  it with the final-report rubric, which is not in the repository.
-- [ ] Not done: a post-2017 test set with ground truth. MPD ends in 2017 and YouTube
-  Music exposes no playlist creation dates, so it needs a new playlist source or
-  a proxy (playlists whose songs are mostly post-2017), plus Deezer matching and
-  CLAP embedding. Remaining limits: the distractors are a random LAION-DISCO
-  sample (39k candidates lost to failed preview downloads), and concept drift is
-  measured only to 2017.
+- [ ] Compile and review the report in Overleaf: sections checked by hand (braces,
+  references, figure files); no local LaTeX toolchain, and the final-report rubric
+  is not in the repository.
+- [x] Post-2017 test set with ground truth (Q7, 2026-12-05,
+  [p17test.md](../results/temporal/p17test.md)). Design frozen before collection
+  (`experiments/temporal/p17test.yaml`): 42 queries (20 trend terms, 22 mood
+  terms + "2024") found 204 public YouTube Music playlists; all 10,377 tracks went
+  through the Deezer strict match + pinned CLAP pipeline (3,809 embedded,
+  `$MLIP_DATA/post2017/testset/`); 55 playlists have >= 20 embedded songs, mostly
+  ISRC 2018+ (5 seeds, 2,521 hidden songs, catalog `full+post2017+p17test`).
+  Among hidden songs outside MPD (one embedding pipeline, zero MPD popularity),
+  plain CLAP finds post-2017 songs more often than older ones (hit@50 +0.040
+  [+0.016, +0.064], ISRC era), through era matching with the seeds: post-2017
+  seeds find post-2017 songs at .057 vs older songs .011; pre-2018 seeds (6
+  playlists) find post-2017 songs at .016 vs older .012. No evidence that CLAP
+  embeds post-2017 audio worse. `clap_plus` finds 0 of 2,272 hidden songs outside
+  MPD (popularity prior), `clap_text` none at all. Limits: playlists are dated by
+  their songs (YouTube Music has no creation date), 37% of tracks have a strict
+  Deezer match, and pre-2018 cells are small.
+- Remaining limits: the distractors are a random LAION-DISCO sample (39k
+  candidates lost to failed preview downloads), and concept drift is measured
+  only to 2017.
 - Seasonal variation (seasons, holidays) is assumed covered by the data and is
   not tested.
 

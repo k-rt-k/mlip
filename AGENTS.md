@@ -18,7 +18,8 @@ deployed retrieval arm, CLAP over the Spotify MPD catalog (playlists Jan 2010 to
 Nov 2017), by song release era to test whether quality drops for newer music
 and newer word usage, and whether losses come from missing catalog songs or
 weaker CLAP matches. Era labels, per-era analyses (also for the improved CLAP arm
-`clap_plus`), the word-usage test and drift analyses are done (`results/temporal/`);
+`clap_plus`), the word-usage test, drift analyses and a post-2017 YouTube Music test
+set with ground truth (Q7) are done (`results/temporal/`);
 the report is Overleaf `temporal_shift.tex` (final compile and rubric review
 open). An autoresearch loop
 (`docs/AUTORESEARCH.md`) replaced CLAP-only ranking offline with MPD
