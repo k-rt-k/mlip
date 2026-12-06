@@ -3,7 +3,9 @@
     .venv/bin/python -m experiments.temporal.run_all [--allow-dirty] [--reuse-runs] [--only catalog_gap,word_usage]
 
 Logs one ytm-test touch for the invocation (plus the harness's own touches for the intervention runs;
-era_lookup does not log a second one). The intervention runs first: `evaluation.run` refuses a dirty tree unless --allow-dirty.
+era_lookup does not log a second one). The ytm-test harness runs are scored first, before any file changes:
+`evaluation.run` refuses a dirty tree unless --allow-dirty. --reuse-runs reuses logged runs and scores only
+configs missing from the log.
 Large intermediates (rank caches, dev modified_at, run ids) go to $MLIP_DATA/temporal/.
 """
 import argparse
@@ -76,13 +78,17 @@ def main(argv=None):
     names = a.only.split(",") if a.only else list(STEPS)
     touch_ytm("temporal study run_all")
     sh, results = Shared(), {}
+    # harness runs need a clean tree, so score them before any result or figure file changes; steps then reuse them
+    for name in ("intervention", "distractors"):
+        if name in names:
+            STEPS[name].runs(reuse=a.reuse_runs, allow_dirty=a.allow_dirty)
     if not a.only:   # drop figures from earlier versions so the committed set matches this run
         for f in FIGS.glob("*.png"):
             f.unlink()
     for name in names:
         print(f"== {name}", flush=True)
         mod = STEPS[name]
-        results[name] = (mod.run(sh, allow_dirty=a.allow_dirty, reuse=a.reuse_runs) if name in ("intervention", "distractors")
+        results[name] = (mod.run(sh, reuse=True) if name in ("intervention", "distractors")
                          else mod.run(sh))
         print(results[name]["answer"], flush=True)
     if not a.only:
