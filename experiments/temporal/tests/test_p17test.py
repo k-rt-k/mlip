@@ -50,3 +50,11 @@ def test_q7_helpers(tmp_path):
     assert [(r["key"], r["hit50"]) for r in recs] == [("isrc:US1201000001", 0.0), ("isrc:US1202100001", 1.0)]
     a = analyse(recs)
     assert a["isrc"]["post_minus_pre_not_in_mpd"]["diff"] == 1.0 and a["n_not_in_mpd"] == 2
+
+
+def test_seed_era_is_modal_side_with_ties_unlabelled():
+    from experiments.temporal.p17test import seed_era
+    eras = {"a": {"era_isrc": "2021+"}, "b": {"era_isrc": "2018-20"}, "c": {"era_isrc": "<=2009"},
+            "d": {"era_isrc": "unknown"}}
+    assert seed_era(["a", "b", "c", "d"], eras) == "post-2017"
+    assert seed_era(["a", "c"], eras) is None and seed_era(["d"], eras) is None

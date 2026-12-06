@@ -7,8 +7,11 @@ seed_centroid / clap_text (plain CLAP, the deployed arm's components) and clap_p
 Per hidden song: hit@50, ISRC era (from its key) and Deezer era (release date fetched by post2017_collect), and
 whether it is an MPD catalog row. The clean contrast holds pipeline and popularity fixed: among hidden songs NOT
 in MPD (Deezer preview + pinned CLAP like every test-set row, 0 MPD occurrences), post-2017 minus pre-2018 hit@50,
-with a playlist-bootstrap CI.
+with a playlist-bootstrap CI. Seeds of these playlists are mostly post-2017 too, so the contrast is also reported by
+seed era (modal ISRC era of the 5 seeds, post-2017 vs pre-2018): era matching between seeds and answers favours
+whichever era the seeds come from.
 """
+import collections
 import json
 
 import numpy as np
@@ -65,15 +68,27 @@ def predictions(sh, name, spec, mode, extra, examples, store) -> dict:
     return preds
 
 
+def side(era: str) -> str | None:
+    return "post-2017" if era in POST_2017 else "pre-2018" if era in IN_WINDOW else None
+
+
+def seed_era(seed_keys, eras) -> str | None:
+    """Modal side (post-2017 / pre-2018) of the seeds' ISRC eras; ties -> None."""
+    c = collections.Counter(side(eras[k]["era_isrc"]) for k in seed_keys if k in eras)
+    c.pop(None, None)
+    top = c.most_common()
+    return top[0][0] if top and (len(top) == 1 or top[0][1] > top[1][1]) else None
+
+
 def records(examples, preds, eras, mpd_keys) -> list[dict]:
     out = []
     for e in examples:
         if e.example_id not in preds:
             continue
-        top = set(preds[e.example_id])
+        top, se = set(preds[e.example_id]), seed_era(e.seed_keys, eras)
         for k in sorted(e.hidden_keys - set(e.seed_keys)):
             out.append({"group": e.meta["source_example_id"], "key": k, "hit50": float(k in top),
-                        "in_mpd": k in mpd_keys, **eras[k]})
+                        "in_mpd": k in mpd_keys, "seed_era": se, **eras[k]})
     return out
 
 
@@ -88,6 +103,13 @@ def analyse(recs) -> dict:
     nm = [r for r in recs if not r["in_mpd"]]
     out = {"overall": boot_stat([r["hit50"] for r in recs], [r["group"] for r in recs], binary=True),
            "n_in_mpd": sum(r["in_mpd"] for r in recs), "n_not_in_mpd": len(nm)}
+    cells = {}
+    for se in ("post-2017", "pre-2018"):
+        for he in ("post-2017", "pre-2018"):
+            sub = [r for r in nm if r["seed_era"] == se and side(r["era_isrc"]) == he]
+            if sub:
+                cells[f"seeds {se} / song {he}"] = boot_stat([r["hit50"] for r in sub], [r["group"] for r in sub], binary=True)
+    out["by_seed_era_not_in_mpd"] = cells
     for s in SOURCES:
         out[s] = {"hit50": by_era(recs, "hit50", s, binary=True), "hit50_not_in_mpd": by_era(nm, "hit50", s, binary=True),
                   "post_minus_pre_not_in_mpd": _contrast(nm, s), "post_minus_pre_all": _contrast(recs, s)}
@@ -119,11 +141,13 @@ def _answer(res) -> str:
     c = lambda m, s: M[m][s]["post_minus_pre_not_in_mpd"]
     dtxt = lambda x: "-" if x["diff"] is None else f"{x['diff']:+.3f} [{x['lo']:+.3f}, {x['hi']:+.3f}]"
     rate = lambda m, s, f: ", ".join(f"{e} {fmt(v, 3)}" for e, v in M[m][s][f].items() if e != "unknown")
-    return (f"{res['playlists']} YouTube Music playlists (mostly ISRC 2018+ songs; {res['hidden_songs']:,} hidden "
-            f"songs, all reachable). Among hidden songs not in MPD (same Deezer/CLAP pipeline, no MPD popularity), "
+    return (f"{res['playlists']} YouTube Music playlists (mostly ISRC 2018+ songs; {res['hidden_songs']:,} distinct "
+            f"hidden songs, all reachable). Among hidden songs not in MPD (same Deezer/CLAP pipeline, no MPD popularity), "
             f"post-2017 minus pre-2018 hit@50, ISRC / Deezer era: "
             + "; ".join(f"{m} {dtxt(c(m, 'isrc'))} / {dtxt(c(m, 'deezer'))}" for m in M)
-            + f". seed_centroid hit@50 not in MPD by ISRC era: {rate('seed_centroid', 'isrc', 'hit50_not_in_mpd')}. "
+            + f". seed_centroid hit@50 not in MPD by ISRC era: {rate('seed_centroid', 'isrc', 'hit50_not_in_mpd')}; "
+            "by seed era x song era (ISRC): " + ", ".join(f"{k} {fmt(v, 3)}" for k, v in M["seed_centroid"]["by_seed_era_not_in_mpd"].items())
+            + ". "
             "clap_plus by ISRC era, all hidden songs: "
             + "; ".join(f"{m} {rate(m, 'isrc', 'hit50')}" for m in ("clap_plus_seeds", "clap_plus_text") if m in M) + ".")
 
@@ -157,4 +181,6 @@ def _markdown(res) -> str:
                    [[e, fmt(a[s]["hit50"].get(e), 4), fmt(a[s]["hit50_not_in_mpd"].get(e), 4)] for e in eras]), "",
                    f"post-2017 minus pre-2018, not in MPD: {dtxt(a[s]['post_minus_pre_not_in_mpd'])}; all hidden songs: "
                    f"{dtxt(a[s]['post_minus_pre_all'])}", ""]
+        md += ["Not in MPD, by seed era x song era (ISRC):", "",
+               md_table(["cell", "hit@50"], [[k, fmt(v, 4)] for k, v in a["by_seed_era_not_in_mpd"].items()]), ""]
     return "\n".join(md)
