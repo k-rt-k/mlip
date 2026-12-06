@@ -1,0 +1,32 @@
+"""Q7 post-2017 test set: candidate sqlite and the frozen playlist selection rule."""
+import sqlite3
+
+from experiments.temporal.p17test_data import build_examples, song_id_hex, write_candidates
+
+
+def _t(v, artists=("A", "B"), dur=200):
+    return {"video_id": v, "title": f"T{v}", "artists": list(artists), "album": {"name": "Al"}, "duration_seconds": dur}
+
+
+def test_write_candidates_dedups_and_uses_primary_artist(tmp_path):
+    snap = {"playlists": {"p": {"tracks": [_t("v1"), _t("v2", ("C",), None)]}, "q": {"tracks": [_t("v1")]}}}
+    assert write_candidates(snap, tmp_path / "c.sqlite") == 2
+    db = sqlite3.connect(tmp_path / "c.sqlite")
+    assert db.execute("SELECT id, artist, duration_ms, occurrences FROM tracks ORDER BY id").fetchall() == [
+        (song_id_hex("v1"), "A", 200_000, 0), (song_id_hex("v2"), "C", 0, 0)]
+    assert dict(db.execute("SELECT id, song_id FROM sources"))[song_id_hex("v2")] == "v2"
+
+
+def test_build_examples_applies_selection_rule():
+    sel = {"min_matched": 4, "min_post2017_share": 0.5, "n_seeds": 2}
+    new = {f"n{i}": (f"isrc:N{i}", 2020) for i in range(6)}
+    old = {f"o{i}": (f"isrc:O{i}", 2010) for i in range(6)}
+    matched = {**new, **old, "dup": ("isrc:N0", 2020)}
+    pl = lambda ids, title="T": {"raw": {"title": title}, "tracks": [{"video_id": v} for v in ids]}
+    snap = {"playlists": {"keep": pl(["n0", "dup", "x", "n1", "o0", "n2", "o1"], " Mix "),
+                          "old": pl(["o0", "o1", "o2", "n0"]), "few": pl(["n0", "n1", "n2"])}}
+    ex, counts = build_examples(snap, matched, sel)
+    assert counts == {"playlists": 3, "too_few_matched": 1, "mostly_pre2018": 1, "selected": 1, "hidden_songs": 3}
+    (e,) = ex
+    assert e.seed_keys == ("isrc:N0", "isrc:N1") and e.hidden_keys == {"isrc:O0", "isrc:N2", "isrc:O1"}
+    assert e.prompt == "Mix" and e.meta["source_example_id"] == "keep" and e.split == "p17-test"

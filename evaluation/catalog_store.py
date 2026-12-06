@@ -118,11 +118,23 @@ def catalog_file(kind: str, data=None):
 
 POOL_FILES = ("clap.npz", "seed-youtube-clap.npz")
 POST2017 = "+post2017"   # suffix: append post-2017 non-answer songs (post2017/clap.npz) to "full" or "full+pool"
+# Catalog extensions appended by kind suffix: suffix -> (npz under the data root, row-id prefix). Rows are keyed by ISRC
+# and added only when their key is new; occurrences 0. "+p17test" = the Q7 post-2017 test-set songs
+# (experiments/temporal/p17test_data.py), appended after "+post2017".
+EXTENSIONS = {POST2017: (("post2017", "clap.npz"), "p17"), "+p17test": (("post2017", "testset", "clap.npz"), "p17t")}
 
 
 def post2017_file(root):
     """LAION-DISCO songs released 2018+ (spotify/scripts/post2017_collect.py): ids, vectors, isrc, artist."""
-    return root / "post2017" / "clap.npz"
+    return extension_file(root, POST2017)
+
+
+def extension_file(root, suffix):
+    return root.joinpath(*EXTENSIONS[suffix][0])
+
+
+def _extension_suffix(kind: str) -> str | None:
+    return next((s for s in EXTENSIONS if kind.endswith(s)), None)
 
 
 def catalog_hash(kind: str, data=None, **key_inputs) -> str | None:
@@ -130,8 +142,9 @@ def catalog_hash(kind: str, data=None, **key_inputs) -> str | None:
     files and every file deciding the pool keys (deezer_map, lookup db, YTM dataset, references).
     None when a needed file is missing (no pool npz at all counts as missing)."""
     root = data_path() if data is None else data
-    if kind.endswith(POST2017):
-        base, extra = catalog_hash(kind[:-len(POST2017)], root, **key_inputs), post2017_file(root)
+    suffix = _extension_suffix(kind)
+    if suffix:
+        base, extra = catalog_hash(kind[:-len(suffix)], root, **key_inputs), extension_file(root, suffix)
         if base is None or not extra.exists():
             return None
         return hashlib.sha256(f"{base}\n{file_hash(extra)}".encode()).hexdigest()
@@ -183,10 +196,10 @@ def _pool(root):
                         {i: r for r, i in enumerate(ids)})
 
 
-def _post2017(root):
-    """(store of post-2017 rows with ids "p17:<id>", their ISRC recording keys)."""
-    with np.load(post2017_file(root), allow_pickle=False) as d:
-        ids = [f"p17:{i}" for i in d["ids"]]
+def _post2017(root, suffix=POST2017):
+    """(store of an extension's rows with ids "<prefix>:<id>" (post-2017: "p17:<id>"), their ISRC recording keys)."""
+    with np.load(extension_file(root, suffix), allow_pickle=False) as d:
+        ids = [f"{EXTENSIONS[suffix][1]}:{i}" for i in d["ids"]]
         vectors = normalized_vectors(np.asarray(d["vectors"], dtype=np.float32)).astype("float32")
         keys = [recording_key({"isrc": str(i)}, f) for i, f in zip(d["isrc"], ids)]
         artists = [str(a) for a in d["artist"]]
@@ -231,12 +244,13 @@ def load_catalog(kind="full", *, data=None, expect_total=FULL_TOTAL, **key_input
     """kind: "full" (1.03M MPD), "sub" (mpd-sub.json subset, full order), "pool" (YTM clips),
     "full+pool" (full, then pool rows keyed by `pool_keys.video_keys` (the ytm_test keyer) whose key is not
     in full; added rows have occurrences 0), or either of those + "+post2017" (then post-2017 rows whose
-    ISRC key is new; occurrences 0). `key_inputs` (dataset, references, deezer_map, lookup) override
+    ISRC key is new; occurrences 0), then optionally "+p17test" (Q7 test-set songs, same rule). `key_inputs` (dataset, references, deezer_map, lookup) override
     the default key files. Keying reads YTM track metadata, incl. held-out songs."""
     root = data_path() if data is None else data
-    if kind in ("full" + POST2017, "full+pool" + POST2017):
-        store = load_catalog(kind[:-len(POST2017)], data=root, expect_total=expect_total, **key_inputs)
-        extra, keys = _post2017(root)
+    suffix = _extension_suffix(kind)
+    if suffix:
+        store = load_catalog(kind[:-len(suffix)], data=root, expect_total=expect_total, **key_inputs)
+        extra, keys = _post2017(root, suffix)
         return _append(store, extra, keys)
     if kind == "pool":
         return _pool(root)

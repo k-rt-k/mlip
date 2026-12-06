@@ -259,3 +259,29 @@ def test_load_occurrences_cache_happy_and_mismatch(data):
     assert load_occurrences_cache(ids, data=data).tolist() == [7, 0, 2, 0]
     with pytest.raises(ValueError):
         load_occurrences_cache(ids[:2], data=data)
+
+
+@pytest.fixture
+def p17test_file(data, post2017_file):
+    """2 test-set rows: t1 a new ISRC, t2 the same ISRC as post-2017 row p1 (already in the base)."""
+    d = data / "post2017" / "testset"
+    d.mkdir()
+    np.savez(d / "clap.npz", ids=["t1", "t2"], vectors=np.full((2, 12), 3, "float32"),
+             isrc=["USTST2200001", "USNEW1800001"], artist=["Ta", "Tb"])
+    return d / "clap.npz"
+
+
+def test_full_plus_post2017_plus_p17test_appends_new_recordings(data, p17test_file):
+    base = load_catalog("full+post2017", data=data, expect_total=4)
+    s = load_catalog("full+post2017+p17test", data=data, expect_total=4)
+    assert s.ids == base.ids + ["p17t:t1"]                          # t2's ISRC is already a post-2017 row
+    assert s.keys[-1] == "isrc:USTST2200001" and s.occurrences[-1] == 0 and s.artists[-1] == "Ta"
+
+
+def test_p17test_hash_chains_on_its_base(data, p17test_file):
+    import hashlib
+    base = catalog_hash("full+post2017", data)
+    assert catalog_hash("full+post2017+p17test", data) == hashlib.sha256(
+        f"{base}\n{file_hash(p17test_file)}".encode()).hexdigest()
+    p17test_file.unlink()
+    assert catalog_hash("full+post2017+p17test", data) is None
