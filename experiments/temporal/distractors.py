@@ -129,7 +129,10 @@ def _answer(res) -> str:
             f"reachable hidden songs goes from {fmt(o['reach_hit_pool'])} to {fmt(o['reach_hit_p17'])}; "
             f"{fmt(o['displaced'])} of full+pool hits are displaced. Distractors take {fmt(i['with_post2017_answer'])} "
             f"of top-50 slots for examples with a post-2017 answer vs {fmt(i['without'])} without. Post-2017 minus "
-            f"<=2009 among reachable (ISRC): {fmt(d['pool'])} without distractors, {fmt(d['pool+post2017'])} with them.")
+            f"<=2009 among reachable (ISRC): {fmt(d['pool'])} without distractors, {fmt(d['pool+post2017'])} with them."
+            + ("".join(f" {m}: distractors take {fmt(res[m]['intrusion']['with_post2017_answer'])} of top-50 slots "
+                       f"(post-2017 answer), reachable hits {fmt(res[m]['overall']['reach_hit_pool'])} -> "
+                       f"{fmt(res[m]['overall']['reach_hit_p17'])}." for m in ("clap_plus_seeds", "clap_plus_text") if m in res)))
 
 
 def _figures(res) -> dict:

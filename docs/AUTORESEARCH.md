@@ -175,7 +175,8 @@ stale rows are excluded; the page shows the dirty and stale counts and the test-
 `python -m experiments.temporal.run_all` writes `results/temporal/{name}.json|md`, `figures/` and
 `summary.md` (committed). Large intermediates (rank and harness caches, dev `modified_at`, intervention
 run ids, logs) go to `$MLIP_DATA/temporal/`, which MANIFEST skips. One invocation logs one ytm-test
-touch, plus the harness touches of the intervention runs unless `--reuse-runs` re-analyses them.
+touch, plus the harness touches of the ytm-test runs (intervention, distractors; 12 configs). With
+`--reuse-runs` it re-analyses logged runs and scores only configs missing from the log.
 
 ## Worktrees
 The harness lives in git worktrees under `~/code/mlip-wt/`. A new worktree has no `data/youtube_music`;

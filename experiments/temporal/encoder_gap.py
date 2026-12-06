@@ -261,13 +261,17 @@ def plus_answer(res) -> str:
         if m not in d:
             continue
         rate = lambda meth: ", ".join(f"{e} {fmt(hits(d[meth], 'isrc', e), 3)}" for e in IN_WINDOW)
+        rob = d[m].get("robustness", {}).get("verdict", {})
+        flex = (f"; flexible popularity control: {rob['flexible_direction']} (odds ratios "
+                f"{rob['flexible_or_range'][0]:.2f}-{rob['flexible_or_range'][1]:.2f})") if rob.get("flexible_or_range") else ""
         parts.append(f"{m} (mpd-dev, ISRC era) hit@50 {rate(m)} vs {base} {rate(base)}; 2014-17 vs <=2009 odds ratio "
-                     f"at equal popularity: {verdict_of(d[m]) or 'not fitted'}")
-    post = {m: [hn(hits(y[m], 'isrc', e)) for e in ('2018-20', '2021+')] for m in y if m in PLUS or m in METHODS}
+                     f"at equal popularity, linear: {verdict_of(d[m]) or 'not fitted'}{flex}")
+    post = {m: [hn(hits(y[m], 'isrc', e)) for e in ('2018-20', '2021+')] for m in y}
     return ("Improved CLAP (clap_plus: popularity rerank, text adapter): " + "; ".join(parts) + ". ytm-test "
-            "post-2017 hits on full+pool (2018-20, 2021+): " + "; ".join(f"{m} {', '.join(v)}" for m, v in post.items())
-            + ". The popularity rerank scores songs by MPD training occurrences, which are 0 for every song newer "
-            "than the catalog, so it ranks post-2017 songs down by construction.")
+            "post-2017 hits on full+pool (ISRC 2018-20, 2021+): " + "; ".join(f"{m} {', '.join(v)}" for m, v in post.items())
+            + ". The popularity rerank adds beta * log1p(MPD training occurrences), which is 0 for every added pool or "
+            "post-2017 song, so clap_plus ranks them below popular catalog songs (see intervention.md and "
+            "distractors.md for its full vs full+pool and distractor results).")
 
 
 def verdict_of(a) -> str:

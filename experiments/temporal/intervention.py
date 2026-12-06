@@ -90,6 +90,8 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
         res[m] = {"harness_overall": {k: {x: a[x] for x in ("recall@50", "hit_rate@5", "precision@5")}
                                       for k, a in agg.items()},
                   "songs": len(recs), "lost_by_pool": int(sum(r["hit_full"] and not r["hit_pool"] for r in recs)),
+                  "pool_slots": {"added": sum(k not in full_keys for v in preds["full+pool"].values() for k in v),
+                                 "total": sum(len(v) for v in preds["full+pool"].values())},
                   "overall": {"hit_full": both("hit_full", recs), "hit_full_pool": both("hit_pool", recs),
                               "reachable_full": boot_stat([float(r["in_full"]) for r in recs], [r["group"] for r in recs], binary=True),
                               "reachable_full_pool": boot_stat([float(r["in_full_pool"]) for r in recs], [r["group"] for r in recs], binary=True),
@@ -141,6 +143,14 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
               f"{1 - o['reachable_full_pool']['mean']:.0%} of hidden songs remain unreachable even with the pool. "
               "clap_text recovers nothing. These with-pool numbers are an upper bound: the pool holds only YTM "
               "eval songs (an answer-enriched catalog).")
+    if "clap_plus_seeds" in res:
+        cp = res["clap_plus_seeds"]
+        slots = lambda m: f"{res[m]['pool_slots']['added']} of {res[m]['pool_slots']['total']:,}"
+        answer += (f" Improved CLAP (clap_plus_seeds) finds more songs on full ({cp['overall']['hit_full']['hits']} vs "
+                   f"{o['hit_full']['hits']} hits), but pool songs fill {slots('clap_plus_seeds')} of its full+pool "
+                   f"top-50 slots (seed_centroid {slots('seed_centroid')}); post-2017 ISRC hits "
+                   f"{cp['isrc']['post2017']['hit_pool']['hits']}/{cp['isrc']['post2017']['hit_pool']['n']}. Its "
+                   "popularity rerank scores pool songs, which have no MPD training occurrences, below catalog songs.")
     e = {s: (sc[s]["hit_full"].get("<=2009"), sc[s]["post2017"]["hit_full"]) for s in SOURCES}
     topic = ("seed_centroid finds " + "; ".join(
         f"{s}: {n['hits']}/{n['n']} post-2017 hidden songs vs {old['hits']}/{old['n']} <=2009" for s, (old, n) in e.items())
