@@ -24,7 +24,7 @@
       <p class="intro-copy">Start with music you’d like to hear. Listen to the suggestions, keep the songs that fit, and refine your request as your playlist takes shape.</p>
       <form id="start-form" class="start-form">
         {% if preview %}
-        <input type="hidden" id="arm" value="retrieval">
+        <input type="hidden" id="arm" value="{{ preview_arm }}">
         {% elif setup == "manual" %}
         <label class="field-label" for="arm">Recommender for this test</label>
         <select id="arm" required>

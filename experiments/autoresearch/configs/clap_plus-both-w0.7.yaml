@@ -1,0 +1,11 @@
+# clap_plus (both): blend sweep, w * adapter text + (1 - w) * seed centroid, then popularity rerank
+name: clap_plus-both-w0.7
+method: experiments.autoresearch.methods.clap_plus:clap_plus
+split: mpd-dev
+mode: both
+catalog: full
+seed: 0
+k_out: 50
+seeds: {candidate_k: 5000, beta: 4.0}
+text: {checkpoint: autoresearch/checkpoints/adapter-9c18197c81d1, candidate_k: 20000, beta: 8.0}
+both: {w: 0.7, candidate_k: 20000, beta: 8.0}

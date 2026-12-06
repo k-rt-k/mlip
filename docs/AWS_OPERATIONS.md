@@ -269,7 +269,7 @@ the Babel results backup independently.
 ```bash
 cd /home/sanaokar/Projects/10718/mlip
 git status --short
-git archive HEAD .python-version pyproject.toml uv.lock deploy/aws evaluation_app baselines retrieval llm/src spotify/src youtube_music/src > /tmp/playlist-lab-update.tar
+git archive HEAD .python-version pyproject.toml uv.lock deploy/aws evaluation_app baselines retrieval llm/src spotify/src youtube_music/src autoresearch evaluation experiments/__init__.py experiments/autoresearch > /tmp/playlist-lab-update.tar
 instance_id=$(aws --profile mlip --region us-east-1 cloudformation describe-stack-resource --stack-name playlist-lab-migration --logical-resource-id TrialInstance --query StackResourceDetail.PhysicalResourceId --output text)
 host=$(aws --profile mlip --region us-east-1 ec2 describe-instances --instance-ids "$instance_id" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
 aws --profile mlip --region us-east-1 ec2-instance-connect send-ssh-public-key --instance-id "$instance_id" --instance-os-user ubuntu --ssh-public-key "file://$HOME/.ssh/playlist-lab-aws.pub" --query Success --output text
@@ -278,20 +278,28 @@ rm -f /tmp/playlist-lab-update.tar
 bash scripts/operations/connect.sh
 ```
 
-In the EC2 shell, record the printed backup path. `uv sync` can change the
-app environment; the rollback command restores the previous lockfile and
-syncs it again. The study database is outside this tree.
+In the EC2 shell, record the printed backup path. The app environment is
+root-owned (created by `bootstrap.sh`), so `uv` runs with `sudo`. `uv sync --frozen` makes the
+app environment match the lockfile exactly, which removes the bundle arms'
+scipy and scikit-learn; reinstall those pins after every sync (the retrieval
+service crash-loops without them). The unit files are reinstalled from the
+tree being deployed, so `--arm-data` (older trees: `--stack-data`) is present
+only with code that accepts it. The rollback command restores the previous
+lockfile and units and syncs again. The study database is outside this tree. On the first deploy that adds
+the bundle arms, `tar` reports "Cannot stat" for `autoresearch`, `evaluation`,
+and `experiments/...`; that is expected, since the old tree lacks them.
 
 ```bash
 cd /opt/playlist-lab/app
 backup_dir=$(sudo mktemp -d /opt/playlist-lab/source-backup.XXXXXXXX)
-sudo tar -cf "$backup_dir/source.tar" .python-version pyproject.toml uv.lock deploy/aws evaluation_app baselines retrieval llm/src spotify/src youtube_music/src
+sudo tar -cf "$backup_dir/source.tar" .python-version pyproject.toml uv.lock deploy/aws evaluation_app baselines retrieval llm/src spotify/src youtube_music/src autoresearch evaluation experiments/__init__.py experiments/autoresearch
 printf 'Rollback backup: %s\n' "$backup_dir/source.tar"
 tar -xf /tmp/playlist-lab-update.tar -C /opt/playlist-lab/app
 rm -f /tmp/playlist-lab-update.tar
-/usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
-/usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
-sudo install -m 0644 deploy/aws/playlist-lab-study.service /etc/systemd/system/
+sudo /usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
+sudo /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
+sudo /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
+for unit in playlist-lab-retrieval.service playlist-lab-app.service playlist-lab-preview.service playlist-lab-study.service; do sudo install -m 0644 "deploy/aws/$unit" /etc/systemd/system/; done
 sudo install -m 0644 deploy/aws/playlist-lab-preview.nginx /etc/nginx/conf.d/playlist-lab-preview.conf
 sudo systemctl daemon-reload
 sudo nginx -t && sudo systemctl reload nginx
@@ -307,9 +315,10 @@ fails, run this on EC2 with the `backup_dir` value printed above:
 ```bash
 cd /opt/playlist-lab/app
 sudo tar -xf "$backup_dir/source.tar" -C /opt/playlist-lab/app
-/usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
-/usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
-sudo install -m 0644 deploy/aws/playlist-lab-study.service /etc/systemd/system/
+sudo /usr/local/bin/uv sync --frozen --no-dev --python /usr/bin/python3.12
+sudo /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'waitress==3.0.2'
+sudo /usr/local/bin/uv pip install --python /opt/playlist-lab/app/.venv/bin/python 'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
+for unit in playlist-lab-retrieval.service playlist-lab-app.service playlist-lab-preview.service playlist-lab-study.service; do sudo install -m 0644 "deploy/aws/$unit" /etc/systemd/system/; done
 sudo install -m 0644 deploy/aws/playlist-lab-preview.nginx /etc/nginx/conf.d/playlist-lab-preview.conf
 sudo systemctl daemon-reload
 sudo nginx -t && sudo systemctl reload nginx
@@ -321,7 +330,116 @@ Neither path touches `/var/lib/playlist-lab/live.sqlite`. Do not run
 `deploy/aws/bootstrap.sh` for a routine update: it reinstalls dependencies
 and also restarts the private acceptance service.
 
-## 8. End the study and remove AWS charges
+## 8. Bundle recommender arms (`clap_plus`, `stack`)
+
+The retrieval service serves one bundle arm from a checksummed directory
+(`evaluation_app/stack_service.py`) at `/recommend_<arm>`; `/health` reports
+`"arm"`, `"<arm>": true` once warmed up, and `<arm>_branches` counts. The
+committed units serve **`clap_plus`** (improved CLAP: seed centroid, text
+adapter, or their blend, each with a popularity rerank; no co-occurrence) for
+the second pilot, design treatment `clap_plus` against controls `llm` and
+`playlist_search`, paired (as the first pilot). The `stack` arm (MPD
+co-occurrence, title matching, CLAP fallbacks) uses the same mechanism with a
+`stack` bundle. Do this between participant sessions; first export results
+with section 4.
+
+1. On the DGX, check out the committed revision whose
+   `evaluation_app/stack_service.py` `CLAP_PLUS_CONFIG` names the chosen
+   `clap_plus-both-w*.yaml`, then export the bundle (no train-matrix npz:
+   occurrences, adapter checkpoint, train-matrix stamp, `clap_plus.json`,
+   `SHA256SUMS`) next to the staged serving bundle, and check parity:
+   `.venv/bin/python -m evaluation_app.stack_service export --arm clap_plus --out <bundle>/clap_plus`
+   `uv run --group gpu python -m evaluation_app.stack_parity --bundle <bundle>/clap_plus --n 200`
+   (exit 0: every top-50 list matches the harness in all three modes).
+2. Commit, then upload the source as in section 7 (it keeps a rollback
+   backup) and, right after its `scp` while the pushed key is valid, the bundle:
+   `rsync -rt --partial-dir=.rsync-partial -e "ssh -o IdentitiesOnly=yes -i $HOME/.ssh/playlist-lab-aws" <bundle>/clap_plus/ "ubuntu@$host:/opt/playlist-lab/artifacts/clap_plus/"`.
+   (`deploy/aws/upload-trial.sh <bundle> ubuntu@HOST KEY` also rsyncs
+   `<bundle>/clap_plus/` and any `<bundle>/stack/`, but overwrites the source
+   without a backup.)
+3. On EC2, `bootstrap.sh` requires and verifies the bundle named by the
+   retrieval unit's `--arm-data` and installs the pinned scipy and
+   scikit-learn. For a routine update, run the section 7 update commands
+   unchanged; the bundle must be in place first because the retrieval unit
+   always loads it. Check it with
+   `(cd /opt/playlist-lab/artifacts/clap_plus && sha256sum --check SHA256SUMS)`
+   and `sudo chmod -R a+rX /opt/playlist-lab/artifacts/clap_plus`.
+4. Check `curl -fsS http://127.0.0.1:8061/health`: `"arm": "clap_plus"` and
+   `"clap_plus": true` appear after the background warm-up. Participant
+   sessions are refused until then. A warm-up failure other than a
+   still-starting encoder (bad checkpoint, encoder CLAP revision differing from
+   `clap_plus.json`) exits the service so systemd restarts it; the journal
+   names the exception type. After a private round per input mode,
+   `clap_plus_branches` shows `text`, `seeds` and `both`; `popular` counts
+   requests with no usable signal (seeds outside the catalog and no text).
+5. Design: the app, study and preview units set
+   `MLIP_STUDY_TREATMENT=clap_plus` and `MLIP_STUDY_CONTROLS=llm,playlist_search`
+   (preview: the treatment only). Values in `/etc/playlist-lab/app.env`
+   override them (no secrets there): check it with
+   `sudo grep MLIP_STUDY_ /etc/playlist-lab/app.env` and remove or update
+   older `stack`/`retrieval` lines. The YouTube Music control still skips
+   text-plus-playlist rounds. Sessions of earlier designs in the live sqlite
+   stay analysable: `evaluation_app.results` reports each design separately
+   (`by_design`, schema_version 3), e.g. `clap_plus vs llm` apart from
+   `retrieval vs llm`.
+6. Single-screen per-turn A/B (optional): set `MLIP_STUDY_SETUP=single` in
+   `app.env`. Participants see one suggestion list; every round's recommender
+   is drawn independently. Weights default to equal over the treatment and
+   controls; tune with
+   `MLIP_STUDY_ARM_WEIGHTS=clap_plus=0.5,llm=0.25,playlist_search=0.25` (any
+   arms, positive finite weights; when set they define the treatment and
+   controls and override `MLIP_STUDY_TREATMENT`/`MLIP_STUDY_CONTROLS`). Each
+   session keeps the weights it started with, so weights can be changed
+   mid-study (edit `app.env`, restart `playlist-lab-study.service`): only new
+   sessions use them. Each round stores its arm and weights, and results report
+   each weighting as its own `(per-turn, ...)` design. Results count every drawn
+   round against the drawn arm (empty or not-applicable draws count as zero
+   keeps) and compare arms within request mode. Paired and single sessions in
+   one sqlite are never pooled. Unset `MLIP_STUDY_SETUP` to return to the
+   paired page.
+
+To serve `stack` instead, export with `--arm stack --out <bundle>/stack`, point
+the retrieval unit's `MLIP_DATA` and `--arm-data` at
+`/opt/playlist-lab/artifacts/stack`, and set the design env (e.g. treatment
+`stack`, controls `retrieval`).
+
+Rollback: run the section 7 rollback with its printed `backup_dir`; it restores
+the previous source and units. To stop the new arm without restoring code,
+remove `--arm-data` and the `MLIP_DATA` line from
+`/etc/systemd/system/playlist-lab-retrieval.service`, set
+`MLIP_STUDY_TREATMENT=retrieval` and `MLIP_STUDY_CONTROLS=llm,playlist_search`
+in `app.env` (preview unit: edit it), `daemon-reload`, and restart the
+retrieval, study and app services. A later section 7 update reinstalls the
+units from the tree, so commit the same unit change or roll the code back with
+section 7.
+
+Pre-deploy gates (all must pass before participants see the arm):
+
+1. Export succeeds, `sha256sum --check SHA256SUMS` passes in the bundle and
+   `stack_parity` exits 0 on it.
+2. Full test suite passes on the committed revision.
+3. Local retrieval service with `--arm-data <bundle>/<arm>` reports
+   `"<arm>": true` and `/recommend_<arm>` returns tracks for a prompt, seeds,
+   and a prompt plus seeds.
+4. On the instance, memory and latency fit the 16 GB host (table below).
+5. One private round per arm completes end to end and the public page loads.
+
+Gate 4 numbers for `stack`, DGX Spark (aarch64), taskset 4 CPUs,
+OPENBLAS_NUM_THREADS=1, OMP_NUM_THREADS=4 — re-measure for `clap_plus` (no
+train matrix or co-occurrence caches, so expected lower memory) on m7i after
+deploy:
+
+| Measure | Value |
+| --- | --- |
+| Retrieval-service RSS with stack | 5.5 GB |
+| Encoder-service RSS | 1.2 GB |
+| Total RSS | ~6.7 GB (+ app) |
+| Stack ready after start | 28 s |
+| `/recommend_stack` latency (30 mixed requests) | p50 0.41 s, p95 0.51 s, max 0.53 s |
+| `/recommend` latency | p50 0.077 s, p95 0.087 s |
+| Full study panel incl. YouTube Music resolution | 1.1-2.7 s |
+
+## 9. End the study and remove AWS charges
 
 Use section 4 to export and verify JSON **and** SQLite, analyze screening
 counts, and place a second checked copy in private storage. Then stop the

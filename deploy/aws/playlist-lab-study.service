@@ -9,6 +9,9 @@ WorkingDirectory=/opt/playlist-lab/app
 Environment=MLIP_STUDY_DB=/var/lib/playlist-lab/live.sqlite
 Environment=MLIP_YTM_AUTH_FILE=/etc/playlist-lab/browser.json
 Environment=MLIP_SECURE_COOKIE=1
+# Study design; app.env may override. Rollback: treatment=retrieval, controls=llm,playlist_search.
+Environment=MLIP_STUDY_TREATMENT=clap_plus
+Environment=MLIP_STUDY_CONTROLS=llm,playlist_search
 EnvironmentFile=/etc/playlist-lab/app.env
 UMask=0077
 TimeoutStartSec=180
