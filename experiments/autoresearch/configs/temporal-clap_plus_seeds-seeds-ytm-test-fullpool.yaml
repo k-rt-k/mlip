@@ -1,0 +1,11 @@
+# Temporal study: improved CLAP clap_plus_seeds (seeds mode, committed clap_plus-seeds config) on held-out ytm-test with catalog full+pool (needs --test; logged test touch)
+name: temporal-clap_plus_seeds-seeds-ytm-test-fullpool
+method: experiments.autoresearch.methods.clap_plus:clap_plus
+split: ytm-test
+mode: seeds
+catalog: full+pool
+seed: 0
+k_out: 50
+seeds: {candidate_k: 5000, beta: 4.0}
+text: {checkpoint: autoresearch/checkpoints/adapter-9c18197c81d1, candidate_k: 20000, beta: 8.0}
+both: {w: 0.3, candidate_k: 20000, beta: 8.0}

@@ -19,40 +19,24 @@ import json
 
 import numpy as np
 
-from autoresearch.gpu_lock import gpu_slot
-from autoresearch.paths import data_path
-from autoresearch.provenance import load_config
 from evaluation.era_lookup import load_eras
-from evaluation.run import run_config
 from evaluation.scoring import group_of
 from experiments.temporal import intervention
-from experiments.temporal.common import (ERA_ORDER, METHODS, POST_2017, REPO, SOURCES, bar_figure, boot_diff, boot_stat,
-                                         by_era, era_table, fmt, grouped_bars, hidden_records, load_split, md_table, temporal_dir,
-                                         write_json, write_md)
+from experiments.temporal.common import (CONFIGS, ERA_ORDER, POST_2017, RUN_METHODS, SOURCES, bar_figure, boot_diff,
+                                         boot_stat, by_era, ensure_runs, era_table, fmt, grouped_bars, hidden_records,
+                                         load_split, md_table, run_log, write_json, write_md)
 
 KIND = "full+pool+post2017"
-CONFIGS = REPO / "experiments" / "autoresearch" / "configs"
 RUNS = "distractor_runs.json"
 
 
 def config_path(method):
-    return CONFIGS / f"temporal-{method}-{METHODS[method]}-ytm-test-fullpoolp17.yaml"
+    return CONFIGS / f"temporal-{method}-{RUN_METHODS[method]}-ytm-test-fullpoolp17.yaml"
 
 
-def score_runs(allow_dirty=False) -> dict:
-    out, log = {}, {}
-    for m in METHODS:
-        cfg = load_config(config_path(m))
-        with gpu_slot("infer", label=cfg["name"]):
-            run = run_config(cfg, allow_dirty=allow_dirty, test=True, repo=REPO)
-        out[m], log[cfg["name"]] = run.path, run.run_id
-    temporal_dir(RUNS).write_text(json.dumps(log, indent=1, sort_keys=True))
-    return out
-
-
-def saved_runs() -> dict:
-    log = json.loads(temporal_dir(RUNS).read_text())
-    return {m: data_path("autoresearch", "runs") / log[load_config(config_path(m))["name"]] for m in METHODS}
+def runs(reuse=True, allow_dirty=False) -> dict:
+    """{method: run dir} on full+pool+post2017; see `common.ensure_runs`."""
+    return ensure_runs(RUNS, {m: config_path(m) for m in RUN_METHODS}, reuse=reuse, allow_dirty=allow_dirty)
 
 
 def composition(full_keys, extra_keys, eras) -> dict:
@@ -107,22 +91,22 @@ def _stats(recs, s) -> dict:
 
 
 def run(sh, allow_dirty=False, reuse=False) -> dict:
-    p17_runs = saved_runs() if reuse else score_runs(allow_dirty)
-    pool_runs = intervention.saved_runs()
+    p17_runs = runs(reuse=reuse, allow_dirty=allow_dirty)
+    pool_runs = intervention.runs(reuse=True)
     pool_keys, all_keys = set(sh.store("full+pool").keys), sh.store(KIND).keys
     extra_keys = set(all_keys) - pool_keys
     full_keys = sh.store("full").keys
     eras = load_eras(include_post2017=True)
-    res = {"run_ids": json.loads(temporal_dir(RUNS).read_text()), "distractors": len(extra_keys),
+    res = {"run_ids": run_log(RUNS), "distractors": len(extra_keys),
            "composition": composition(full_keys, extra_keys, eras)}
     organic = hidden_records(load_split("ytm-test", "seeds"), sh.maps, sh.store("full+post2017").keys)
     for r in organic:
         r["present"] = float(r["in_catalog"])
     res["organic_coverage"] = {s: by_era(organic, "present", s, binary=True) for s in SOURCES}
-    for m in METHODS:
+    for m in RUN_METHODS:
         pp = json.loads((pool_runs[m]["full+pool"] / "predictions.json").read_text())
         p17 = json.loads((p17_runs[m] / "predictions.json").read_text())
-        examples = load_split("ytm-test", METHODS[m])
+        examples = load_split("ytm-test", RUN_METHODS[m])
         recs = song_outcomes(examples, pp, p17, sh.maps, pool_keys)
         both = lambda f: boot_stat([r[f] for r in recs if r[f] is not None],
                                    [r["group"] for r in recs if r[f] is not None], binary=True)
@@ -157,14 +141,14 @@ def _figures(res) -> dict:
                  counts=True)
     figs = {"distractors_composition": f"Catalog rows by ISRC era: the MPD catalog and the {res['distractors']:,} "
                                        "post-2017 LAION-DISCO songs added as non-answer distractors."}
-    for m in METHODS:
+    for m in RUN_METHODS:
         for s in SOURCES:
             f = f"distractors_{m}_{s}"
             bar_figure(f, {"full+pool": res[m][s]["hit_among_reachable_pool"],
                            "full+pool+post2017": res[m][s]["hit_among_reachable_p17"]},
                        f"{m}: hit@50 among reachable hidden songs, with and without post-2017 distractors ({s} era)",
                        "hit@50 (per reachable song)")
-            figs[f] = (f"{m} ({METHODS[m]} mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with "
+            figs[f] = (f"{m} ({RUN_METHODS[m]} mode) on ytm-test: hit@50 among reachable hidden songs on full+pool vs with "
                        f"{res['distractors']:,} post-2017 non-answer songs added, by {s} era, 95% group-bootstrap or exact CIs.")
     return figs
 
@@ -182,9 +166,9 @@ def _markdown(res) -> str:
     md += ["## Organic coverage: ytm-test hidden songs present in full+post2017 (no pool)", ""]
     for s in SOURCES:
         md += [f"### {s} era", "", era_table({"present": res["organic_coverage"][s]}, ""), ""]
-    for m in METHODS:
+    for m in RUN_METHODS:
         r = res[m]
-        md += [f"## {m} ({METHODS[m]} mode)", "",
+        md += [f"## {m} ({RUN_METHODS[m]} mode)", "",
                md_table(["quantity", "value"],
                         [["hit@50 among reachable, full+pool", fmt(r["overall"]["reach_hit_pool"])],
                          ["hit@50 among reachable, full+pool+post2017", fmt(r["overall"]["reach_hit_p17"])],

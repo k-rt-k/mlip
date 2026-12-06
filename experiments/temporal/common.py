@@ -25,6 +25,9 @@ IN_WINDOW = ("<=2009", "2010-13", "2014-17")      # eras inside the MPD catalog 
 POST_2017 = ("2018-20", "2021+")
 SOURCES = {"isrc": "era_isrc", "deezer": "era_deezer"}   # both era sources are always reported
 METHODS = {"seed_centroid": "seeds", "clap_text": "prompt"}  # method -> input mode
+# improved CLAP (clap_plus: popularity rerank, text adapter), scored by the harness (top-50 membership only)
+PLUS = {"clap_plus_seeds": "seeds", "clap_plus_text": "prompt"}
+RUN_METHODS = {**METHODS, **PLUS}   # methods with saved ytm-test harness runs (intervention, distractors)
 
 
 def temporal_dir(*parts) -> Path:
@@ -437,11 +440,45 @@ def _harness(sh, name, spec, mode, extra):
     return per_ex, preds
 
 
-KNN_CONFIG = REPO / "experiments" / "autoresearch" / "configs" / "cooc-knn-seeds-a0.3-g0.5.yaml"
+CONFIGS = REPO / "experiments" / "autoresearch" / "configs"
+KNN_CONFIG = CONFIGS / "cooc-knn-seeds-a0.3-g0.5.yaml"
+HARNESS_CONFIGS = {"item_knn": KNN_CONFIG,                       # committed configs of harness-scored methods
+                   "clap_plus_seeds": CONFIGS / "clap_plus-seeds.yaml",
+                   "clap_plus_text": CONFIGS / "clap_plus-prompt.yaml"}
+_RUN_KEYS = {"name", "method", "split", "mode", "catalog", "seed", "k_out"}
+
+
+def harness_spec(name: str) -> tuple[str, str, dict]:
+    """(method spec, mode, extra cfg) of the committed config of harness-scored method `name`."""
+    from autoresearch.provenance import load_config
+    cfg = load_config(HARNESS_CONFIGS[name])
+    return cfg["method"], cfg["mode"], {k: v for k, v in cfg.items() if k not in _RUN_KEYS}
 
 
 def knn_spec() -> tuple[str, str, dict]:
     """(method spec, mode, extra cfg) of the committed item_knn config (alpha .3, gamma .5)."""
+    return harness_spec("item_knn")
+
+
+def run_log(name: str) -> dict:
+    """{config name: run id} saved by earlier ytm-test harness runs ({} if none)."""
+    p = temporal_dir(name)
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def ensure_runs(log_name: str, configs: dict, *, reuse: bool, allow_dirty=False) -> dict:
+    """{key: run dir} for {key: config path}. reuse: saved runs only, and score (logged ytm-test touch) just the
+    configs missing from the log; otherwise score every config again. The log keeps earlier entries."""
+    from autoresearch.gpu_lock import gpu_slot
+    from autoresearch.paths import data_path
     from autoresearch.provenance import load_config
-    cfg = load_config(KNN_CONFIG)
-    return cfg["method"], cfg["mode"], {k: cfg[k] for k in ("alpha", "gamma")}
+    from evaluation.run import run_config
+    log, out = run_log(log_name), {}
+    for key, path in configs.items():
+        cfg = load_config(path)
+        if not (reuse and cfg["name"] in log):
+            with gpu_slot("infer", label=cfg["name"]):
+                log[cfg["name"]] = run_config(cfg, allow_dirty=allow_dirty, test=True, repo=REPO).run_id
+            temporal_dir(log_name).write_text(json.dumps(log, indent=1, sort_keys=True))
+        out[key] = data_path("autoresearch", "runs") / log[cfg["name"]]
+    return out
