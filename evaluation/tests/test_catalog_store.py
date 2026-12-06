@@ -285,3 +285,9 @@ def test_p17test_hash_chains_on_its_base(data, p17test_file):
         f"{base}\n{file_hash(p17test_file)}".encode()).hexdigest()
     p17test_file.unlink()
     assert catalog_hash("full+post2017+p17test", data) is None
+
+
+def test_appended_row_prefixes_cover_every_extension():
+    from evaluation.catalog_store import EXTENSIONS
+    from evaluation.train_matrix import APPENDED_ROW_PREFIXES
+    assert {p + ":" for _, p in EXTENSIONS.values()} | {"yt:"} == set(APPENDED_ROW_PREFIXES)

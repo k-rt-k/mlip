@@ -16,6 +16,8 @@ from autoresearch.paths import data_path
 from autoresearch.provenance import file_hash
 from evaluation.mpd_playlists import iter_train_playlists, load_exclude_pids
 
+APPENDED_ROW_PREFIXES = ("yt:", "p17:", "p17t:")   # ids of rows catalog_store appends after the MPD rows
+
 
 STAMP_KEYS = ("archive_sha256", "exclude_pids_sha256", "ids_sha256")
 _PRELOADED: dict[str, tuple["TrainMatrix", dict]] = {}   # ids sha -> (matrix, stamp), set by preload_train_cache
@@ -135,8 +137,8 @@ def check_train_stamp(ck: dict, store, path: str) -> None:
     """Refuse unless store.ids STARTS WITH the checkpoint's id list (full+pool appends pool rows to full)
     and the current cache stamp of that prefix matches (same exclude list and archive)."""
     n = ck.get("n_ids")
-    if n is None:   # legacy checkpoints (no n_ids): the prefix before any `yt:` pool row
-        n = next((r for r, i in enumerate(store.ids) if i.startswith("yt:")), len(store.ids))
+    if n is None:   # legacy checkpoints (no n_ids): the prefix before any appended row (pool `yt:`, extension `p17*:`)
+        n = next((r for r, i in enumerate(store.ids) if i.startswith(APPENDED_ROW_PREFIXES)), len(store.ids))
     ids = list(store.ids[:n])
     try:
         cur = cache_stamp(ids) if len(ids) == n and _ids_sha(ids) == ck["ids_sha256"] else None
