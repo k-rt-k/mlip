@@ -73,8 +73,8 @@ def side(era: str) -> str | None:
 
 
 def seed_era(seed_keys, eras) -> str | None:
-    """Modal side (post-2017 / pre-2018) of the seeds' ISRC eras; ties -> None."""
-    c = collections.Counter(side(eras[k]["era_isrc"]) for k in seed_keys if k in eras)
+    """Modal side (post-2017 / pre-2018) of the seeds' ISRC eras; ties -> None. `eras` must cover the seed keys."""
+    c = collections.Counter(side(eras[k]["era_isrc"]) for k in seed_keys)
     c.pop(None, None)
     top = c.most_common()
     return top[0][0] if top and (len(top) == 1 or top[0][1] > top[1][1]) else None
@@ -121,7 +121,7 @@ def run(sh) -> dict:
     store = sh.store(KIND)
     examples = with_seed_rows(load_examples(d / "examples.jsonl"), store)
     hidden = {k for e in examples for k in e.hidden_keys}
-    eras = era_labels(hidden, d / "eras.parquet")
+    eras = era_labels(hidden | {k for e in examples for k in e.seed_keys}, d / "eras.parquet")   # seeds: seed_era
     mpd_keys = set(sh.store("full").keys)
     res = {"selection": json.loads((d / "selection.json").read_text()), "playlists": len(examples),
            "hidden_songs": len(hidden), "methods": {}}

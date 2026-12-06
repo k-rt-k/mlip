@@ -46,7 +46,9 @@ def test_q7_helpers(tmp_path):
     eras = era_labels(["isrc:US1201000001", "isrc:US1202100001"], tmp_path / "e.parquet")
     assert eras["isrc:US1202100001"] == {"era_isrc": "2021+", "era_deezer": "2021+"}
     assert eras["isrc:US1201000001"] == {"era_isrc": "2010-13", "era_deezer": "unknown"}
+    eras |= {k: {"era_isrc": "2021+", "era_deezer": "unknown"} for k in ("isrc:B", "isrc:X")}   # seeds
     recs = records([f], {f.example_id: ["isrc:US1202100001"]}, eras, mpd_keys=set())
+    assert {r["seed_era"] for r in recs} == {"post-2017"}
     assert [(r["key"], r["hit50"]) for r in recs] == [("isrc:US1201000001", 0.0), ("isrc:US1202100001", 1.0)]
     a = analyse(recs)
     assert a["isrc"]["post_minus_pre_not_in_mpd"]["diff"] == 1.0 and a["n_not_in_mpd"] == 2
@@ -58,3 +60,6 @@ def test_seed_era_is_modal_side_with_ties_unlabelled():
             "d": {"era_isrc": "unknown"}}
     assert seed_era(["a", "b", "c", "d"], eras) == "post-2017"
     assert seed_era(["a", "c"], eras) is None and seed_era(["d"], eras) is None
+    import pytest
+    with pytest.raises(KeyError):                                   # unlabelled seeds must not be skipped silently
+        seed_era(["a", "zz"], eras)
