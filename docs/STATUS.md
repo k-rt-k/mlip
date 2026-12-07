@@ -6,6 +6,18 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-12-07 — Ignored suggestions listed last, deployed mid second pilot (Kartik)
+
+- **Deployed 2026-12-07 16:22 UTC** (branch `feat/demote-ignored`, `evaluation_app/*.py` only): songs
+  offered earlier in a session and neither kept nor rejected now go behind every unseen candidate, for
+  every arm (ranking services via `retrieval_service.catalog_tracks`, then the backend after YouTube
+  resolution); rejected and playlist songs are still never offered again. Live check: all three arms
+  returned 5 songs with no repeat of rejected or ignored songs, about 0.2-0.5 s slower.
+- **Analysis:** rounds started before the deploy time (last one 06:11 UTC) used the old ordering; split
+  or note it in the second-pilot analysis. First-round suggestions are unchanged. Pre-deploy database
+  backup: `data/evaluation_app/live-exports/predeploy-demote-20261207T162110Z/` (gitignored);
+  rollback source on EC2: `/opt/playlist-lab/source-backup.TQBO3Tz3/source.tar`.
+
 ## 2026-12-01 — Improved-CLAP `clap_plus` arm for the second pilot (Kartik)
 
 - **Ready on branch `feat/clap-plus`** (from `feat/single-ab`, not deployed):
