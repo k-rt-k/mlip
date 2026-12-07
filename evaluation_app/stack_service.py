@@ -15,7 +15,7 @@ import os
 import shutil
 import threading
 from collections import Counter
-from contextlib import closing, redirect_stdout
+from contextlib import redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -32,7 +32,7 @@ from evaluation.catalog_store import load_occurrences_cache, store_from_parts
 from evaluation.examples import Example
 from evaluation.run_context import RunContext
 from evaluation.train_matrix import STAMP_KEYS, _ids_sha, preload_train_cache
-from evaluation_app.retrieval_service import readonly
+from evaluation_app.retrieval_service import catalog_tracks
 from experiments.autoresearch.methods import adapter
 from experiments.autoresearch.methods.clap_plus import clap_plus
 from experiments.autoresearch.methods.stack import stack
@@ -313,28 +313,14 @@ class BundleRecommender:
                          frozenset(), {"n_seeds": n}))
         self.ready = True
 
-    def recommend(self, prompt, seeds, exclusions, output_k=15) -> list[dict]:
-        """Up to `output_k` tracks shaped like `Catalog.shortlist`, never a seed or excluded key."""
+    def recommend(self, prompt, seeds, exclusions, output_k=15, ignored=()) -> list[dict]:
+        """Up to `output_k` tracks shaped like `Catalog.shortlist`, never a seed or excluded key; `ignored` keys
+        are listed after every other candidate."""
         ex = build_example(self.catalog, prompt, seeds)
         ids = [self.store.ids[r] for r in self.run(ex)]
         if not ids:
             return []
-        with closing(readonly(self.catalog.lookup)) as db:
-            marks = ",".join("?" for _ in ids)
-            meta = {row["id"]: row for row in db.execute(
-                f"SELECT id, title, artist, duration, isrc FROM tracks WHERE id IN ({marks})", ids)}
-        excluded, tracks = set(exclusions) | set(ex.seed_keys), []
-        for song_id in ids:
-            row = meta[song_id]
-            key = "isrc:" + row["isrc"] if row["isrc"] else "mpd:" + song_id
-            if key in excluded or not row["title"] or not row["artist"]:
-                continue
-            tracks.append({"title": row["title"], "artist": row["artist"], "duration_seconds": row["duration"],
-                           "recording_key": key})
-            excluded.add(key)
-            if len(tracks) == output_k:
-                break
-        return tracks
+        return catalog_tracks(self.catalog.lookup, ids, set(exclusions) | set(ex.seed_keys), output_k, ignored)
 
 
 def main():

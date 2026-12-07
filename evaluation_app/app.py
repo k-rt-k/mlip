@@ -267,20 +267,21 @@ def create_app(db_path=None, *, setup="paired", rehearsal=False, backends=None,
             return error("Enter a request of up to 1,000 characters.")
         prompt = prompt.strip()
         round_id, seeds, exclusions, drawn = study.start_round(row["id"], bool(prompt))
+        ignored = study.ignored(row["id"]) - exclusions
         seeds = backends.annotate(seeds)
         known = [track.get("seed_eligible") for track in seeds]
         eligible = sum(value is True for value in known) if all(value is not None for value in known) else None
         if drawn:
             # Single screen: only the drawn arm (position 0, analysed). If it shows nothing, a fallback
             # arm fills the screen at position 1, which the analysis counts separately.
-            panels = [timed_recommend(backends, drawn, prompt, seeds, exclusions)]
+            panels = [timed_recommend(backends, drawn, prompt, seeds, exclusions, ignored)]
             if panels[0]["status"] != "ok" or not panels[0]["tracks"]:
                 session_arms = json.loads(row["arms"])
                 fallback = session_arms[0] if drawn != session_arms[0] else session_arms[1]
-                panels.append(timed_recommend(backends, fallback, prompt, seeds, exclusions))
+                panels.append(timed_recommend(backends, fallback, prompt, seeds, exclusions, ignored))
         else:
             with ThreadPoolExecutor(max_workers=2) as executor:
-                pending = [executor.submit(timed_recommend, backends, arm, prompt, seeds, exclusions)
+                pending = [executor.submit(timed_recommend, backends, arm, prompt, seeds, exclusions, ignored)
                            for arm in json.loads(row["arms"])]
                 panels = [future.result() for future in pending]
         study.finalize_round(round_id, eligible, panels)

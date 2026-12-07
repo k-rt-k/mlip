@@ -130,10 +130,10 @@ def test_single_app_shows_one_panel_per_round(tmp_path):
 
 
 class FailingStack(RehearsalBackends):
-    def recommend(self, arm, prompt, seeds, exclusions):
+    def recommend(self, arm, prompt, seeds, exclusions, ignored=frozenset()):
         if arm == "stack":
             raise RuntimeError("down")
-        return super().recommend(arm, prompt, seeds, exclusions)
+        return super().recommend(arm, prompt, seeds, exclusions, ignored)
 
 
 def test_failed_drawn_arm_falls_back_and_is_recorded(tmp_path):
@@ -204,3 +204,44 @@ def test_single_empty_message_is_neutral():
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "static" / "app.js").read_text()
     assert "single ? messages.ok : messages[panel.status]" in js
+
+
+# --- earlier offers: rejected songs never return, ignored songs come last ---------------------
+
+def test_ignored_offers_listed_after_fresh_and_rejected_never_return(tmp_path):
+    class SameOrder(RehearsalBackends):        # every arm ranks the fixtures in one order
+        def recommend(self, arm, prompt, seeds, exclusions, ignored=frozenset()):
+            return super().recommend("retrieval", prompt, seeds, exclusions, ignored)
+
+    client = create_app(tmp_path / "a.sqlite", setup="single", backends=SameOrder()).test_client()
+    assert client.post("/api/session", json={"consent": True}).status_code == 200
+    rounds = []
+
+    def suggest():
+        r = client.post("/api/recommend", json={"prompt": "jazz"}).get_json()["round"]
+        rounds.append(r)
+        return [t["video_id"] for t in r["panels"][0]["offers"]]
+
+    first = suggest()
+    assert len(first) == 5
+    assert client.post("/api/action", json={"round_id": rounds[0]["id"], "position": 0, "video_id": first[0],
+                                            "action": "reject"}).status_code == 200
+    second = suggest()                          # 10 fixtures: 4 ignored, 1 rejected, 5 never shown
+    assert len(second) == 5 and not set(first) & set(second)
+    third = suggest()                           # nothing fresh is left: ignored ones return, rejected never
+    assert first[0] not in third and len(third) == 5
+    assert third == [v for v in [*first[1:], *second] if v in third][:5]   # the arm's own order among them
+
+
+def test_study_ignored_is_undecided_offers_of_the_session(tmp_path):
+    study = Study(tmp_path / "s.sqlite", treatment="stack", controls=("retrieval",), rng=Random(1))
+    session, other = study.create(False, "single"), study.create(False, "single")
+    for sid in (session, other):
+        round_id, _, _, arm = study.start_round(sid, True)
+        tracks = [{"video_id": f"vid{sid[:4]}{i:04d}"[:11], "title": "t", "artists": ["a"],
+                   "recording_key": f"isrc:{sid[:4]}{i}"} for i in range(3)]
+        study.finalize_round(round_id, None, [{"arm": arm, "tracks": tracks, "status": "ok", "elapsed_ms": 1}])
+    assert study.ignored(session) == {(f"vid{session[:4]}{i:04d}"[:11], f"isrc:{session[:4]}{i}") for i in range(3)}
+    vid = f"vid{session[:4]}0000"[:11]
+    study.action(session, 1, 0, vid, "reject")
+    assert (vid, f"isrc:{session[:4]}0") not in study.ignored(session)

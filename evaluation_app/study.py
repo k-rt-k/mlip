@@ -251,6 +251,16 @@ class Study:
             ).lastrowid
         return round_id, seeds, exclusions, arm
 
+    def ignored(self, session_id):
+        """(video_id, recording) offered in this session with no decision yet; arms list them after unseen songs."""
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT DISTINCT offers.video_id, offers.recording FROM offers
+                   JOIN rounds ON rounds.id = offers.round_id
+                   WHERE rounds.session_id = ? AND offers.decision IS NULL""", (session_id,),
+            ).fetchall()
+        return {(row["video_id"], row["recording"]) for row in rows}
+
     def finalize_round(self, round_id, eligible_seeds, panels):
         known_recordings = {track["video_id"]: recording(track) for panel in panels for track in panel["tracks"]
                             if not recording(track).startswith("yt:")}

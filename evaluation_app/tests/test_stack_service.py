@@ -452,3 +452,10 @@ def test_parity_harness_matches_serving_for_clap_plus(cp, cp_bundle, monkeypatch
     for mode in P.MODES:
         serving = {e.example_id: cp.run(mask_inputs(e, mode)) for e in examples}
         assert {i: list(r) for i, r in harness[mode].items()} == serving
+
+
+def test_recommend_lists_ignored_keys_last(rec):
+    first = rec.recommend("rock party", [], [])
+    keys = [t["recording_key"] for t in first]
+    again = [t["recording_key"] for t in rec.recommend("rock party", [], [], ignored=keys[:2])]
+    assert again[:len(keys) - 2] == keys[2:]       # unseen keys keep their order ahead of the ignored two

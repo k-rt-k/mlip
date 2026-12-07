@@ -73,6 +73,28 @@ def match_track(db, title, artists, duration):
     return next(iter(matches.items()), None)
 
 
+def catalog_tracks(lookup, ids, excluded, output_k, ignored=()):
+    """Up to `output_k` tracks for ranked catalog `ids`: one per recording key, none in `excluded` or without
+    title/artist; keys in `ignored` (offered earlier with no decision) move behind all others, order kept."""
+    with closing(readonly(lookup)) as db:
+        marks = ",".join("?" for _ in ids)
+        meta = {row["id"]: row for row in db.execute(
+            f"SELECT id, title, artist, duration, isrc FROM tracks WHERE id IN ({marks})", ids)}
+    ignored, excluded = set(ignored), set(excluded)
+    fresh, later = [], []
+    for song_id in ids:
+        row = meta[song_id]
+        key = "isrc:" + row["isrc"] if row["isrc"] else "mpd:" + song_id
+        if key in excluded or not row["title"] or not row["artist"]:
+            continue
+        excluded.add(key)
+        (later if key in ignored else fresh).append(
+            {"title": row["title"], "artist": row["artist"], "duration_seconds": row["duration"], "recording_key": key})
+        if len(fresh) == output_k:
+            break
+    return (fresh + later)[:output_k]
+
+
 class Catalog:
     def __init__(self, index, lookup, seed_files=()):
         self.index = index
@@ -107,7 +129,9 @@ class Catalog:
             }
         return result
 
-    def shortlist(self, query, seeds, exclusions, candidate_k, output_k):
+    def shortlist(self, query, seeds, exclusions, candidate_k, output_k, ignored=()):
+        """Up to `output_k` catalog tracks, never a seed or excluded key; `ignored` keys (offered earlier with no
+        decision) are listed after every other candidate."""
         coverage = self.coverage(seeds)
         vectors = []
         for video_id, match in coverage.items():
@@ -137,23 +161,8 @@ class Catalog:
             scores = candidate_vectors @ (query if query is not None else centroid)
         order = np.lexsort((rows, -scores))
         ids = [self.index.ids[rows[i]] for i in order]
-        with closing(readonly(self.lookup)) as db:
-            placeholders = ",".join("?" for _ in ids)
-            metadata = {row["id"]: row for row in db.execute(
-                f"SELECT id, title, artist, duration, isrc FROM tracks WHERE id IN ({placeholders})", ids)}
-        tracks = []
         excluded = set(exclusions) | {match["recording_key"] for match in coverage.values()}
-        for song_id in ids:
-            row = metadata[song_id]
-            key = "isrc:" + row["isrc"] if row["isrc"] else "mpd:" + song_id
-            if key in excluded or not row["title"] or not row["artist"]:
-                continue
-            tracks.append({"title": row["title"], "artist": row["artist"], "duration_seconds": row["duration"],
-                           "recording_key": key})
-            excluded.add(key)
-            if len(tracks) == output_k:
-                break
-        return tracks
+        return catalog_tracks(self.lookup, ids, excluded, output_k, ignored)
 
 
 def _bundle_status(bundle):
@@ -194,7 +203,8 @@ def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, bun
             except (requests.RequestException, KeyError, ValueError):
                 abort(503)
         faiss.omp_set_num_threads(threads)
-        return {"tracks": catalog.shortlist(query, data["seeds"], data["exclusions"], candidate_k, output_k)}
+        return {"tracks": catalog.shortlist(query, data["seeds"], data["exclusions"], candidate_k, output_k,
+                                            data.get("ignored", ()))}
 
     @app.post("/recommend_<arm>")
     def recommend_arm(arm):
@@ -205,7 +215,8 @@ def make_worker(catalog, encoder_url, threads, candidate_k=100, output_k=15, bun
         from evaluation_app.stack_service import EncoderUnavailable
         data = request.get_json()
         try:
-            tracks = bundle.recommend(data["prompt"], data["seeds"], data["exclusions"], output_k)
+            tracks = bundle.recommend(data["prompt"], data["seeds"], data["exclusions"], output_k,
+                                      data.get("ignored", ()))
         except EncoderUnavailable:
             abort(503)
         return {"tracks": tracks}

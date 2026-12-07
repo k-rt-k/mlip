@@ -58,6 +58,17 @@ def eligible_tracks(tracks, exclusions):
     return result
 
 
+def unseen(tracks, ignored):
+    ids, keys = {entry[0] for entry in ignored}, {entry[1] for entry in ignored}
+    return [track for track in tracks if track["video_id"] not in ids and identity(track) not in keys]
+
+
+def fresh_first(tracks, ignored):
+    """Stable reorder: tracks not offered before first, then ignored ones (offered earlier, no decision)."""
+    fresh = unseen(tracks, ignored)
+    return fresh + [track for track in tracks if track not in fresh]
+
+
 class Backends:
     def __init__(self, retrieval_url, llm_url=None, llm_model=None, llm_key=None, *, ytm_auth=None):
         self.retrieval_url = retrieval_url
@@ -192,7 +203,7 @@ class Backends:
         match = resolve.resolve_song(make_client(), title, artist, {})
         return playable_track(match) if match and VIDEO_ID.fullmatch(match["video_id"]) else None
 
-    def resolve_candidates(self, candidates, exclusions):
+    def resolve_candidates(self, candidates, exclusions, ignored=frozenset()):
         """Resolve in small parallel batches while retaining original recommendation order."""
         tracks = []
 
@@ -212,30 +223,31 @@ class Backends:
             for start in range(0, len(candidates), 5):
                 hits = [track for track in executor.map(resolve_one, candidates[start:start + 5]) if track]
                 tracks = eligible_tracks(tracks + self.annotate(hits), exclusions)
-                if len(tracks) >= TOP_K:
+                if len(unseen(tracks, ignored)) >= TOP_K:
                     break
-        return tracks[:TOP_K]
+        return fresh_first(tracks, ignored)[:TOP_K]
 
-    def recommend(self, arm, prompt, seeds, exclusions):
+    def recommend(self, arm, prompt, seeds, exclusions, ignored=frozenset()):
         if arm == "playlist_search":
             if prompt and seeds:
                 raise ValueError("YouTube Music does not combine text with playlist songs.")
             tracks = self.community_playlists(prompt) if prompt else self.playlist_suggestions(seeds)
-            return eligible_tracks(self.annotate(tracks), exclusions)[:TOP_K]
+            return fresh_first(eligible_tracks(self.annotate(tracks), exclusions), ignored)[:TOP_K]
         if arm == "llm":
             candidates = self.llm_candidates(prompt, seeds)
         elif arm == "retrieval" or arm in BUNDLE_ARMS:
             response = requests.post(
                 self.retrieval_url + ("/recommend" if arm == "retrieval" else "/recommend_" + arm),
                 json={"prompt": prompt, "seeds": seeds,
-                      "exclusions": sorted({key for _, key in exclusions})},
+                      "exclusions": sorted({key for _, key in exclusions}),
+                      "ignored": sorted({key for _, key in ignored})},
                 timeout=45,
             )
             response.raise_for_status()
             candidates = response.json()["tracks"]
         else:
             raise ValueError("Unknown recommender")
-        return self.resolve_candidates(candidates, exclusions)
+        return self.resolve_candidates(candidates, exclusions, ignored)
 
 
 # Known public recordings for offline UI and database rehearsal only.
@@ -273,17 +285,17 @@ class RehearsalBackends:
     def preview(self, track):
         return None
 
-    def recommend(self, arm, prompt, seeds, exclusions):
+    def recommend(self, arm, prompt, seeds, exclusions, ignored=frozenset()):
         shift = {"retrieval": 0, "stack": 1, "llm": 2, "playlist_search": 3, "clap_plus": 4}[arm]
-        return eligible_tracks(self.tracks[shift:] + self.tracks[:shift], exclusions)[:TOP_K]
+        return fresh_first(eligible_tracks(self.tracks[shift:] + self.tracks[:shift], exclusions), ignored)[:TOP_K]
 
 
-def timed_recommend(backends, arm, prompt, seeds, exclusions):
+def timed_recommend(backends, arm, prompt, seeds, exclusions, ignored=frozenset()):
     if arm == "playlist_search" and prompt and seeds:
         return {"arm": arm, "tracks": [], "status": "not_applicable", "elapsed_ms": 0}
     start = perf_counter()
     try:
-        tracks = backends.recommend(arm, prompt, seeds, exclusions)
+        tracks = backends.recommend(arm, prompt, seeds, exclusions, ignored)
         status = "ok"
     except Exception as exc:
         # Record a failure without logging external responses or participant prompts.

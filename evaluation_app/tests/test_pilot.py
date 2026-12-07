@@ -141,8 +141,8 @@ def test_youtube_music_skips_combined_rounds_and_pair_metrics_exclude_them(tmp_p
 
 def test_paired_keep_rate_requires_offers_on_both_sides(tmp_path, monkeypatch):
     class PartiallyFilledBackends(RehearsalBackends):
-        def recommend(self, arm, prompt, seeds, exclusions):
-            tracks = super().recommend(arm, prompt, seeds, exclusions)
+        def recommend(self, arm, prompt, seeds, exclusions, ignored=frozenset()):
+            tracks = super().recommend(arm, prompt, seeds, exclusions, ignored)
             if arm == "llm":
                 return [] if prompt == "empty baseline" else tracks[:2]
             return tracks
@@ -326,9 +326,9 @@ def test_default_design_is_clap_plus_against_llm_and_playlist_search(tmp_path):
     seen = []
 
     class Fake(RehearsalBackends):
-        def recommend(self, arm, prompt, seeds, exclusions):
+        def recommend(self, arm, prompt, seeds, exclusions, ignored=frozenset()):
             seen.append(arm)
-            return super().recommend(arm, prompt, seeds, exclusions)
+            return super().recommend(arm, prompt, seeds, exclusions, ignored)
 
     app = create_app(tmp_path / "s.sqlite", backends=Fake())
     for _ in range(4):
@@ -374,7 +374,7 @@ def test_clap_plus_posts_to_its_endpoint_and_ready_reports_missing(monkeypatch):
     assert backends.ready(["clap_plus", "llm"]) == ["LLM endpoint and model"]
     monkeypatch.setattr("evaluation_app.backends.requests.post",
                         lambda url, **kw: calls.append(url) or Reply({"tracks": []}))
-    monkeypatch.setattr(Backends, "resolve_candidates", lambda self, c, e: c)
+    monkeypatch.setattr(Backends, "resolve_candidates", lambda self, c, e, i: c)
     backends.recommend("clap_plus", "p", [], set())
     assert calls == ["http://127.0.0.1:8061/recommend_clap_plus"]
 
@@ -402,9 +402,9 @@ def test_stack_arm_posts_to_recommend_stack_and_ready_reports_missing(monkeypatc
     assert backends.ready(["stack"]) == []
     monkeypatch.setattr("evaluation_app.backends.requests.post",
                         lambda url, **kw: calls.append((url, kw["json"])) or Reply({"tracks": [{"title": "t", "artist": "a"}]}))
-    monkeypatch.setattr(Backends, "resolve_candidates", lambda self, c, e: c)
+    monkeypatch.setattr(Backends, "resolve_candidates", lambda self, c, e, i: c)
     assert backends.recommend("stack", "p", [], {("v", "k")}) == [{"title": "t", "artist": "a"}]
-    assert calls == [("http://127.0.0.1:8061/recommend_stack", {"prompt": "p", "seeds": [], "exclusions": ["k"]})]
+    assert calls == [("http://127.0.0.1:8061/recommend_stack", {"prompt": "p", "seeds": [], "exclusions": ["k"], "ignored": []})]
 
 
 def test_live_study_requires_youtube_music_auth_file(tmp_path, monkeypatch):
@@ -483,3 +483,37 @@ def test_cpu_catalog_uses_partial_coverage_and_excludes_seed_recording(tmp_path)
     assert catalog.shortlist(None, [matched, missing], [], 3, 2)[0]["title"] == "Followup"
     assert catalog.shortlist([0, 1], [missing], [], 3, 2)[0]["title"] == "Something Different"
     assert catalog.shortlist(None, [missing], [], 3, 2) == []
+
+
+def test_fresh_first_moves_ignored_tracks_last_keeping_order():
+    from evaluation_app.backends import fresh_first
+    tracks = [{"video_id": v, "recording_key": f"k{v}"} for v in "abcde"]
+    assert [t["video_id"] for t in fresh_first(tracks, {("b", "x"), ("z", "kd")})] == ["a", "c", "e", "b", "d"]
+    assert fresh_first(tracks, set()) == tracks
+
+
+def test_resolve_candidates_keeps_resolving_until_enough_fresh(monkeypatch):
+    backends = Backends("http://127.0.0.1:8061")
+    resolved = {f"t{i}": {"video_id": f"vid{i:08d}", "title": f"t{i}", "artists": ["a"], "duration_seconds": None}
+                for i in range(10)}
+    monkeypatch.setattr(Backends, "resolve_candidate", staticmethod(lambda title, artist: resolved[title]))
+    monkeypatch.setattr(Backends, "annotate", lambda self, tracks: tracks)
+    ignored = {(f"vid{i:08d}", f"yt:vid{i:08d}") for i in range(5)}
+    out = backends.resolve_candidates([{"title": f"t{i}", "artist": "a"} for i in range(10)], set(), ignored)
+    assert [t["video_id"] for t in out] == [f"vid{i:08d}" for i in range(5, 10)]
+
+
+def test_catalog_shortlist_lists_ignored_keys_last(tmp_path):
+    source = tmp_path / "tracks.sqlite"
+    with sqlite3.connect(source) as db:
+        db.execute("CREATE TABLE tracks (id, title, artist, duration, isrc)")
+        db.executemany("INSERT INTO tracks VALUES (?,?,?,?,?)",
+                       [(c, f"Song {c}", "Band", 120, f"IS{c}") for c in "abcd"])
+    build_lookup(source, tmp_path / "lookup.sqlite")
+    vectors = np.array([[1, 0], [.9, .1], [.8, .2], [.7, .3]], dtype="float32")
+    catalog = Catalog(RetrievalIndex.build(EmbeddingCatalog(list("abcd"), vectors), IndexConfig("exact")),
+                      tmp_path / "lookup.sqlite")
+    order = lambda **kw: [t["title"][-1] for t in catalog.shortlist([1, 0], [], [], 4, 3, **kw)]
+    assert order() == ["a", "b", "c"]
+    assert order(ignored=["isrc:ISa"]) == ["b", "c", "d"]
+    assert order(ignored=["isrc:ISa", "isrc:ISb", "isrc:ISc", "isrc:ISd"]) == ["a", "b", "c"]
