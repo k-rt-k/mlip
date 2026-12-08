@@ -68,7 +68,7 @@ def _table(rows):
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
         o = r["metrics"]["overall"]
-        cat = "full+pool (answer-enriched catalog)" if r["catalog"] == "full+pool" else r["catalog"]
+        cat = f"{r['catalog']} (answer-enriched catalog)" if r["catalog"].startswith("full+pool") else r["catalog"]
         cells = [r["mode"], r["split"], cat, r["name"], *(_fmt(o.get(c)) for c in COLUMNS),
                  "yes" if r["test_touch"] else "no"]
         lines.append("| " + " | ".join(cells) + " |")

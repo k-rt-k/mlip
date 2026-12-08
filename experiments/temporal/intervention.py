@@ -13,41 +13,31 @@ Reproduction without new test touches: `run_all --reuse-runs` (run ids are store
 """
 import json
 
-from autoresearch.gpu_lock import gpu_slot
-from autoresearch.paths import data_path
-from autoresearch.provenance import load_config
-from evaluation.run import run_config
-from experiments.temporal.common import (METHODS, POST_2017, REPO, SOURCES, bar_figure, boot_diff, boot_stat, by_era,
-                                         era_table, fmt, hidden_records, load_split, md_table, temporal_dir,
-                                         write_json, write_md)
+from experiments.temporal.common import (CONFIGS, POST_2017, RUN_METHODS, SOURCES, bar_figure, boot_diff, boot_stat,
+                                         by_era, ensure_runs, era_table, fmt, hidden_records, load_split, md_table,
+                                         run_log, write_json, write_md)
 
-CONFIGS = REPO / "experiments" / "autoresearch" / "configs"
 CATALOGS = {"full": "full", "full+pool": "fullpool"}
+RUNS = "intervention_runs.json"
 
 
 def config_path(method, kind):
-    return CONFIGS / f"temporal-{method}-{METHODS[method]}-ytm-test-{CATALOGS[kind]}.yaml"
+    return CONFIGS / f"temporal-{method}-{RUN_METHODS[method]}-ytm-test-{CATALOGS[kind]}.yaml"
 
 
-def score_runs(allow_dirty=False) -> dict:
-    """{method: {kind: run dir}} from fresh harness runs (logged test touches)."""
-    out, log = {}, {}
-    for m in METHODS:
-        for kind in CATALOGS:
-            cfg = load_config(config_path(m, kind))
-            with gpu_slot("infer", label=cfg["name"]):
-                run = run_config(cfg, allow_dirty=allow_dirty, test=True, repo=REPO)
-            out.setdefault(m, {})[kind] = run.path
-            log[cfg["name"]] = run.run_id
-    temporal_dir("intervention_runs.json").write_text(json.dumps(log, indent=1, sort_keys=True))
+def runs(reuse=True, allow_dirty=False) -> dict:
+    """{method: {kind: run dir}}; see `common.ensure_runs` (reuse scores only configs missing from the log)."""
+    flat = ensure_runs(RUNS, {(m, k): config_path(m, k) for m in RUN_METHODS for k in CATALOGS},
+                       reuse=reuse, allow_dirty=allow_dirty)
+    out = {}
+    for (m, k), path in flat.items():
+        out.setdefault(m, {})[k] = path
     return out
 
 
 def saved_runs() -> dict:
-    """Run dirs recorded by the last `score_runs` (re-analysis without new test touches)."""
-    log = json.loads(temporal_dir("intervention_runs.json").read_text())
-    root = data_path("autoresearch", "runs")
-    return {m: {k: root / log[load_config(config_path(m, k))["name"]] for k in CATALOGS} for m in METHODS}
+    """Run dirs of every method (scores configs missing from the log)."""
+    return runs(reuse=True)
 
 
 def song_outcomes(examples, preds_full, preds_pool, maps, full_keys, pool_keys) -> list[dict]:
@@ -87,19 +77,21 @@ def _stats(recs, s) -> dict:
 
 
 def run(sh, allow_dirty=False, reuse=False) -> dict:
-    runs = saved_runs() if reuse else score_runs(allow_dirty)
+    by_method = runs(reuse=reuse, allow_dirty=allow_dirty)
     full_keys, pool_keys = set(sh.store("full").keys), set(sh.store("full+pool").keys)
-    res, recs_of = {"run_ids": json.loads(temporal_dir("intervention_runs.json").read_text())}, {}
-    for m, by_kind in runs.items():
+    res, recs_of = {"run_ids": run_log(RUNS)}, {}
+    for m, by_kind in by_method.items():
         preds = {k: json.loads((p / "predictions.json").read_text()) for k, p in by_kind.items()}
         agg = {k: json.loads((p / "metrics.json").read_text())["aggregate"]["overall"] for k, p in by_kind.items()}
-        examples = load_split("ytm-test", METHODS[m])
+        examples = load_split("ytm-test", RUN_METHODS[m])
         recs = recs_of[m] = song_outcomes(examples, preds["full"], preds["full+pool"], sh.maps, full_keys, pool_keys)
         both = lambda f, rs: boot_stat([r[f] for r in rs], [r["group"] for r in rs], binary=True)
         reach = [r for r in recs if r["in_full_pool"]]
         res[m] = {"harness_overall": {k: {x: a[x] for x in ("recall@50", "hit_rate@5", "precision@5")}
                                       for k, a in agg.items()},
                   "songs": len(recs), "lost_by_pool": int(sum(r["hit_full"] and not r["hit_pool"] for r in recs)),
+                  "pool_slots": {"added": sum(k not in full_keys for v in preds["full+pool"].values() for k in v),
+                                 "total": sum(len(v) for v in preds["full+pool"].values())},
                   "overall": {"hit_full": both("hit_full", recs), "hit_full_pool": both("hit_pool", recs),
                               "reachable_full": boot_stat([float(r["in_full"]) for r in recs], [r["group"] for r in recs], binary=True),
                               "reachable_full_pool": boot_stat([float(r["in_full_pool"]) for r in recs], [r["group"] for r in recs], binary=True),
@@ -113,10 +105,10 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
           "Caveat: the added pool holds only YTM eval songs (seeds, hidden songs, references), so `full+pool` is an "
           "answer-enriched catalog with almost no distractors; its numbers are an upper bound on what adding missing "
           "songs recovers. Pool rows are also distinguishable (popularity 0, empty artist).", ""]
-    for m in METHODS:
+    for m in RUN_METHODS:
         r, h = res[m], res[m]["harness_overall"]
         o = r["overall"]
-        md += [f"## {m} ({METHODS[m]} mode)", "",
+        md += [f"## {m} ({RUN_METHODS[m]} mode)", "",
                md_table(["quantity", "full", "full+pool"],
                         [["harness recall@50 (per example)", fmt(h["full"]["recall@50"]), fmt(h["full+pool"]["recall@50"])],
                          ["song-level hit@50", fmt(o["hit_full"]), fmt(o["hit_full_pool"])],
@@ -132,12 +124,12 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
                                 + [[f"post-2017 minus <=2009, {k}", fmt(v)] for k, v in r[s]["post2017_minus_le2009"].items()]), ""]
     write_md("intervention", "\n".join(md))
     figs = {}
-    for m in METHODS:
+    for m in RUN_METHODS:
         for s in SOURCES:
             f = f"intervention_{m}_{s}"
             bar_figure(f, {"full": res[m][s]["hit_full"], "full+pool": res[m][s]["hit_full_pool"]},
                        f"{m}: song-level hit@50 of hidden songs, full vs full+pool ({s} era)", "hit@50 (per song)")
-            figs[f] = (f"{m} ({METHODS[m]} mode) on ytm-test: share of hidden songs in the top 50 with the MPD catalog "
+            figs[f] = (f"{m} ({RUN_METHODS[m]} mode) on ytm-test: share of hidden songs in the top 50 with the MPD catalog "
                        f"alone vs with the YTM pool added, by {s} era, 95% group-bootstrap or exact CIs.")
     sc, o = res["seed_centroid"], res["seed_centroid"]["overall"]
     ni = sc["isrc"]["post2017"]
@@ -151,6 +143,14 @@ def run(sh, allow_dirty=False, reuse=False) -> dict:
               f"{1 - o['reachable_full_pool']['mean']:.0%} of hidden songs remain unreachable even with the pool. "
               "clap_text recovers nothing. These with-pool numbers are an upper bound: the pool holds only YTM "
               "eval songs (an answer-enriched catalog).")
+    if "clap_plus_seeds" in res:
+        cp = res["clap_plus_seeds"]
+        slots = lambda m: f"{res[m]['pool_slots']['added']} of {res[m]['pool_slots']['total']:,}"
+        answer += (f" Improved CLAP (clap_plus_seeds) finds more songs on full ({cp['overall']['hit_full']['hits']} vs "
+                   f"{o['hit_full']['hits']} hits), but pool songs fill {slots('clap_plus_seeds')} of its full+pool "
+                   f"top-50 slots (seed_centroid {slots('seed_centroid')}); post-2017 ISRC hits "
+                   f"{cp['isrc']['post2017']['hit_pool']['hits']}/{cp['isrc']['post2017']['hit_pool']['n']}. Its "
+                   "popularity rerank scores pool songs, which have no MPD training occurrences, below catalog songs.")
     e = {s: (sc[s]["hit_full"].get("<=2009"), sc[s]["post2017"]["hit_full"]) for s in SOURCES}
     topic = ("seed_centroid finds " + "; ".join(
         f"{s}: {n['hits']}/{n['n']} post-2017 hidden songs vs {old['hits']}/{old['n']} <=2009" for s, (old, n) in e.items())

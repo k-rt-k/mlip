@@ -5,6 +5,9 @@ CLAP methods seed_centroid (seeds) and clap_text (prompt) are components of the 
 baseline helpers, ranks from `evaluation.hidden_ranks` (rank <= 50 agrees with the scorer's hit@50).
 item_knn (co-occurrence, committed cooc-knn-seeds-a0.3-g0.5 config) is a non-CLAP contrast with ~25x the
 hit rate, scored by the harness on mpd-dev (top-50 membership; no ranks beyond 50).
+clap_plus_seeds / clap_plus_text are the improved CLAP arm (clap_plus: seed centroid or text adapter, then a
+popularity rerank; committed clap_plus-seeds/-prompt configs), also harness-scored with top-50 membership only:
+on mpd-dev via the harness, on ytm-test from the intervention's full+pool runs.
 Slices: (a) mpd-dev on `full`, eras inside the catalog window; (b) ytm-test on `full+pool`, all eras.
 Control: `regression.logit` of hit@50 on era + z-scored log1p(train occurrences) (+ seed-era match in seeds
 mode); ytm-test is fitted on era-labelled songs only, without in_mpd_catalog (collinear with the unlabelled
@@ -20,14 +23,16 @@ from autoresearch.gpu_lock import gpu_slot
 from autoresearch.provenance import file_hash
 from evaluation.hidden_ranks import hidden_ranks
 from evaluation.run import split_path
-from experiments.temporal.common import (ERA_ORDER, IN_WINDOW, METHODS, SOURCES, bar_figure, boot_stat, build_queries,
-                                         by_era, era_label, era_table, fmt, hidden_records, knn_spec, load_split,
-                                         md_table, temporal_dir, write_json, write_md)
+from experiments.temporal import intervention
+from experiments.temporal.common import (ERA_ORDER, IN_WINDOW, METHODS, PLUS, SOURCES, bar_figure, boot_stat,
+                                         build_queries, by_era, era_label, era_table, fmt, harness_spec, hidden_records,
+                                         load_split, md_table, temporal_dir, write_json, write_md)
 from experiments.temporal.era_robustness import md as robustness_md, robustness, verdict as robust_verdict
 from experiments.temporal.regression import MIN_ERA_HITS, REG_BOOT, REG_C, logit
 
 SLICES = {"mpd-dev": ("mpd-dev", "full", IN_WINDOW), "ytm-test": ("ytm-test", "full+pool", None)}
-MODES = {**METHODS, "item_knn": "seeds"}
+MODES = {**METHODS, "item_knn": "seeds", **PLUS}
+HARNESS = ("item_knn", *PLUS)          # top-50 membership only (rank / rr unknown)
 
 
 def _cache_path(split, kind, method, store):
@@ -65,23 +70,32 @@ def _modal(labels) -> str | None:
     return min(c, key=lambda x: (-c[x], x)) if c else None   # ties -> alphabetically first label
 
 
-def knn_ranks(sh) -> dict[str, dict[str, int | None]]:
-    """item_knn on mpd-dev: rank within the harness top 50, 51 for an in-catalog song outside it, None if absent."""
-    spec, mode, extra = knn_spec()
-    _, preds = sh.harness("item_knn", spec, mode, extra)
-    present = set(sh.store("full").keys)
+def top50_ranks(examples, preds, present) -> dict[str, dict[str, int | None]]:
+    """Rank within the top-50 predictions, 51 for an in-catalog song outside them, None if not in the catalog."""
     out = {}
-    for e in load_split("mpd-dev", mode):
-        pos = {k: i + 1 for i, k in enumerate(preds[e.example_id])}
+    for e in examples:
+        pos = {k: i + 1 for i, k in enumerate(preds.get(e.example_id, []))}
         out[e.example_id] = {k: pos.get(k, 51) if k in present else None for k in e.hidden_keys}
     return out
 
 
+def harness_ranks(sh, split, kind, method) -> dict[str, dict[str, int | None]]:
+    """Top-50 ranks of a harness-scored method: mpd-dev x full via `Shared.harness`, ytm-test x full+pool from the
+    intervention run (saved, or scored once with a logged test touch)."""
+    mode = MODES[method]
+    if split == "mpd-dev":
+        _, preds = sh.harness(method, *harness_spec(method))
+    else:
+        assert (split, kind) == ("ytm-test", "full+pool"), (split, kind)
+        preds = json.loads((intervention.runs()[method]["full+pool"] / "predictions.json").read_text())
+    return top50_ranks(load_split(split, mode), preds, set(sh.store(kind).keys))
+
+
 def records(sh, split, kind, method) -> list[dict]:
     """Hidden-song records with rank, hit50, rr, log_occ, in_mpd_catalog and seed-era match per source.
-    item_knn ranks are known only inside the top 50, so its rank / rr fields are None."""
-    knn = method == "item_knn"
-    ranks = knn_ranks(sh) if knn else ranks_for(sh, split, kind, method)
+    Harness methods (item_knn, clap_plus) rank only inside the top 50, so their rank / rr fields are None."""
+    knn = method in HARNESS
+    ranks = harness_ranks(sh, split, kind, method) if knn else ranks_for(sh, split, kind, method)
     examples = [e for e in load_split(split, MODES[method]) if e.example_id in ranks]
     store, maps = sh.store(kind), sh.maps
     occ, full = key_occurrences(store), set(sh.store("full").keys)
@@ -135,7 +149,7 @@ def _md(res) -> str:
     md = ["# Encoder gap: ranking quality of in-catalog hidden songs, by release era", "",
           "Song-level hit@50 (hits/n; n = hidden-song instances, example x song, in the scored catalog), MRR and median "
           "key-level rank with 95% group-bootstrap CIs (mpd-dev: pid; ytm-test: source playlist or prompt); `*` = "
-          "Clopper-Pearson on the effective n (groups) for 0/n, n/n or n<30 cells. item_knn: hit@50 only.",
+          "Clopper-Pearson on the effective n (groups) for 0/n, n/n or n<30 cells. item_knn and clap_plus: hit@50 only.",
           f"Regression: log-odds (odds ratio for era terms), era dummies vs <=2009, z-scored log1p(occurrences), L2 "
           f"C={REG_C}, {REG_BOOT} group-bootstrap refits; not fitted unless every era cell has >= {MIN_ERA_HITS} hits. "
           "A negative log1p_occ coefficient means popular hidden songs are less often in the top 50 at equal era "
@@ -146,7 +160,7 @@ def _md(res) -> str:
             md += [f"## {sl} / {m} ({MODES[m]} mode), overall hit@50 {fmt(a['overall']['hit50'], 4)}", ""]
             for s in SOURCES:
                 cols = {"hit@50": a[s]["hit50"], "hit@50 (MPD rows only)": a[s]["hit50_in_mpd"]}
-                if m != "item_knn":
+                if m not in HARNESS:
                     cols.update({"MRR": a[s]["mrr"], "median rank": a[s]["median_rank"]})
                 md += [f"### {s} era", "", era_table(cols, "", 4), ""]
                 if "crosstab" in a[s]:
@@ -170,7 +184,7 @@ def _or(a, s, era="2014-17"):
 def run(sh) -> dict:
     res = {}
     for sl, (split, kind, eras) in SLICES.items():
-        methods = list(MODES) if sl == "mpd-dev" else list(METHODS)
+        methods = list(MODES) if sl == "mpd-dev" else [*METHODS, *PLUS]
         res[sl] = {}
         for m in methods:
             recs = records(sh, split, kind, m)
@@ -233,4 +247,38 @@ def run(sh) -> dict:
               f"({fmt(ct.get('pool row, labelled'), 2)}) or MPD rows ({fmt(ct.get('mpd row, labelled'), 2)}), likely an "
               "artifact of the answer-enriched pool: it holds only YTM eval songs (few distractors), and its clips come "
               "from the same YTM embedding pipeline as the seed vectors, while MPD rows come from Deezer previews.")
+    answer += " " + plus_answer(res)
     return {"answer": answer, "figures": figs}
+
+
+def plus_answer(res) -> str:
+    """One paragraph on the improved CLAP arm (clap_plus) vs plain CLAP, by era."""
+    d, y = res["mpd-dev"], res["ytm-test"]
+    hits = lambda a, s, e: a[s]["hit50"].get(e)
+    hn = lambda v: f"{v['hits']}/{v['n']}" if v else "-"
+    parts = []
+    for m, base in (("clap_plus_seeds", "seed_centroid"), ("clap_plus_text", "clap_text")):
+        if m not in d:
+            continue
+        rate = lambda meth: ", ".join(f"{e} {fmt(hits(d[meth], 'isrc', e), 3)}" for e in IN_WINDOW)
+        rob = d[m].get("robustness", {}).get("verdict", {})
+        flex = (f"; flexible popularity control: {rob['flexible_direction']} (odds ratios "
+                f"{rob['flexible_or_range'][0]:.2f}-{rob['flexible_or_range'][1]:.2f})") if rob.get("flexible_or_range") else ""
+        parts.append(f"{m} (mpd-dev, ISRC era) hit@50 {rate(m)} vs {base} {rate(base)}; 2014-17 vs <=2009 odds ratio "
+                     f"at equal popularity, linear: {verdict_of(d[m]) or 'not fitted'}{flex}")
+    post = {m: [hn(hits(y[m], 'isrc', e)) for e in ('2018-20', '2021+')] for m in y}
+    return ("Improved CLAP (clap_plus: popularity rerank, text adapter): " + "; ".join(parts) + ". ytm-test "
+            "post-2017 hits on full+pool (ISRC 2018-20, 2021+): " + "; ".join(f"{m} {', '.join(v)}" for m, v in post.items())
+            + ". The popularity rerank adds beta * log1p(MPD training occurrences), which is 0 for every added pool or "
+            "post-2017 song, so clap_plus ranks them below popular catalog songs (see intervention.md and "
+            "distractors.md for its full vs full+pool and distractor results).")
+
+
+def verdict_of(a) -> str:
+    parts = []
+    for src in SOURCES:
+        o = _or(a, src)
+        if o:
+            v = "lower" if o["hi"] < 1 else "higher" if o["lo"] > 1 else "no detectable difference"
+            parts.append(f"{src} {fmt(o, 2)} ({v})")
+    return "; ".join(parts)

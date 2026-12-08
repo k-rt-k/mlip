@@ -1,0 +1,7 @@
+# Mood / activity terms for the playlist-name concept-drift test (Q6). Written 2026-12-01 BEFORE any drift result was
+# computed (committed before the code that scores it). Selection: whole-token matches in >= ~500 MPD training titles
+# (counts by modified_at year checked; no drift statistic seen). Excludes popularity terms (popular, top hits, hits) and
+# genres. `time_relative` terms are expected to move with the calendar (season, nostalgia) and are reported apart.
+mood: [chill, sad, happy, relax, calm, sleep, mellow, rainy, feels, vibes, love, emo, hype, party, dance]
+activity: [study, focus, workout, gym, running]
+time_relative: [summer, throwback]

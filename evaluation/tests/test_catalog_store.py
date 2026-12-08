@@ -206,6 +206,43 @@ def test_default_key_inputs_resolve_against_repo_not_cwd(tmp_path, monkeypatch):
     assert ds.is_absolute() and ds.is_relative_to(REPO) and refs.is_relative_to(REPO)
 
 
+@pytest.fixture
+def post2017_file(data):
+    """3 post-2017 rows: p1 new ISRC, p2 ISRC already in full (a1), p3 same new ISRC as the pool's v2."""
+    d = data / "post2017"
+    d.mkdir()
+    np.savez(d / "clap.npz", ids=["p1", "p2", "p3"], vectors=np.full((3, 12), 2, "float32"),
+             isrc=["USNEW1800001", "USAAA0000001", "USNEW0000009"], artist=["Pa", "Pb", "Pc"])
+    return d / "clap.npz"
+
+
+def test_full_plus_post2017_appends_new_recordings(data, post2017_file):
+    full = load_catalog("full", data=data, expect_total=4)
+    s = load_catalog("full+post2017", data=data, expect_total=4)
+    assert s.ids == full.ids + ["p17:p1", "p17:p3"]                 # p2's ISRC is already in full
+    assert s.keys == full.keys + ["isrc:USNEW1800001", "isrc:USNEW0000009"]
+    assert s.artists[-2:] == ["Pa", "Pc"] and s.occurrences[-2:].tolist() == [0, 0]
+    np.testing.assert_allclose(np.linalg.norm(s.vectors, axis=1), 1, atol=1e-5)
+
+
+def test_full_plus_pool_plus_post2017_keeps_pool_first(data, pool_files, post2017_file):
+    fp = load_catalog("full+pool", data=data, expect_total=4, **pool_files)
+    s = load_catalog("full+pool+post2017", data=data, expect_total=4, **pool_files)
+    assert s.ids == fp.ids + ["p17:p1"]                             # p3 repeats pool v2's key
+
+
+def test_post2017_hashes(data, pool_files, post2017_file):
+    import hashlib
+    full = catalog_hash("full", data)
+    h = catalog_hash("full+post2017", data)
+    assert h == hashlib.sha256(f"{full}\n{file_hash(post2017_file)}".encode()).hexdigest()
+    hp = catalog_hash("full+pool+post2017", data, **pool_files)
+    fp = catalog_hash("full+pool", data, **pool_files)
+    assert hp == hashlib.sha256(f"{fp}\n{file_hash(post2017_file)}".encode()).hexdigest()
+    post2017_file.unlink()
+    assert catalog_hash("full+post2017", data) is None
+
+
 def test_store_from_parts_matches_full(data):
     ids = ["a1", "b2", "c3", "d4"]
     full = load_catalog("full", data=data, expect_total=4)
@@ -222,3 +259,35 @@ def test_load_occurrences_cache_happy_and_mismatch(data):
     assert load_occurrences_cache(ids, data=data).tolist() == [7, 0, 2, 0]
     with pytest.raises(ValueError):
         load_occurrences_cache(ids[:2], data=data)
+
+
+@pytest.fixture
+def p17test_file(data, post2017_file):
+    """2 test-set rows: t1 a new ISRC, t2 the same ISRC as post-2017 row p1 (already in the base)."""
+    d = data / "post2017" / "testset"
+    d.mkdir()
+    np.savez(d / "clap.npz", ids=["t1", "t2"], vectors=np.full((2, 12), 3, "float32"),
+             isrc=["USTST2200001", "USNEW1800001"], artist=["Ta", "Tb"])
+    return d / "clap.npz"
+
+
+def test_full_plus_post2017_plus_p17test_appends_new_recordings(data, p17test_file):
+    base = load_catalog("full+post2017", data=data, expect_total=4)
+    s = load_catalog("full+post2017+p17test", data=data, expect_total=4)
+    assert s.ids == base.ids + ["p17t:t1"]                          # t2's ISRC is already a post-2017 row
+    assert s.keys[-1] == "isrc:USTST2200001" and s.occurrences[-1] == 0 and s.artists[-1] == "Ta"
+
+
+def test_p17test_hash_chains_on_its_base(data, p17test_file):
+    import hashlib
+    base = catalog_hash("full+post2017", data)
+    assert catalog_hash("full+post2017+p17test", data) == hashlib.sha256(
+        f"{base}\n{file_hash(p17test_file)}".encode()).hexdigest()
+    p17test_file.unlink()
+    assert catalog_hash("full+post2017+p17test", data) is None
+
+
+def test_appended_row_prefixes_cover_every_extension():
+    from evaluation.catalog_store import EXTENSIONS
+    from evaluation.train_matrix import APPENDED_ROW_PREFIXES
+    assert {p + ":" for _, p in EXTENSIONS.values()} | {"yt:"} == set(APPENDED_ROW_PREFIXES)

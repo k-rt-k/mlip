@@ -32,12 +32,17 @@ import requests
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'spotify/src'))
-from embeddings import get_embedder
+sys.path.insert(1, str(REPO))  # eras -> evaluation.recordings
+from embeddings import Clap, get_embedder
 from jobs import record, shard_of, require_persistent_out
 from previews import download_previews
 from embed import load_existing, save
 from embed_mpd import resolve
 from deezer import LimitedSession, RateLimiter  # noqa: F401  (re-exported for tests)
+from eras import isrc_year
+
+# Final statuses: never re-fetched. `out_of_era` / `excluded_isrc` come from the optional producer filters.
+TERMINAL = ('embedded', 'no_strict_match', 'out_of_era', 'excluded_isrc')
 
 
 def atomic_json(path, value):
@@ -61,15 +66,13 @@ def read_checkpoint(path, ids):
     for result in previous['results']:
         if result['status'] == 'embedded' and result['id'] not in vectors:
             result['status'] = 'request_failed'
-    previous['complete'] = all(r['status'] in ('embedded', 'no_strict_match')
-                               for r in previous['results'])
+    previous['complete'] = all(r['status'] in TERMINAL for r in previous['results'])
     return previous
 
 
 def prepare(tracks, previous, fetch, executor=None):
     old = {r['id']: r for r in previous.get('results', [])}
-    pending = [t for t in tracks if old.get(t['id'], {}).get('status')
-               not in ('embedded', 'no_strict_match')]
+    pending = [t for t in tracks if old.get(t['id'], {}).get('status') not in TERMINAL]
     results = (executor.map(fetch, pending) if executor else map(fetch, pending))
     old.update((r['id'], r) for r in results)
     return {'ids': [t['id'] for t in tracks], 'results': [old[t['id']] for t in tracks]}
@@ -143,7 +146,7 @@ def consume(bundle, output, scratch, model):
         atomic_json(evidence, final)
         if vectors:
             save(target, vectors)
-        final['complete'] = all(r['status'] in ('embedded', 'no_strict_match') for r in final['results'])
+        final['complete'] = all(r['status'] in TERMINAL for r in final['results'])
         atomic_json(evidence, final)
         record(output / 'pipeline-events.jsonl', event='batch', shard=payload['shard'],
                chunk=payload['chunk'], embedded=len(vectors), new_embeddings=len(pending)-len(failures) if paths else 0,
@@ -157,8 +160,23 @@ def consume(bundle, output, scratch, model):
             path.unlink(missing_ok=True)
 
 
+def era_filter(match, min_isrc_year=None, exclude_isrcs=frozenset()):
+    """Status that skips a strict match before its preview download, or None to keep it."""
+    if match['isrc'].upper() in exclude_isrcs:
+        return 'excluded_isrc'
+    if min_isrc_year is not None and (isrc_year(match['isrc']) or 0) < min_isrc_year:
+        return 'out_of_era'
+    return None
+
+
+def load_isrcs(path):
+    return frozenset(line.strip().upper() for line in path.read_text().splitlines() if line.strip()) if path else frozenset()
+
+
 def producer(args):
     limiter = RateLimiter(args.rate)
+    downloads = RateLimiter(args.download_rate) if args.download_rate else None   # CDN answers bursts with 429
+    exclude = load_isrcs(args.exclude_isrcs)
     local = threading.local()
     log = args.queue / 'producer-events.jsonl'
     (args.queue / 'producer-done.json').unlink(missing_ok=True)
@@ -173,9 +191,15 @@ def producer(args):
             status = dict(id=tid, status='ready', deezer_id=match['id'], isrc=match['isrc'],
                           artist=match['artist']['name'], title=match['title'], duration=match['duration'],
                           match_method='metadata_full_title_artist_duration_2s')
+            skip = era_filter(match, args.min_isrc_year, exclude)
+            if skip:
+                return {**status, 'status': skip}
             errors = {}
+            if downloads:
+                downloads.wait()
             _, missing = download_previews({tid: {'preview_url': match['preview']}}, args.scratch, pause=0,
-                                           retries=3, backoff=5, errors=errors)
+                                           retries=args.download_retries, backoff=5, errors=errors,
+                                           timeout=args.download_timeout)
             if missing:
                 status.update(status='download_failed', error=errors.get(tid))
             return status
@@ -247,7 +271,8 @@ def consumer(args):
             continue
         for bundle in bundles:
             if model is None and any(r['status']=='ready' for r in json.loads(bundle.read_text())['results']):
-                model = get_embedder('clap', device=args.device)
+                model = (Clap(args.device, revision=args.clap_revision) if args.clap_revision
+                         else get_embedder('clap', device=args.device))
             start = time.monotonic()
             embedded = consume(bundle, args.output, args.scratch, model)
             print(f'{bundle.stem}: {embedded} embeddings, {time.monotonic()-start:.1f}s', flush=True)
@@ -287,7 +312,14 @@ def supervise(args):
                '--catalog', str(args.catalog), '--output', str(args.output),
                '--queue', str(args.queue), '--scratch', str(args.scratch),
                '--rate', str(args.rate), '--threads', str(args.threads),
-               '--max-queue', str(args.max_queue)]
+               '--max-queue', str(args.max_queue), '--download-timeout', str(args.download_timeout),
+               '--download-retries', str(args.download_retries)]
+    if args.download_rate:
+        command += ['--download-rate', str(args.download_rate)]
+    if args.min_isrc_year is not None:
+        command += ['--min-isrc-year', str(args.min_isrc_year)]
+    if args.exclude_isrcs:
+        command += ['--exclude-isrcs', str(args.exclude_isrcs)]
     (args.queue / 'pipeline-error.json').unlink(missing_ok=True)
     producer_process = subprocess.Popen(command)
     job_file = args.queue / 'consumer-job.json'
@@ -328,14 +360,23 @@ def main():
     p.add_argument('--threads', type=int, default=8)
     p.add_argument('--max-queue', type=int, default=32)
     p.add_argument('--max-chunks', type=int)
+    p.add_argument('--min-isrc-year', type=int, help='skip strict matches whose ISRC year is earlier')
+    p.add_argument('--exclude-isrcs', type=Path, help='file of ISRCs (one per line) to skip, e.g. the existing catalog')
     p.add_argument('--device', default='cuda')
     p.add_argument('--drain', action='store_true')
+    p.add_argument('--download-timeout', type=float, default=30, help='seconds per preview request')
+    p.add_argument('--download-retries', type=int, default=3,
+                   help='inline retries per preview (failures stay non-terminal and are re-fetched on a rerun)')
+    p.add_argument('--download-rate', type=float, help='preview downloads per second across threads (default: unlimited)')
+    p.add_argument('--clap-revision', help='pin the CLAP snapshot (local runs; Babel uses its cached snapshot)')
+    p.add_argument('--local-test', action='store_true',
+                   help='allow output outside /data/user_data (non-Babel run); still refuses paths inside the repo')
     args = p.parse_args()
     # Deezer allows 50 requests / 5 s per IP; Babel shares egress IPs, so stay below it.
     if args.rate <= 0 or args.rate > 9 or args.threads < 1 or args.max_queue < 1:
         p.error('rate must be in (0,9], threads and max-queue must be positive')
-    args.output = require_persistent_out(args.output, REPO)
-    args.queue = require_persistent_out(args.queue, REPO)
+    args.output = require_persistent_out(args.output, REPO, local_test=args.local_test)
+    args.queue = require_persistent_out(args.queue, REPO, local_test=args.local_test)
     args.queue.mkdir(parents=True, exist_ok=True); args.scratch.mkdir(parents=True, exist_ok=True)
     # One producer owns the global API budget; one consumer owns final checkpoints.
     with (args.queue / f'{args.role}.lock').open('w') as lock:

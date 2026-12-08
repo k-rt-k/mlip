@@ -1,0 +1,1206 @@
+{
+ "answer": "55 YouTube Music playlists (mostly ISRC 2018+ songs; 2,393 distinct hidden songs, all reachable). Among hidden songs not in MPD (same Deezer/CLAP pipeline, no MPD popularity), post-2017 minus pre-2018 hit@50, ISRC / Deezer era: seed_centroid +0.040 [+0.016, +0.064] / +0.051 [+0.036, +0.072]; clap_text +0.000 [+0.000, +0.000] / +0.000 [+0.000, +0.000]; clap_plus_seeds +0.000 [+0.000, +0.000] / +0.000 [+0.000, +0.000]; clap_plus_text +0.000 [+0.000, +0.000] / +0.000 [+0.000, +0.000]. seed_centroid hit@50 not in MPD by ISRC era: <=2009 0.000 [0.000, 0.247] (0/32*), 2010-13 0.000 [0.000, 0.232] (0/28*), 2014-17 0.018 [0.000, 0.052] (2/111), 2018-20 0.043 [0.021, 0.071] (21/491), 2021+ 0.054 [0.036, 0.080] (87/1610); by seed era x song era (ISRC): seeds post-2017 / song post-2017 0.057 [0.040, 0.082] (103/1793), seeds post-2017 / song pre-2018 0.011 [0.000, 0.040] (1/90), seeds pre-2018 / song post-2017 0.016 [0.003, 0.031] (5/308), seeds pre-2018 / song pre-2018 0.012 [0.000, 0.061] (1/81). clap_plus by ISRC era, all hidden songs: clap_plus_seeds <=2009 0.017 [0.000, 0.027] (1/60), 2010-13 0.000 [0.000, 0.176] (0/61*), 2014-17 0.014 [0.003, 0.033] (4/287), 2018-20 0.000 [0.000, 0.079] (0/502*), 2021+ 0.000 [0.000, 0.065] (0/1611*); clap_plus_text <=2009 0.017 [0.000, 0.027] (1/60), 2010-13 0.000 [0.000, 0.176] (0/61*), 2014-17 0.021 [0.000, 0.061] (6/287), 2018-20 0.000 [0.000, 0.079] (0/502*), 2021+ 0.000 [0.000, 0.065] (0/1611*).",
+ "figures": {
+  "p17test_deezer": "Q7 post-2017 YouTube Music test set: song-level hit@50 by deezer era for plain CLAP (hidden songs not in MPD, which share one embedding pipeline and have no MPD popularity) and clap_plus (all hidden songs); 95% playlist-bootstrap or exact CIs.",
+  "p17test_isrc": "Q7 post-2017 YouTube Music test set: song-level hit@50 by isrc era for plain CLAP (hidden songs not in MPD, which share one embedding pipeline and have no MPD popularity) and clap_plus (all hidden songs); 95% playlist-bootstrap or exact CIs."
+ },
+ "hidden_songs": 2393,
+ "methods": {
+  "clap_plus_seeds": {
+   "by_seed_era_not_in_mpd": {
+    "seeds post-2017 / song post-2017": {
+     "ci": "exact",
+     "hi": 0.072519,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1793,
+     "n_groups": 49,
+     "tiny": false
+    },
+    "seeds post-2017 / song pre-2018": {
+     "ci": "exact",
+     "hi": 0.112189,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 90,
+     "n_groups": 31,
+     "tiny": false
+    },
+    "seeds pre-2018 / song post-2017": {
+     "ci": "exact",
+     "hi": 0.459258,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 308,
+     "n_groups": 6,
+     "tiny": false
+    },
+    "seeds pre-2018 / song pre-2018": {
+     "ci": "exact",
+     "hi": 0.459258,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 81,
+     "n_groups": 6,
+     "tiny": false
+    }
+   },
+   "deezer": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.247053,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 32,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.036847,
+      "hits": 4,
+      "lo": 0.003174,
+      "mean": 0.014706,
+      "n": 272,
+      "n_groups": 34,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.077062,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 475,
+      "n_groups": 46,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1692,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.033333,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.02,
+      "n": 50,
+      "n_groups": 15,
+      "tiny": false
+     }
+    },
+    "hit50_not_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.409616,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 12,
+      "n_groups": 7,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.148185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 90,
+      "n_groups": 23,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.077062,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 462,
+      "n_groups": 46,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1685,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.336267,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 23,
+      "n_groups": 9,
+      "tiny": false
+     }
+    },
+    "post_minus_pre_all": {
+     "diff": -0.014124,
+     "hi": -0.003424,
+     "lo": -0.029419,
+     "n_a": 2167,
+     "n_b": 354
+    },
+    "post_minus_pre_not_in_mpd": {
+     "diff": 0.0,
+     "hi": 0.0,
+     "lo": 0.0,
+     "n_a": 2147,
+     "n_b": 125
+    }
+   },
+   "isrc": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.176467,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 61,
+      "n_groups": 19,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.032722,
+      "hits": 4,
+      "lo": 0.003267,
+      "mean": 0.013937,
+      "n": 287,
+      "n_groups": 41,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.078705,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 502,
+      "n_groups": 45,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1611,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.027279,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.016667,
+      "n": 60,
+      "n_groups": 19,
+      "tiny": false
+     }
+    },
+    "hit50_not_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.231636,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 28,
+      "n_groups": 14,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.112189,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 111,
+      "n_groups": 31,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.078705,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 491,
+      "n_groups": 45,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1610,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.247053,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 32,
+      "n_groups": 13,
+      "tiny": false
+     }
+    },
+    "post_minus_pre_all": {
+     "diff": -0.012255,
+     "hi": -0.002932,
+     "lo": -0.02459,
+     "n_a": 2113,
+     "n_b": 408
+    },
+    "post_minus_pre_not_in_mpd": {
+     "diff": 0.0,
+     "hi": 0.0,
+     "lo": 0.0,
+     "n_a": 2101,
+     "n_b": 171
+    }
+   },
+   "mode": "seeds",
+   "n_in_mpd": 249,
+   "n_not_in_mpd": 2272,
+   "overall": {
+    "ci": "bootstrap",
+    "hi": 0.003526,
+    "hits": 5,
+    "lo": 0.000465,
+    "mean": 0.001983,
+    "n": 2521,
+    "n_groups": 55,
+    "tiny": false
+   }
+  },
+  "clap_plus_text": {
+   "by_seed_era_not_in_mpd": {
+    "seeds post-2017 / song post-2017": {
+     "ci": "exact",
+     "hi": 0.072519,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1793,
+     "n_groups": 49,
+     "tiny": false
+    },
+    "seeds post-2017 / song pre-2018": {
+     "ci": "exact",
+     "hi": 0.112189,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 90,
+     "n_groups": 31,
+     "tiny": false
+    },
+    "seeds pre-2018 / song post-2017": {
+     "ci": "exact",
+     "hi": 0.459258,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 308,
+     "n_groups": 6,
+     "tiny": false
+    },
+    "seeds pre-2018 / song pre-2018": {
+     "ci": "exact",
+     "hi": 0.459258,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 81,
+     "n_groups": 6,
+     "tiny": false
+    }
+   },
+   "deezer": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.247053,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 32,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.054301,
+      "hits": 5,
+      "lo": 0.0,
+      "mean": 0.018382,
+      "n": 272,
+      "n_groups": 34,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.006961,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.002105,
+      "n": 475,
+      "n_groups": 46,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1692,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.033333,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.02,
+      "n": 50,
+      "n_groups": 15,
+      "tiny": false
+     }
+    },
+    "hit50_not_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.409616,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 12,
+      "n_groups": 7,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.148185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 90,
+      "n_groups": 23,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.077062,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 462,
+      "n_groups": 46,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1685,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.336267,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 23,
+      "n_groups": 9,
+      "tiny": false
+     }
+    },
+    "post_minus_pre_all": {
+     "diff": -0.016488,
+     "hi": 0.0,
+     "lo": -0.03955,
+     "n_a": 2167,
+     "n_b": 354
+    },
+    "post_minus_pre_not_in_mpd": {
+     "diff": 0.0,
+     "hi": 0.0,
+     "lo": 0.0,
+     "n_a": 2147,
+     "n_b": 125
+    }
+   },
+   "isrc": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.176467,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 61,
+      "n_groups": 19,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.06063,
+      "hits": 6,
+      "lo": 0.0,
+      "mean": 0.020906,
+      "n": 287,
+      "n_groups": 41,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.078705,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 502,
+      "n_groups": 45,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1611,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "bootstrap",
+      "hi": 0.027279,
+      "hits": 1,
+      "lo": 0.0,
+      "mean": 0.016667,
+      "n": 60,
+      "n_groups": 19,
+      "tiny": false
+     }
+    },
+    "hit50_not_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.231636,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 28,
+      "n_groups": 14,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.112189,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 111,
+      "n_groups": 31,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.078705,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 491,
+      "n_groups": 45,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1610,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.247053,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 32,
+      "n_groups": 13,
+      "tiny": false
+     }
+    },
+    "post_minus_pre_all": {
+     "diff": -0.017157,
+     "hi": 0.0,
+     "lo": -0.0424,
+     "n_a": 2113,
+     "n_b": 408
+    },
+    "post_minus_pre_not_in_mpd": {
+     "diff": 0.0,
+     "hi": 0.0,
+     "lo": 0.0,
+     "n_a": 2101,
+     "n_b": 171
+    }
+   },
+   "mode": "prompt",
+   "n_in_mpd": 249,
+   "n_not_in_mpd": 2272,
+   "overall": {
+    "ci": "bootstrap",
+    "hi": 0.00694,
+    "hits": 7,
+    "lo": 0.0,
+    "mean": 0.002777,
+    "n": 2521,
+    "n_groups": 55,
+    "tiny": false
+   }
+  },
+  "clap_text": {
+   "by_seed_era_not_in_mpd": {
+    "seeds post-2017 / song post-2017": {
+     "ci": "exact",
+     "hi": 0.072519,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 1793,
+     "n_groups": 49,
+     "tiny": false
+    },
+    "seeds post-2017 / song pre-2018": {
+     "ci": "exact",
+     "hi": 0.112189,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 90,
+     "n_groups": 31,
+     "tiny": false
+    },
+    "seeds pre-2018 / song post-2017": {
+     "ci": "exact",
+     "hi": 0.459258,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 308,
+     "n_groups": 6,
+     "tiny": false
+    },
+    "seeds pre-2018 / song pre-2018": {
+     "ci": "exact",
+     "hi": 0.459258,
+     "hits": 0,
+     "lo": 0.0,
+     "mean": 0.0,
+     "n": 81,
+     "n_groups": 6,
+     "tiny": false
+    }
+   },
+   "deezer": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.247053,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 32,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.102818,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 272,
+      "n_groups": 34,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.077062,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 475,
+      "n_groups": 46,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1692,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.218019,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 50,
+      "n_groups": 15,
+      "tiny": false
+     }
+    },
+    "hit50_not_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.409616,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 12,
+      "n_groups": 7,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.148185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 90,
+      "n_groups": 23,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.077062,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 462,
+      "n_groups": 46,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1685,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.336267,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 23,
+      "n_groups": 9,
+      "tiny": false
+     }
+    },
+    "post_minus_pre_all": {
+     "diff": 0.0,
+     "hi": 0.0,
+     "lo": 0.0,
+     "n_a": 2167,
+     "n_b": 354
+    },
+    "post_minus_pre_not_in_mpd": {
+     "diff": 0.0,
+     "hi": 0.0,
+     "lo": 0.0,
+     "n_a": 2147,
+     "n_b": 125
+    }
+   },
+   "isrc": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.176467,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 61,
+      "n_groups": 19,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.086044,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 287,
+      "n_groups": 41,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.078705,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 502,
+      "n_groups": 45,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1611,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.176467,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 60,
+      "n_groups": 19,
+      "tiny": false
+     }
+    },
+    "hit50_not_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.231636,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 28,
+      "n_groups": 14,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.112189,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 111,
+      "n_groups": 31,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "exact",
+      "hi": 0.078705,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 491,
+      "n_groups": 45,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "exact",
+      "hi": 0.064871,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 1610,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.247053,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 32,
+      "n_groups": 13,
+      "tiny": false
+     }
+    },
+    "post_minus_pre_all": {
+     "diff": 0.0,
+     "hi": 0.0,
+     "lo": 0.0,
+     "n_a": 2113,
+     "n_b": 408
+    },
+    "post_minus_pre_not_in_mpd": {
+     "diff": 0.0,
+     "hi": 0.0,
+     "lo": 0.0,
+     "n_a": 2101,
+     "n_b": 171
+    }
+   },
+   "mode": "prompt",
+   "n_in_mpd": 249,
+   "n_not_in_mpd": 2272,
+   "overall": {
+    "ci": "exact",
+    "hi": 0.064871,
+    "hits": 0,
+    "lo": 0.0,
+    "mean": 0.0,
+    "n": 2521,
+    "n_groups": 55,
+    "tiny": false
+   }
+  },
+  "seed_centroid": {
+   "by_seed_era_not_in_mpd": {
+    "seeds post-2017 / song post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.08181,
+     "hits": 103,
+     "lo": 0.040195,
+     "mean": 0.057446,
+     "n": 1793,
+     "n_groups": 49,
+     "tiny": false
+    },
+    "seeds post-2017 / song pre-2018": {
+     "ci": "bootstrap",
+     "hi": 0.040407,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.011111,
+     "n": 90,
+     "n_groups": 31,
+     "tiny": false
+    },
+    "seeds pre-2018 / song post-2017": {
+     "ci": "bootstrap",
+     "hi": 0.030828,
+     "hits": 5,
+     "lo": 0.003048,
+     "mean": 0.016234,
+     "n": 308,
+     "n_groups": 6,
+     "tiny": false
+    },
+    "seeds pre-2018 / song pre-2018": {
+     "ci": "bootstrap",
+     "hi": 0.061224,
+     "hits": 1,
+     "lo": 0.0,
+     "mean": 0.012346,
+     "n": 81,
+     "n_groups": 6,
+     "tiny": false
+    }
+   },
+   "deezer": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.247053,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 32,
+      "n_groups": 13,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.102818,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 272,
+      "n_groups": 34,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.06444,
+      "hits": 18,
+      "lo": 0.019607,
+      "mean": 0.037895,
+      "n": 475,
+      "n_groups": 46,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.079891,
+      "hits": 92,
+      "lo": 0.036865,
+      "mean": 0.054374,
+      "n": 1692,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.218019,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 50,
+      "n_groups": 15,
+      "tiny": false
+     }
+    },
+    "hit50_not_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.409616,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 12,
+      "n_groups": 7,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "exact",
+      "hi": 0.148185,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 90,
+      "n_groups": 23,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.0662,
+      "hits": 18,
+      "lo": 0.020257,
+      "mean": 0.038961,
+      "n": 462,
+      "n_groups": 46,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.080077,
+      "hits": 92,
+      "lo": 0.036958,
+      "mean": 0.054599,
+      "n": 1685,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.336267,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 23,
+      "n_groups": 9,
+      "tiny": false
+     }
+    },
+    "post_minus_pre_all": {
+     "diff": 0.050761,
+     "hi": 0.071358,
+     "lo": 0.035213,
+     "n_a": 2167,
+     "n_b": 354
+    },
+    "post_minus_pre_not_in_mpd": {
+     "diff": 0.051234,
+     "hi": 0.07198,
+     "lo": 0.035725,
+     "n_a": 2147,
+     "n_b": 125
+    }
+   },
+   "isrc": {
+    "hit50": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.176467,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 61,
+      "n_groups": 19,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.023394,
+      "hits": 2,
+      "lo": 0.0,
+      "mean": 0.006969,
+      "n": 287,
+      "n_groups": 41,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.070425,
+      "hits": 21,
+      "lo": 0.020617,
+      "mean": 0.041833,
+      "n": 502,
+      "n_groups": 45,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.079758,
+      "hits": 87,
+      "lo": 0.035894,
+      "mean": 0.054004,
+      "n": 1611,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.176467,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 60,
+      "n_groups": 19,
+      "tiny": false
+     }
+    },
+    "hit50_not_in_mpd": {
+     "2010-13": {
+      "ci": "exact",
+      "hi": 0.231636,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 28,
+      "n_groups": 14,
+      "tiny": false
+     },
+     "2014-17": {
+      "ci": "bootstrap",
+      "hi": 0.052185,
+      "hits": 2,
+      "lo": 0.0,
+      "mean": 0.018018,
+      "n": 111,
+      "n_groups": 31,
+      "tiny": false
+     },
+     "2018-20": {
+      "ci": "bootstrap",
+      "hi": 0.070912,
+      "hits": 21,
+      "lo": 0.021237,
+      "mean": 0.04277,
+      "n": 491,
+      "n_groups": 45,
+      "tiny": false
+     },
+     "2021+": {
+      "ci": "bootstrap",
+      "hi": 0.079931,
+      "hits": 87,
+      "lo": 0.035895,
+      "mean": 0.054037,
+      "n": 1610,
+      "n_groups": 55,
+      "tiny": false
+     },
+     "<=2009": {
+      "ci": "exact",
+      "hi": 0.247053,
+      "hits": 0,
+      "lo": 0.0,
+      "mean": 0.0,
+      "n": 32,
+      "n_groups": 13,
+      "tiny": false
+     }
+    },
+    "post_minus_pre_all": {
+     "diff": 0.04621,
+     "hi": 0.06776,
+     "lo": 0.029191,
+     "n_a": 2113,
+     "n_b": 408
+    },
+    "post_minus_pre_not_in_mpd": {
+     "diff": 0.039708,
+     "hi": 0.064026,
+     "lo": 0.016015,
+     "n_a": 2101,
+     "n_b": 171
+    }
+   },
+   "mode": "seeds",
+   "n_in_mpd": 249,
+   "n_not_in_mpd": 2272,
+   "overall": {
+    "ci": "bootstrap",
+    "hi": 0.063053,
+    "hits": 110,
+    "lo": 0.029399,
+    "mean": 0.043633,
+    "n": 2521,
+    "n_groups": 55,
+    "tiny": false
+   }
+  }
+ },
+ "playlists": 55,
+ "selection": {
+  "hidden_songs": 2521,
+  "mostly_pre2018": 13,
+  "playlists": 204,
+  "selected": 55,
+  "too_few_matched": 136
+ }
+}

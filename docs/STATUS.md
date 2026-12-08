@@ -18,40 +18,38 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   backup: `data/evaluation_app/live-exports/predeploy-demote-20261207T162110Z/` (gitignored);
   rollback source on EC2: `/opt/playlist-lab/source-backup.TQBO3Tz3/source.tar`.
 
-## 2026-12-01 — Improved-CLAP `clap_plus` arm for the second pilot (Kartik)
+## 2026-12-03 — Second pilot live: `clap_plus` vs LLM and playlist search, single screen (Kartik)
 
-- **Ready on branch `feat/clap-plus`** (from `feat/single-ab`, not deployed):
-  `experiments/autoresearch/methods/clap_plus.py` routes each request to seed
-  centroid, text adapter, or their blend `normalise(w * adapter + (1 - w) *
-  centroid)`, each followed by a popularity rerank (no co-occurrence or title
-  matching); no usable signal returns the most popular songs. mpd-dev P@5 of the
-  seeds path is .103 (plain centroid .010), of the blend .098 at w = 0.3 (dev
-  sweep 0.1-0.7; 0.1-0.3 tie, 0.5 .092, 0.7 .084); the text path is the stack's
-  adapter fallback (held-out mpd-test .067). Playlist Lab serves it as the `clap_plus`
-  arm from a checksummed bundle without the train matrix; default design
-  `clap_plus` vs `llm`/`playlist_search`, paired. `evaluation_app.stack_parity`
-  checks harness vs serving top-50 parity for either bundle arm. Deploy steps:
-  [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8.
-- **Single setup fixes (2026-12-03):** per-turn results count every drawn
-  round against the drawn arm (empty or not-applicable draws = zero keeps) and
-  compare within request mode; each session keeps the weights it started with;
-  `MLIP_STUDY_ARM_WEIGHTS` overrides the units' treatment/controls; the empty
-  drawn panel is no longer sent to the browser.
-- **Remaining:** export the bundle on the DGX and run parity; deploy,
-  re-measure memory and latency, and complete one private round per arm before
-  participants.
-
-## 2026-11-29 — Single-screen per-turn A/B study setup (Kartik)
-
-- **Ready on branch `feat/single-ab`** (from `feat/stack-arm`, not deployed): Playlist Lab setup
-  `single` shows one suggestion list; each round's recommender is drawn independently (default equal
-  weights over treatment and controls, tunable with `MLIP_STUDY_ARM_WEIGHTS`), stored per round with
-  its weights. If the drawn arm shows nothing, another arm fills the screen and the round is counted
-  as a fallback, never compared. `evaluation_app.results` reports per-turn designs (treatment keep rate
-  minus control keep rate per participant) separately from paired ones. Switch on with
-  `MLIP_STUDY_SETUP=single` (`docs/AWS_OPERATIONS.md` §8).
-- **Limitation:** rounds share one playlist, so kept songs from earlier rounds shape later rounds of
-  either arm; the final rating cannot be attributed to an arm.
+- **Live on public HTTPS from 2026-12-03 13:00 to 2026-12-08 23:59 EST** (branch
+  `feat/clap-plus`; EC2 `playlist-lab-migration`). Setup `single`: each round's
+  recommender is drawn independently with equal weights over `clap_plus`, `llm`
+  and `playlist_search` (`MLIP_STUDY_ARM_WEIGHTS`, fixed per session), and the
+  participant sees one suggestion list. An on-instance systemd timer stops the
+  instance at the end of the window; termination protection is on. The 41-session
+  first-pilot database was exported before the switch (see Remaining pilot work).
+- **`clap_plus`** (`experiments/autoresearch/methods/clap_plus.py`) is improved
+  CLAP only, no co-occurrence or title matching: seeds use the seed centroid,
+  text uses the trained text adapter, text + seeds use `normalise(0.3 * adapter +
+  0.7 * centroid)`, each followed by a popularity rerank; no usable signal returns
+  the most popular songs. mpd-dev P@5: seeds .103 (plain centroid .010), blend
+  .098 (w sweep 0.1-0.7: 0.1-0.3 tie, 0.5 .092, 0.7 .084); text is the stack's
+  adapter fallback (held-out mpd-test .067). Served from a checksummed bundle;
+  `evaluation_app.stack_parity` checks harness vs serving top-50 parity (199/200
+  identical lists on EC2, one float near-tie).
+- **Checks on EC2 before opening:** retrieval RSS 4.7 GB, encoder 0.8 GB, 9.7 GB
+  free; per-request latency `clap_plus` 1.2-1.5 s, `playlist_search` 3.4-3.8 s,
+  `llm` ~9 s (participants may notice the slower arm). Team YouTube Music
+  credentials were refreshed on 2026-12-03 and pass the auth check.
+- **Analysis (per-turn, intention to treat):** a round counts against its drawn
+  arm even if it showed nothing (empty, unavailable or not-applicable = zero
+  keeps); arms are compared within request mode, then averaged per participant.
+  `playlist_search` does not handle text + playlist requests (not applicable,
+  another arm fills the screen), so it scores zero in that mode by design; decide
+  before unblinding whether to report that mode with or without it.
+- **Limitation:** rounds share one playlist, so kept songs from earlier rounds
+  shape later rounds of either arm; the final rating cannot be attributed to an arm.
+- **Remaining:** export and analyze after 2026-12-08 (`evaluation_app.results`;
+  steps in [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8).
 
 ## 2026-11-22 — Autoresearch loop and temporal shift study (Kartik)
 
@@ -70,8 +68,9 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   floor .046. On `ytm-test` it scores .085 / .080 / .040 where every CLAP
   baseline scores 0. Recommendations are mainstream (median ~12k training
   playlists vs 8-25 for CLAP), addressing the "too obscure" feedback; randomised
-  sampling only lowered P@5. Served as the Playlist Lab `stack` arm on branch
-  `feat/stack-arm` (deployment-ready, not yet deployed; see Field evaluation).
+  sampling only lowered P@5. Servable as the Playlist Lab `stack` arm (branch
+  `feat/stack-arm`) but not deployed: the second pilot tests the CLAP-only
+  `clap_plus` arm instead (entry above).
 - **Temporal study.** [results/temporal/summary.md](../results/temporal/summary.md)
   (`python -m experiments.temporal.run_all`). Newer songs are missing from the
   catalog (post-2017 YTM hidden songs present 1/111 by ISRC era vs 155/251 for
@@ -79,13 +78,36 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   in odds ruled out); the co-occurrence ranker ranks 2014-17 songs lower at
   equal popularity (OR 0.55-0.76). Adding the YTM eval pool recovers little (an
   upper bound: the pool is answer-enriched). Post-2017 trend terms never appear
-  in MPD titles, and CLAP matches them less strongly than old genre names. The
-  post-2017 encoder question stays unresolved for lack of hits.
+  in MPD titles, and CLAP matches them less strongly than old genre names.
+- **Improved CLAP by era (2026-12-05, branch `ar/clap-plus-eras`).** `clap_plus`
+  added to Q1b, Q2 and Q2b ([encoder_gap.md](../results/temporal/encoder_gap.md)).
+  On mpd-dev its seeds path finds 10x more in-catalog hidden songs than the plain
+  centroid (hit@50 .060 vs .006), and still shows no consistent in-window era
+  effect (2014-17 vs <=2009 odds ratio ISRC 0.91 [0.84, 1.00], Deezer 1.38
+  [1.16, 1.62]; flexible popularity control 1.02-1.58, direction not robust). Its
+  text path (adapter) ranks 2014-17 songs lower at equal popularity in most fits
+  (ISRC 0.64 [0.57, 0.74], Deezer 0.71 [0.59, 0.85]; flexible 0.70-0.82).
+  `clap_plus` cannot answer the post-2017 question, for a structural reason
+  (Q7 below answers it for plain CLAP): the popularity rerank scores songs by MPD training occurrences, which are 0 for every added
+  pool or post-2017 song, so on ytm-test `clap_plus` never places an added song
+  in its top 50 (0 of 5,000 slots, vs 167 of 2,000 for the plain centroid) and
+  finds 0/196 ISRC post-2017 hidden songs (0/2,272 non-MPD songs on the Q7 test
+  set). A popularity prior learned from the old catalog hides new music.
+- **Drift (2026-12-02, branch `ar/post2017-corpus`).** Covariate drift (Q5,
+  [embedding_drift.md](../results/temporal/embedding_drift.md)): with song source
+  held fixed (LAION-DISCO by ISRC era, pre-2018 control sample), CLAP audio
+  separates from 2014-17 gradually in both directions (probe AUC 2010-13 0.62,
+  <=2009 0.75, 2018-20 0.66, 2021+ 0.73), and the nearest catalog song is as
+  close for 2021+ songs (cos 0.920) as for 2014-17 (0.923): no jump, no coverage
+  hole. Concept drift (Q6, [name_drift.md](../results/temporal/name_drift.md);
+  22 mood/activity terms frozen in `experiments/temporal/mood_terms.yaml`): 20/22
+  terms select different audio before 2017 than in 2017 (background-adjusted,
+  beyond a same-size null), and CLAP text-audio alignment falls over 2013-17 for
+  8 (dance, party, workout, ...), rises for chill, feels, throwback.
 - **Limits.** MPD "prompts" are playlist titles (97.8% match a training title),
   so free-text quality rests on the 20 YTM prompts. ISRC and Deezer agree on era
   about 76% of the time; ~70% of YTM hidden songs have no era label.
-- **Report.** Draft in Overleaf `final_project.tex` (figures in
-  `figures/final_project/`); needs an Overleaf compile and team review.
+- **Report.** Overleaf `temporal_shift.tex` (see Final project below).
 
 ## Final project: temporal distribution shift (topic submitted 2026-11-20)
 
@@ -114,13 +136,35 @@ Analyses and report: Kartik. Report: Overleaf `temporal_shift.tex` (renamed from
   alignment falls over 2013–17 for 8 of them (e.g. dance −40%, party, workout).
   Prompt retrieval should lean on current playlist titles or a retrained adapter.
 - [x] Draft the report (`temporal_shift.tex`, figures in `figures/final_project/`).
-- [ ] Compile and review the report in Overleaf; align it with the final-report rubric.
-- [ ] Remaining limits: the distractors are a random LAION-DISCO sample (39k
+- [x] Drift analyses: Q2b distractors, Q5 embedding drift, Q6 mood-name drift (report sections and figures added 2026-12-02).
+- [x] Era analysis with improved CLAP (`clap_plus`, 2026-12-05): see the
+  autoresearch entry above; report sections Q1b, Q2, Q2b and limitations updated.
+- [x] `mpd-sub` record: no experiment re-embedded audio. All 8 `mpd-sub` runs are
+  plain `seed_centroid`/`clap_text` baselines (harness checks); every method,
+  including the text adapter, uses the frozen CLAP vectors. The report's claim
+  that "no re-embedded encoder beat the frozen embeddings" was corrected.
+- [ ] Compile and review the report in Overleaf: sections checked by hand (braces,
+  references, figure files); no local LaTeX toolchain, and the final-report rubric
+  is not in the repository.
+- [x] Post-2017 test set with ground truth (Q7, 2026-12-05,
+  [p17test.md](../results/temporal/p17test.md)). Design frozen before collection
+  (`experiments/temporal/p17test.yaml`): 42 queries (20 trend terms, 22 mood
+  terms + "2024") found 204 public YouTube Music playlists; all 10,377 tracks went
+  through the Deezer strict match + pinned CLAP pipeline (3,809 embedded,
+  `$MLIP_DATA/post2017/testset/`); 55 playlists have >= 20 embedded songs, mostly
+  ISRC 2018+ (5 seeds, 2,521 hidden songs, catalog `full+post2017+p17test`).
+  Among hidden songs outside MPD (one embedding pipeline, zero MPD popularity),
+  plain CLAP finds post-2017 songs more often than older ones (hit@50 +0.040
+  [+0.016, +0.064], ISRC era), through era matching with the seeds: post-2017
+  seeds find post-2017 songs at .057 vs older songs .011; pre-2018 seeds (6
+  playlists) find post-2017 songs at .016 vs older .012. No evidence that CLAP
+  embeds post-2017 audio worse. `clap_plus` finds 0 of 2,272 hidden songs outside
+  MPD (popularity prior), `clap_text` none at all. Limits: playlists are dated by
+  their songs (YouTube Music has no creation date), 37% of tracks have a strict
+  Deezer match, and pre-2018 cells are small.
+- Remaining limits: the distractors are a random LAION-DISCO sample (39k
   candidates lost to failed preview downloads), and concept drift is measured
-  only to 2017. Next steps if time allows: re-run the era analysis with improved
-  CLAP (popularity re-rank, adapter) for more hits; a post-2017 test set with
-  ground truth (playlists created after 2018); record what the `mpd-sub`
-  re-embedding experiments tried.
+  only to 2017.
 - Seasonal variation (seasons, holidays) is assumed covered by the data and is
   not tested.
 
@@ -130,14 +174,14 @@ Due November 19, 2026, at 11:30pm. The assignment calls for revisions to the
 offline evaluation, a two-page randomized field evaluation design, and an
 end-to-end pilot with real participants.
 
-- **Stack arm (2026-11-23, branch `feat/stack-arm`, not yet deployed).** The
-  retrieval service serves `stack` at `/recommend_stack` from a checksummed
+- **Stack arm (2026-11-23, branch `feat/stack-arm`, not deployed).** The
+  retrieval service can serve `stack` at `/recommend_stack` from a checksummed
   bundle (`evaluation_app/stack_service.py`); the study design is a deploy-time
-  setting (`MLIP_STUDY_TREATMENT`/`MLIP_STUDY_CONTROLS`), default `stack` vs
-  `retrieval`, and `evaluation_app.results` reports each design separately.
-  Deploy steps, rollback and DGX gate-4 numbers (5.5 GB retrieval RSS, 28 s
-  warm-up, p95 0.51 s) are in [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8;
-  remaining: deploy, re-measure on m7i, private round per arm.
+  setting (`MLIP_STUDY_TREATMENT`/`MLIP_STUDY_CONTROLS`), and
+  `evaluation_app.results` reports each design separately. DGX numbers (5.5 GB
+  retrieval RSS, 28 s warm-up, p95 0.51 s) are in
+  [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8. The second pilot serves
+  `clap_plus` from the same bundle mechanism instead (top entry).
 - **Private CPU hosting (2026-11-19).** Playlist Lab is installed on
   `playlist-lab-migration` in `us-east-1` with the full 1.03 million-track
   HNSW catalog. All six serving files passed checksum verification. OpenRouter
@@ -148,17 +192,17 @@ end-to-end pilot with real participants.
 - **Public paired study (2026-11-19).** The existing CloudFront HTTPS address
   now serves the randomized two-panel app. The public page and session-state
   API respond; the study service is active and the retrieval preview is stopped.
-  Public feedback uses fresh `live.sqlite` with zero sessions at cutover;
-  private acceptance and old preview data remain separate. The instance is
-  running with no shutdown scheduled. Spandan facilitates the first two real
-  sessions, owns the export after one or two days, and will delete the database
-  December 15 after reviewing the export.
+  Public feedback uses `live.sqlite`; private acceptance and old preview data
+  remain separate. The first pilot ran 2026-11-19 to 11-21 (41 sessions, results
+  below); the second pilot uses the same database (top entry). Spandan deletes
+  the database December 15 after reviewing the exports.
   [Public site and operations](aws_migration_plan.md#public-paired-study)
 - **AWS operations handoff (2026-11-19).** [AWS_OPERATIONS.md](AWS_OPERATIONS.md)
   and `scripts/operations/` document fresh-terminal login, lifecycle, SSH,
   read-only live-data backup/export, credential checks, deployment rollback,
-  diagnostics, and teardown. Local shell syntax and data-path review passed; live
-  AWS verification awaits a usable `mlip` sign-in/network session.
+  diagnostics, and teardown. Verified live during the 2026-12-03 deploy (Instance
+  Connect SSH, backup/export, credential check, rollback backup); remove any
+  temporary SSH security-group rule after use.
 
 ### Evaluation app implementation (2026-11-18)
 
@@ -185,28 +229,42 @@ end-to-end pilot with real participants.
   retrieval returned five playlist-only suggestions. The paired keep rate uses
   rounds with at least one song shown in each panel. Public HTTPS has passed
   page and session-state checks. Private synthetic acceptance data exported and
-  analyzed successfully; a real participant flow remains untested.
+  analyzed successfully; the first pilot then exercised the real participant flow.
 - **Handoff.** Setup in [README](../README.md#evaluation-app), choices in
   [assumptions and decisions](../assumptions_and_decisions.md), and unresolved
-  study inputs in [questions](../questions.md). Participant sessions remain
-  pending.
+  study inputs in [questions](../questions.md).
 
 - **Participant results analysis (2026-11-19, Spandan).**
   `evaluation_app.results` validates JSON exports and produces participant-level
   paired keep-rate comparisons, baseline summaries, screening counts, and
   diagnostic feedback/coverage metrics as JSON plus optional CSV. Live and
   rehearsal cohorts are separate; six focused tests pass, and the existing
-  rehearsal export was analyzed. No live participant outcomes are available yet.
+  rehearsal export was analyzed. Since 2026-12-03 it also scores the single
+  setup per turn (intention to treat, within request mode).
   [Usage and metric definitions](../README.md#analyze-participant-results)
 
-### Remaining pilot work
+### Pilot work
 
-- [ ] Run an end-to-end participant pilot. Start with one completed session per
-  pairing through public HTTPS; verify feedback and export from `live.sqlite`.
-- [ ] After one or two days, export and analyze live results. Confirm the
-  participant screening counts and delete the database December 15 after review.
-- [ ] Finish the field evaluation writeup, including participant outcomes and
-  the proposed full study's sample size and power.
+- [x] End-to-end participant pilot through public HTTPS (paired, retrieval vs
+  one baseline; 2026-11-19 to 11-21).
+- [x] Export and analyze (export 2026-12-03, gitignored:
+  `data/evaluation_app/live-exports/export-20261203T054535Z-0dLra9/`, with
+  `pilot1-metrics.json`). Screening: 41 sessions, 31 included, 10 incomplete.
+  Retrieval kept fewer songs than both baselines (mean of per-participant keep
+  rates over paired rounds; gap in points, session-bootstrap 95% CI):
+  vs LLM 16.1% vs 48.8%, 14 participants, 49 rounds, gap -32.7 [-43.9, -22.5],
+  13 of 14 favour the LLM; vs YouTube Music playlist search 16.1% vs 34.0%,
+  17 participants, 47 rounds, gap -17.8 [-30.5, -6.5]. Mean final rating 3.84
+  (n = 31). Pooled over rounds, the gap vs the LLM is largest on text-only
+  requests (15.7% vs 55.7%) and smallest on playlist-only ones (15.4% vs 16.9%).
+- [x] Field evaluation writeup with outcomes and power (Overleaf
+  `field_evaluation.tex`, submitted with the 29 sessions available on
+  2026-11-20). With the final 31 sessions, the per-comparison sample size for a
+  ten-point gap at 80% power (two-sided paired t, alpha 0.025) is 48 sessions
+  vs LLM (SD 21.7 points; 40 in the writeup) and 73 vs YouTube Music (SD 27.1).
+- [ ] Second pilot (`clap_plus`, single screen, 2026-12-03 to 12-08): export and
+  analyze after it closes (top entry).
+- [ ] Delete the live database December 15 after reviewing both exports (Spandan).
 
 ## 2026-10-30 — Prompt-only playlist-search baseline scored
 
@@ -263,8 +321,9 @@ end-to-end pilot with real participants.
   **0.35 / 0.20**, NDCG **0.1442 / 0.0881**. Hits concentrate in examples
   3, 12 and 32; only 26/40 inputs have any hidden song among the embedded
   candidates, so the candidate pool caps every pool-based method.
-- **Remaining:** fixed-setting pooling/diversity variants and CLAP reranking of
-  Radio Pool candidates (needs vectors for those candidates).
+- **Superseded (2026-11-22):** pool-based variants were replaced by full-catalog
+  methods in the harness (popularity rerank, co-occurrence); Radio Pool is
+  excluded as unfair, so its candidates were not reranked.
 
 ## 2026-10-29 — Partial-playlist seed embeddings complete (Kartik)
 
@@ -284,11 +343,10 @@ end-to-end pilot with real participants.
   followed by seed-based reranking. Compare seed-similarity and diversity-aware
   rerankers while preserving text relevance when the request conflicts with the
   existing playlist. These combined-input methods are not implemented or scored.
-- **Remaining:** make the fallback and cache-overlay path reproducible for
-  teammates, then evaluate seed-only retrieval, text-plus-seed retrieval, and
-  seed-based reranking. Embedding coverage does not establish recommendation
-  quality; the slowed-and-reverb iTunes match has a duration mismatch with its
-  original YouTube upload, accepted for this pilot.
+- **Follow-up:** seed-only and text-plus-seed retrieval were scored (entries
+  above) and then in the full-catalog harness, which reads the seed vectors
+  directly (`ytm-test`). The slowed-and-reverb iTunes match has a duration
+  mismatch with its original YouTube upload, accepted for this pilot.
 
 ## 2026-10-28 — Prompt-only retrieval infrastructure and modeling progress (Harsh)
 
@@ -402,9 +460,10 @@ end-to-end pilot with real participants.
   `/data/user_data/hpoonia/mlip/retrieval/mpd-v1/`; model features/checkpoints
   under `/data/user_data/hpoonia/mlip/overnight/`. These are Babel-local,
   gitignored artifacts; no datasets, weights or live run logs are added here.
-- **Remaining:** independent constraint-focused review with audio listening,
-  reliable recording metadata, final model selection and comparable baseline
-  evaluation, seed-conditioned modeling, and the ML milestone writeup.
+- **Superseded (2026-11-22):** model selection, comparable baseline evaluation
+  and seed-conditioned modeling moved to the full-catalog harness (stack,
+  `clap_plus`); the ML milestone writeup was submitted. No constraint-focused
+  listening review was done.
 
 ## 2026-10-26 — CLAP audio embeddings for MPD and eval songs (Kartik)
 
@@ -424,9 +483,9 @@ end-to-end pilot with real participants.
   user uploads. Only **29% of hidden partial songs** are covered, so scores on
   covered songs are biased toward official audio. Full overlap between eval songs
   and MPD is not computed; the prompt-reference subset is audited above.
-- **Remaining:** seed-conditioned embedding evaluation; the v2 matching
-  policy in `spotify/src/mpd.py` (+~19% on a no-match sample) is implemented
-  but not run over MPD.
+- **Follow-up:** seed-conditioned evaluation was done (seed-only CLAP, harness).
+  The v2 matching policy in `spotify/src/mpd.py` (+~19% on a no-match sample) is
+  implemented but not run over MPD; the catalog stays frozen for comparability.
 
 ## 2026-10-05 — Evaluation pipeline and continuation baselines scored (Spandan)
 
@@ -447,8 +506,8 @@ end-to-end pilot with real participants.
   songs); exact-ID matching misses alternate uploads; co-occurrence only knows
   songs in the 60 reference playlists.
   Before LLM scoring, handle short/empty outputs: the current evaluator rejects
-  lists shorter than five and skips empty ones. Co-occurrence still needs a final
-  deterministic tie-breaker; saved predictions preserve the reported run.
+  lists shorter than five and skips empty ones. Saved predictions preserve the
+  reported co-occurrence run; harness methods break ties by popularity, then row.
 
 ## 2026-10-05 — Zero-shot LLM baseline scored (Ayush)
 
@@ -477,8 +536,9 @@ end-to-end pilot with real participants.
   are invented or misattributed songs, duplicates, and repeated seeds; classical
   credits rarely resolve. Temperature 0 is not repeatable on these endpoints (a
   rerun of examples 11–20 shared 0–4 of 10 songs), so single-run scores are noisy.
-- **Remaining:** prompt + seeds generation (needs a written request per partial
-  input); prompt constraint/validity checks. A local DeepSeek V4 Flash run
+- **Follow-up:** prompt + seeds generation exists as the Playlist Lab `llm` arm
+  (participants write the request) but is not scored offline; prompt
+  constraint/validity checks were not pursued. A local DeepSeek V4 Flash run
   (`--backend local`, `data/llm/runs/deepseek-local-v1/`) covers only the 20
   prompts and five-seed ids 1–20, so it is **excluded from the model
   comparison**: do not report it in results tables.
@@ -532,79 +592,25 @@ end-to-end pilot with real participants.
 - **Other tooling:** earlier Spotify API/metadata tooling remains in
   `spotify/`; no interactive prototype is implemented.
 
-## Initial ML solution — current checklist
+## Earlier milestones (submitted)
 
-**Prompt-only retrieval owner:** Harsh; other items shared. **State:** search
-infrastructure shared; learned retrieval remains exploratory. Due October 29; see the
-[assignment](../milestones/initial_ml_solution.md). **Draft:** `initial_ml.tex` in
-the Overleaf project (`baselines.tex` remains the baselines report).
+Baselines (`baselines.tex`, graded), initial ML solution (`initial_ml.tex`, due
+October 29) and their revisions are submitted; assignments in
+[baselines](../milestones/baselines.md) and
+[initial ML solution](../milestones/initial_ml_solution.md). Their open checklist
+items were resolved by later work or dropped:
 
-- [x] Implement and benchmark exact/IVF/HNSW over the full audio-covered MPD catalog.
-- [x] Audit recording-overlap coverage and raw-CLAP development recommendations.
-- [x] Explore metadata/title-supervised retrieval and record validation comparisons locally.
-- [ ] Select a final method with independent constraint/relevance evidence.
-- [ ] Compare the chosen ML method and baselines on the same split and metric.
-- [x] Score seed-conditioned retrieval on all 40 inputs: seed-only CLAP and
-  prompt + playlist fusion (entries above).
-- [ ] Milestone writeup: on precision@5 / hit rate@5, seed-only CLAP is above
-  co-occurrence and the LLM, level with or below YouTube Music (0.14 / 0.35 vs
-  0.13 / 0.40 with five seeds; 0.08 / 0.20 vs 0.08 / 0.30 with twenty).
-- [x] Baselines grading received: proposal revisions, split, metric, and
-  baseline descriptions meet expectations.
-- [x] Revise baseline results (scored 1): the prompt-only playlist-search
-  baseline excludes each prompt's three reference playlists and is scored on
-  all 20 prompts (P@5 **0.02**, Hit@5 **0.10**); results added to the writeup.
-- [ ] Revise the deployment bar (scored 1). Decided: precision@5 and hit
-  rate@5 are primary, NDCG@5 still reported; the user study judges per-song
-  acceptance, so song order is secondary.
-- [ ] Answer split questions: reference playlists are weak positives, not
-  ground truth; release years are unavailable (MPD playlists date from
-  2010–2017); decide whether to grow the continuation set (grader: curation can
-  be automated) and re-run baselines if so.
-- [ ] Continuation overlap with MPD (on Babel): eval seeds/hidden songs in the
-  embedded catalog and the reachable-hidden ceiling per input (max hit rate).
-- [ ] Define a held-out split for continuation model selection.
-- [ ] Compile the PDF and verify instructor/TA access to the GitHub repository.
-
-## Baselines milestone — current checklist
-
-### 1. Dataset and shared evaluation setup
-
-**Owner:** Harsh (datasets/pipelines); Spandan (evaluation pipeline).
-
-- [x] Collect prompt reference playlists and save reproducible snapshots.
-- [x] Prepare partial examples, hidden answers, verified seed-only copies, and handoff.
-- [x] Prepare plan for implementation and evaluation of baselines.
-- [x] Shared evaluation pipeline for partial-playlist continuation (`evaluation/`).
-- [x] Agree the reported split and constrained metric: precision@5 and hit rate@5
-  primary, NDCG@5 also reported.
-
-### 2. LLM baseline
-**Owner:** Ayush. **State:** prompt-only (20) and seeds-only (all 40 partial inputs) generated and scored.
-
-- [x] Implement and run prompt-only and seeds-only generation; record exact
-  model/version, prompts, outputs, cost, and latency.
-- [ ] Prompt + partial generation (deferred; request source TBD). Web search comparison is optional.
-- [x] Implement and report prompt-only proxy evaluation (reference-playlist overlap).
-- [ ] Prompt validity/constraint checks (e.g. instrumental, language, era).
-- [ ] Resolve prompt + partial evaluation (**TBD**) or justify deferring performance claims.
-
-### 3. Playlist-continuation baselines
-
-**Owner:** Spandan. **State:** YouTube Music and co-occurrence scored on all
-40 inputs. Radio Pool (per-seed radio aggregation) is excluded from the baseline
-comparison as unfair: it relies on YouTube Music's recommender, which may have
-learned from the hidden source playlists ([SCOPE](SCOPE.md)). Its code, predictions
-and `datasets/radio-pool-v1.zip` remain.
-
-- [x] Complete the YouTube Music continuation experiment on seed-only copies.
-- [x] Implement and run the required non-ML baseline (seed-song co-occurrence).
-  Prompt-based retrieval and LLM reranking are optional.
-- [ ] LLM Rerank over the same candidates (deferred, separate baseline).
-- [x] Score all comparable methods (including the LLM) on the same 40 inputs at K = 5.
-- [ ] Report results, failures, and proxy limitations in the writeup.
-
-### 4. Writeup and submission
-
-**Owner:** shared. **State:** baselines report submitted and graded; its
-revisions are due with the initial ML solution (above).
+- Final method selection and a same-split comparison with baselines: the
+  full-catalog harness selected the stack on mpd-dev and confirmed it on
+  held-out mpd-test and ytm-test ([leaderboard](../results/autoresearch/leaderboard.md),
+  2026-11-22 entry).
+- Deployment bar (P@5 and Hit@5 primary, NDCG@5 reported) and split questions:
+  answered in `field_evaluation.tex` ("Model metric and task metric", "Model
+  selection and held-out data"); held-out split `mpd-test`; release years now
+  come from ISRC and Deezer era labels.
+- Continuation overlap with MPD: 13% of YTM hidden songs are in the catalog,
+  with per-era coverage in [catalog_gap.md](../results/temporal/catalog_gap.md).
+- LLM prompt + partial generation runs live as the Playlist Lab `llm` arm, not
+  scored offline. Not pursued: LLM reranking over shared candidates and prompt
+  constraint checks (instrumental, language, era).
+- Unverified here: instructor/TA access to the GitHub repository.

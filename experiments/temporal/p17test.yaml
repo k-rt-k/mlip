@@ -1,0 +1,22 @@
+# Post-2017 test set with ground truth (Q7). Frozen 2026-12-05 BEFORE any playlist was collected or scored.
+# Source: public YouTube Music community playlists (no account), found by the queries below. MPD ends in 2017 and
+# YTM exposes no playlist creation date, so a playlist counts as post-2017 by its songs (selection rule below).
+# Queries: the 20 frozen Q3 trend terms (experiments/temporal/trend_prompts.yaml) as written, plus each frozen Q6
+# mood/activity term (experiments/temporal/mood_terms.yaml) with the year 2024 appended.
+queries:
+  trend_terms: experiments/temporal/trend_prompts.yaml
+  mood_terms: experiments/temporal/mood_terms.yaml
+  mood_suffix: " 2024"
+  limit_per_query: 5            # playlists kept per query (search_playlists.py --limit)
+max_duration_seconds: 900       # clean_tracks cap (as for ytm-test)
+# Every cleaned track goes through the same Deezer strict match + pinned CLAP preview pipeline as the post-2017
+# extension (mpd_pipeline.py, no era filter, no ISRC exclusion); post2017_collect.py --min-year 0 then keeps every
+# embedded song with its ISRC year and Deezer date.
+selection:
+  min_matched: 20               # embedded (strict Deezer match, ISRC) songs per playlist
+  min_post2017_share: 0.5       # share of embedded songs with ISRC year >= 2018
+  n_seeds: 5                    # first embedded songs in playlist order are the seeds; the rest are hidden
+prompt: playlist_title          # prompt mode: the playlist title, as for MPD
+# Catalog: full + post2017 distractors + every embedded test-set song (kind "full+post2017+p17test"), so every
+# hidden song is reachable. The comparison that holds pipeline and popularity fixed: hidden songs NOT in MPD (all
+# embedded by the same Deezer/CLAP pipeline, all with 0 MPD occurrences), post-2017 vs pre-2018 by ISRC year.

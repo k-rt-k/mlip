@@ -11,7 +11,8 @@ from evaluation.pool_keys import video_keys
 from spotify.src.eras import era_of
 
 
-def load_eras(data=None, *, store=None, include_eval=False, touch_logged=False, **key_inputs):
+def load_eras(data=None, *, store=None, include_eval=False, touch_logged=False, include_post2017=False,
+              **key_inputs):
     """DataFrame indexed by recording key: isrc_year, deezer_year, year, era_isrc, era_deezer, era.
 
     Catalog rows map catalog_id -> `store.keys` (store defaults to the full catalog; for eval rows it must
@@ -20,6 +21,8 @@ def load_eras(data=None, *, store=None, include_eval=False, touch_logged=False, 
     track metadata, incl. held-out songs; skipped when the caller passes `touch_logged=True` because it
     already logged one), then maps eval video_id -> the `ytm_test.song_key` key;
     `key_inputs` (dataset, references, deezer_map, lookup) override the default paths.
+    `include_post2017=True` adds the post-2017 extension's rows (`post2017/eras.parquet`, already keyed by
+    ISRC; spotify/scripts/post2017_collect.py).
     When several rows share a key the EARLIEST year of each column is kept (a recording's first
     release); `year` is then recomputed as deezer_year if known else isrc_year (label_eras rule).
     """
@@ -40,7 +43,11 @@ def load_eras(data=None, *, store=None, include_eval=False, touch_logged=False, 
         vids = df.video_id[~is_cat]
         ek = video_keys(sorted(set(vids)), store, root, **key_inputs)
         keys[~is_cat] = [ek[v] for v in vids]
-    out = pd.DataFrame({"key": keys, "isrc_year": df.isrc_year.astype("Int64"),
+    frames = [pd.DataFrame({"key": keys, "isrc_year": df.isrc_year, "deezer_date": df.deezer_date})]
+    if include_post2017:
+        frames.append(pd.read_parquet(root / "post2017" / "eras.parquet", columns=["key", "isrc_year", "deezer_date"]))
+    df = pd.concat(frames, ignore_index=True)
+    out = pd.DataFrame({"key": df.key, "isrc_year": df.isrc_year.astype("Int64"),
                         "deezer_year": pd.to_numeric(df.deezer_date.str[:4], errors="coerce").astype("Int64")})
     out = out.groupby("key").min()          # min skips <NA>: earliest known year
     out["year"] = out.deezer_year.fillna(out.isrc_year)

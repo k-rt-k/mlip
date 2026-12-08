@@ -198,8 +198,8 @@ def run_config(cfg, *, allow_dirty=False, test=False, repo="."):
              "dirty": prov["dirty"]}
     if test_touch:   # logged before anything runs, so a crash still counts as a touch
         leaderboard.log_test_touch(touch)
-    elif cfg["catalog"] == "full+pool":   # pool rows are keyed with held-out ytm-test track metadata
-        leaderboard.log_test_touch({**touch, "reason": "full+pool reads ytm-test metadata"})
+    elif cfg["catalog"].startswith("full+pool"):   # pool rows are keyed with held-out ytm-test track metadata
+        leaderboard.log_test_touch({**touch, "reason": f"{cfg['catalog']} reads ytm-test metadata"})
     seed_everything(cfg["seed"])
     split_hash = file_hash(path)
     examples = for_mode(load_examples(path), cfg["mode"])

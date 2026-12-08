@@ -26,6 +26,8 @@ mkdir -p "$TMPDIR"
 EXTRA=()
 if [ -n "${MAX_CHUNKS:-}" ]; then EXTRA+=(--max-chunks "$MAX_CHUNKS"); fi
 if [ -n "${RATE:-}" ]; then EXTRA+=(--rate "$RATE"); fi
+if [ -n "${MIN_ISRC_YEAR:-}" ]; then EXTRA+=(--min-isrc-year "$MIN_ISRC_YEAR"); fi
+if [ -n "${EXCLUDE_ISRCS:-}" ]; then EXTRA+=(--exclude-isrcs "$EXCLUDE_ISRCS"); fi
 "$RUNTIME/bin/python" "$REPO/spotify/scripts/mpd_pipeline.py" "${ROLE:-produce}" \
     --catalog "${PIPELINE_CATALOG:-$ROOT/data/mpd/catalog.sqlite}" \
     --output "${PIPELINE_OUTPUT:-$ROOT/embeddings/mpd-full/clap}" \

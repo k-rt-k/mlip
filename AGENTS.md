@@ -9,32 +9,33 @@ The current scope does not use personal listening history for recommendations.
 The first baseline milestone covers prompt-only generation and partial-playlist
 continuation using public **YouTube Music** playlists (reference dataset v2
 assembled for twenty prompts).
-The LLM also takes prompt + partial inputs; evaluation for that mode remains TBD.
+The LLM also takes prompt + partial inputs (live in Playlist Lab; not scored offline).
 
-As of **2026-11-22** the **current stage is the final project: a temporal
+As of **2026-12-05** the **current stage is the final project: a temporal
 distribution shift study** (topic submitted 2026-11-20; amendment in
 `docs/SCOPE.md`, answers in `milestones/final_project_topic.md`). It slices the
 deployed retrieval arm, CLAP over the Spotify MPD catalog (playlists Jan 2010 to
 Nov 2017), by song release era to test whether quality drops for newer music
 and newer word usage, and whether losses come from missing catalog songs or
-weaker CLAP matches. Era labels, per-era analyses and the word-usage test are done
-(`results/temporal/`); the report draft is Overleaf `final_project.tex`
-(awaiting an Overleaf compile and team review). An autoresearch loop
+weaker CLAP matches. Era labels, per-era analyses (also for the improved CLAP arm
+`clap_plus`), the word-usage test, drift analyses and a post-2017 YouTube Music test
+set with ground truth (Q7) are done (`results/temporal/`);
+the report is Overleaf `temporal_shift.tex` (final compile and rubric review
+open). An autoresearch loop
 (`docs/AUTORESEARCH.md`) replaced CLAP-only ranking offline with MPD
 co-occurrence + title matching + CLAP fallbacks (`methods/stack.py`).
 
-The field evaluation milestone (due 2026-11-19) deployed Playlist Lab, a
-randomized paired study of a treatment arm against one control (deployed:
-retrieval vs one baseline), on public AWS HTTPS (`evaluation_app/`,
-`deploy/aws/`, `docs/AWS_OPERATIONS.md`). The design is set at deploy time. For
-the second pilot, branch `feat/clap-plus` serves an improved-CLAP `clap_plus`
-arm (default design clap_plus vs llm/playlist_search, paired); a `stack` arm
-uses the same bundle mechanism. Neither is deployed yet. Live participant
-sessions, results analysis, and the field evaluation writeup remain open.
+The field evaluation milestone (due 2026-11-19) deployed Playlist Lab on public
+AWS HTTPS (`evaluation_app/`, `deploy/aws/`, `docs/AWS_OPERATIONS.md`); the
+design is set at deploy time. The first pilot (paired, retrieval vs one
+baseline, 41 sessions) is analyzed and written up (`field_evaluation.tex`). The
+second pilot (branch `feat/clap-plus`) runs 2026-12-03 to 12-08: single screen,
+each round drawn from `clap_plus`, `llm` and `playlist_search`; its analysis is
+open. A `stack` arm uses the same bundle mechanism but is not deployed.
 Earlier milestones scored co-occurrence, YouTube Music continuation, Radio Pool,
 playlist search, zero-shot LLM, prompt-only FAISS retrieval, seed-only CLAP, and
 prompt + playlist fusion on 20 prompts and 40 partial inputs (precision@5 and
-hit rate@5 primary, NDCG@5 also reported); initial-ML writeup items remain open.
+hit rate@5 primary, NDCG@5 also reported); those milestones are submitted.
 
 Durable data facts: twenty prompts have three cached reference playlists each
 (60 playlists, 4,475 video IDs); twenty source playlists have paired five- and

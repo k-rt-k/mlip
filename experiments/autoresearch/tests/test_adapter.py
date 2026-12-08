@@ -70,6 +70,13 @@ def test_legacy_stamp_without_n_ids_accepts_pooled_store(env):
     assert adapter.load_checkpoint(_write(env, legacy), POOLED)["arch"] == "linear"
 
 
+def test_legacy_stamp_without_n_ids_accepts_extension_rows(env):
+    """full+post2017(+p17test): appended rows carry "p17:"/"p17t:" ids and no "yt:" row."""
+    legacy = {k: v for k, v in STAMP.items() if k != "n_ids"}
+    extended = SimpleNamespace(ids=FULL + ["p17:a", "p17t:b"])
+    assert adapter.load_checkpoint(_write(env, legacy), extended)["arch"] == "linear"
+
+
 def test_different_ids_refused(env):
     other = SimpleNamespace(ids=["m1", "m2", "mX", "yt:v1"])
     with pytest.raises(RuntimeError, match="stamp"):
