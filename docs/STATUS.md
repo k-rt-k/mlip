@@ -6,6 +6,53 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
 [initial ML solution](../milestones/initial_ml_solution.md),
 [baselines milestone](../milestones/baselines.md).
 
+## 2026-12-07 — Ignored suggestions listed last, deployed mid second pilot (Kartik)
+
+- **Deployed 2026-12-07 16:22 UTC** (branch `feat/demote-ignored`, `evaluation_app/*.py` only): songs
+  offered earlier in a session and neither kept nor rejected now go behind every unseen candidate, for
+  every arm (ranking services via `retrieval_service.catalog_tracks`, then the backend after YouTube
+  resolution); rejected and playlist songs are still never offered again. Live check: all three arms
+  returned 5 songs with no repeat of rejected or ignored songs, about 0.2-0.5 s slower.
+- **Analysis:** rounds started before the deploy time (last one 06:11 UTC) used the old ordering; split
+  or note it in the second-pilot analysis. First-round suggestions are unchanged. Pre-deploy database
+  backup: `data/evaluation_app/live-exports/predeploy-demote-20261207T162110Z/` (gitignored);
+  rollback source on EC2: `/opt/playlist-lab/source-backup.TQBO3Tz3/source.tar`.
+
+## 2026-12-01 — Improved-CLAP `clap_plus` arm for the second pilot (Kartik)
+
+- **Ready on branch `feat/clap-plus`** (from `feat/single-ab`, not deployed):
+  `experiments/autoresearch/methods/clap_plus.py` routes each request to seed
+  centroid, text adapter, or their blend `normalise(w * adapter + (1 - w) *
+  centroid)`, each followed by a popularity rerank (no co-occurrence or title
+  matching); no usable signal returns the most popular songs. mpd-dev P@5 of the
+  seeds path is .103 (plain centroid .010), of the blend .098 at w = 0.3 (dev
+  sweep 0.1-0.7; 0.1-0.3 tie, 0.5 .092, 0.7 .084); the text path is the stack's
+  adapter fallback (held-out mpd-test .067). Playlist Lab serves it as the `clap_plus`
+  arm from a checksummed bundle without the train matrix; default design
+  `clap_plus` vs `llm`/`playlist_search`, paired. `evaluation_app.stack_parity`
+  checks harness vs serving top-50 parity for either bundle arm. Deploy steps:
+  [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8.
+- **Single setup fixes (2026-12-03):** per-turn results count every drawn
+  round against the drawn arm (empty or not-applicable draws = zero keeps) and
+  compare within request mode; each session keeps the weights it started with;
+  `MLIP_STUDY_ARM_WEIGHTS` overrides the units' treatment/controls; the empty
+  drawn panel is no longer sent to the browser.
+- **Remaining:** export the bundle on the DGX and run parity; deploy,
+  re-measure memory and latency, and complete one private round per arm before
+  participants.
+
+## 2026-11-29 — Single-screen per-turn A/B study setup (Kartik)
+
+- **Ready on branch `feat/single-ab`** (from `feat/stack-arm`, not deployed): Playlist Lab setup
+  `single` shows one suggestion list; each round's recommender is drawn independently (default equal
+  weights over treatment and controls, tunable with `MLIP_STUDY_ARM_WEIGHTS`), stored per round with
+  its weights. If the drawn arm shows nothing, another arm fills the screen and the round is counted
+  as a fallback, never compared. `evaluation_app.results` reports per-turn designs (treatment keep rate
+  minus control keep rate per participant) separately from paired ones. Switch on with
+  `MLIP_STUDY_SETUP=single` (`docs/AWS_OPERATIONS.md` §8).
+- **Limitation:** rounds share one playlist, so kept songs from earlier rounds shape later rounds of
+  either arm; the final rating cannot be attributed to an arm.
+
 ## 2026-11-22 — Autoresearch loop and temporal shift study (Kartik)
 
 - **Harness (ready).** One-command, reproducible scoring on the full 1.03M-track
@@ -23,7 +70,8 @@ Scope: [SCOPE.md](SCOPE.md). Deliverables:
   floor .046. On `ytm-test` it scores .085 / .080 / .040 where every CLAP
   baseline scores 0. Recommendations are mainstream (median ~12k training
   playlists vs 8-25 for CLAP), addressing the "too obscure" feedback; randomised
-  sampling only lowered P@5. Not yet wired into `evaluation_app/`.
+  sampling only lowered P@5. Served as the Playlist Lab `stack` arm on branch
+  `feat/stack-arm` (deployment-ready, not yet deployed; see Field evaluation).
 - **Temporal study.** [results/temporal/summary.md](../results/temporal/summary.md)
   (`python -m experiments.temporal.run_all`). Newer songs are missing from the
   catalog (post-2017 YTM hidden songs present 1/111 by ISRC era vs 155/251 for
@@ -82,6 +130,14 @@ Due November 19, 2026, at 11:30pm. The assignment calls for revisions to the
 offline evaluation, a two-page randomized field evaluation design, and an
 end-to-end pilot with real participants.
 
+- **Stack arm (2026-11-23, branch `feat/stack-arm`, not yet deployed).** The
+  retrieval service serves `stack` at `/recommend_stack` from a checksummed
+  bundle (`evaluation_app/stack_service.py`); the study design is a deploy-time
+  setting (`MLIP_STUDY_TREATMENT`/`MLIP_STUDY_CONTROLS`), default `stack` vs
+  `retrieval`, and `evaluation_app.results` reports each design separately.
+  Deploy steps, rollback and DGX gate-4 numbers (5.5 GB retrieval RSS, 28 s
+  warm-up, p95 0.51 s) are in [AWS_OPERATIONS.md](AWS_OPERATIONS.md) section 8;
+  remaining: deploy, re-measure on m7i, private round per arm.
 - **Private CPU hosting (2026-11-19).** Playlist Lab is installed on
   `playlist-lab-migration` in `us-east-1` with the full 1.03 million-track
   HNSW catalog. All six serving files passed checksum verification. OpenRouter

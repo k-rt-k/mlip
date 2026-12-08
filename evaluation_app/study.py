@@ -1,4 +1,9 @@
-"""Local SQLite state for a pilot that does not retain raw prompts or searches."""
+"""Local SQLite state for a pilot that does not retain raw prompts or searches.
+
+Setups: ``paired`` (two panels per round, control and sides drawn per session), ``manual`` (one chosen
+arm) and ``single`` (one panel per round; each round's arm is drawn independently by an
+``assignment.Assignment`` and stored with its weights in ``rounds.arm`` / ``rounds.assignment``).
+"""
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -7,16 +12,19 @@ from pathlib import Path
 from secrets import choice, token_urlsafe
 import sqlite3
 
+from .assignment import Assignment
+from .results import TREATMENTS
 
-ARMS = ("retrieval", "llm", "playlist_search")
-SETUPS = ("paired", "manual")
+
+ARMS = ("retrieval", "llm", "playlist_search", "stack", "clap_plus")
+SETUPS = ("paired", "manual", "single")
 MAX_PLAYLIST = 100
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT,
     rehearsal INTEGER NOT NULL, setup TEXT NOT NULL, arms TEXT NOT NULL,
-    rating INTEGER, comments TEXT
+    rating INTEGER, comments TEXT, assignment TEXT
 );
 CREATE TABLE IF NOT EXISTS playlist (
     session_id TEXT NOT NULL REFERENCES sessions(id), recording TEXT NOT NULL,
@@ -26,7 +34,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS playlist_video ON playlist(session_id, json_ex
 CREATE TABLE IF NOT EXISTS rounds (
     id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
     started_at TEXT NOT NULL, mode TEXT NOT NULL, seed_count INTEGER NOT NULL,
-    eligible_seed_count INTEGER, status TEXT NOT NULL
+    eligible_seed_count INTEGER, status TEXT NOT NULL, arm TEXT, assignment TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_pending_round ON rounds(session_id)
     WHERE status = 'pending';
@@ -66,12 +74,33 @@ def as_json(value):
 
 
 class Study:
-    def __init__(self, path):
+    def __init__(self, path, *, treatment="clap_plus", controls=("llm", "playlist_search"), assignment=None,
+                 rng=None):
+        controls = tuple(controls)
+        if (treatment not in ARMS or not controls or treatment in controls
+                or not set(controls) <= set(ARMS) or len(set(controls)) != len(controls)):
+            raise ValueError("Study needs a known treatment and distinct known controls excluding it.")
+        # results.py treats the first of TREATMENTS in a pair as the treatment.
+        if treatment not in TREATMENTS or any(TREATMENTS.index(arm) < TREATMENTS.index(treatment)
+                                              for arm in controls if arm in TREATMENTS):
+            raise ValueError(f"Study treatment must be one of {TREATMENTS} and precede any treatment-arm "
+                             "control in that order.")
+        self.treatment, self.controls = treatment, controls
+        self.assignment = assignment or Assignment.equal(treatment, controls)
+        if self.assignment.arms[0] != treatment or set(self.assignment.arms[1:]) != set(controls):
+            raise ValueError("Per-turn assignment weights must cover exactly the treatment and controls.")
+        self.rng = rng   # None: SystemRandom per draw; tests inject a seeded Random
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.touch(mode=0o600, exist_ok=True)
         with self.connect() as db:
             db.executescript(SCHEMA)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(rounds)")}
+            for column in ("arm", "assignment"):   # databases created before the single setup
+                if column not in columns:
+                    db.execute(f"ALTER TABLE rounds ADD COLUMN {column} TEXT")
+            if "assignment" not in {row[1] for row in db.execute("PRAGMA table_info(sessions)")}:
+                db.execute("ALTER TABLE sessions ADD COLUMN assignment TEXT")
 
     @contextmanager
     def connect(self, *, write=False):
@@ -90,8 +119,8 @@ class Study:
         session_id = token_urlsafe(24)
         with self.connect(write=True) as db:
             if setup == "paired":
-                # Balance the two baselines in blocks of two. Randomize panel position separately.
-                counts = dict.fromkeys(ARMS[1:], 0)
+                # Balance the controls in blocks. Randomize panel position separately.
+                counts = dict.fromkeys(self.controls, 0)
                 rows = db.execute(
                     "SELECT arms FROM sessions WHERE setup = 'paired' AND rehearsal = ?",
                     (int(rehearsal),),
@@ -100,14 +129,19 @@ class Study:
                     for candidate in json.loads(row["arms"]):
                         if candidate in counts:
                             counts[candidate] += 1
-                baseline = choice([candidate for candidate, count in counts.items()
-                                   if count == min(counts.values())])
-                arms = list(choice((("retrieval", baseline), (baseline, "retrieval"))))
+                control = choice([candidate for candidate, count in counts.items()
+                                  if count == min(counts.values())])
+                arms = list(choice(((self.treatment, control), (control, self.treatment))))
+            elif setup == "single":
+                arms = list(self.assignment.arms)
             else:
                 arms = [arm]
+            # A single session keeps the weights it started with, so a mid-study change of weights only
+            # affects new sessions.
+            assignment = as_json(self.assignment.describe()) if setup == "single" else None
             db.execute(
-                "INSERT INTO sessions (id, started_at, rehearsal, setup, arms) VALUES (?,?,?,?,?)",
-                (session_id, now(), int(rehearsal), setup, as_json(arms)),
+                "INSERT INTO sessions (id, started_at, rehearsal, setup, arms, assignment) VALUES (?,?,?,?,?,?)",
+                (session_id, now(), int(rehearsal), setup, as_json(arms), assignment),
             )
         return session_id
 
@@ -123,6 +157,8 @@ class Study:
                 """SELECT id, mode FROM rounds WHERE session_id = ? AND status = 'complete'
                    ORDER BY id DESC LIMIT 1""", (session_id,),
             ).fetchone()
+            single = db.execute("SELECT setup FROM sessions WHERE id = ?",
+                                (session_id,)).fetchone()["setup"] == "single"
             if not round_row:
                 return {"playlist": seeds, "round": None}
             round_id = round_row["id"]
@@ -143,6 +179,9 @@ class Study:
                     "offers": [{**json.loads(row["track"]), "decision": row["decision"]}
                                for row in offers],
                 })
+        if single:
+            # Only the panel on screen: a fallback's presence would reveal that the drawn arm showed nothing.
+            panels = [next((panel for panel in panels if panel["offers"]), panels[-1])] if panels else []
         return {"playlist": seeds, "round": {**dict(round_row), "number": round_number, "panels": panels},
                 "round_five_rating": checkpoint["rating"] if checkpoint else None}
 
@@ -192,6 +231,13 @@ class Study:
             if not (has_text or seeds):
                 raise StudyConflict("Enter a request or add a song first.")
             mode = "text_and_playlist" if has_text and seeds else "text_only" if has_text else "playlist_only"
+            session = db.execute("SELECT setup, assignment FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            arm = assignment = None
+            if session["setup"] == "single":
+                policy = (Assignment.from_description(session["assignment"]) if session["assignment"]
+                          else self.assignment)   # sessions started before weights were stored per session
+                arm = policy.draw(self.rng)
+                assignment = as_json(policy.describe())
             excluded_songs = db.execute(
                 """SELECT DISTINCT offers.video_id, offers.recording FROM offers
                    JOIN rounds ON rounds.id = offers.round_id
@@ -200,10 +246,20 @@ class Study:
             exclusions = {(row["video_id"], row["recording"]) for row in excluded_songs}
             exclusions.update((track["video_id"], recording(track)) for track in seeds)
             round_id = db.execute(
-                """INSERT INTO rounds (session_id, started_at, mode, seed_count, status)
-                   VALUES (?,?,?,?,'pending')""", (session_id, now(), mode, len(seeds)),
+                """INSERT INTO rounds (session_id, started_at, mode, seed_count, status, arm, assignment)
+                   VALUES (?,?,?,?,'pending',?,?)""", (session_id, now(), mode, len(seeds), arm, assignment),
             ).lastrowid
-        return round_id, seeds, exclusions
+        return round_id, seeds, exclusions, arm
+
+    def ignored(self, session_id):
+        """(video_id, recording) offered in this session with no decision yet; arms list them after unseen songs."""
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT DISTINCT offers.video_id, offers.recording FROM offers
+                   JOIN rounds ON rounds.id = offers.round_id
+                   WHERE rounds.session_id = ? AND offers.decision IS NULL""", (session_id,),
+            ).fetchall()
+        return {(row["video_id"], row["recording"]) for row in rows}
 
     def finalize_round(self, round_id, eligible_seeds, panels):
         known_recordings = {track["video_id"]: recording(track) for panel in panels for track in panel["tracks"]

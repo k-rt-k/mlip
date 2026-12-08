@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from autoresearch.provenance import file_hash
-from evaluation.catalog_store import CatalogStore, catalog_hash, load_catalog, train_occurrences
+from evaluation.catalog_store import (
+    CatalogStore, catalog_hash, load_catalog, load_occurrences_cache, store_from_parts, train_occurrences)
 from evaluation_app.retrieval_service import build_lookup
 from retrieval import EmbeddingCatalog, IndexConfig, RetrievalIndex
 
@@ -203,3 +204,21 @@ def test_default_key_inputs_resolve_against_repo_not_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     ds, refs = key_input_files(tmp_path)[2:]
     assert ds.is_absolute() and ds.is_relative_to(REPO) and refs.is_relative_to(REPO)
+
+
+def test_store_from_parts_matches_full(data):
+    ids = ["a1", "b2", "c3", "d4"]
+    full = load_catalog("full", data=data, expect_total=4)
+    s = store_from_parts(ids, full.vectors, data / "serving" / "evaluation-app-lookup.sqlite", full.occurrences)
+    assert s.keys == full.keys and s.artists == full.artists and s.row_of == full.row_of
+    assert s.vectors is full.vectors and s.occurrences.tolist() == [7, 0, 2, 0]
+
+
+def test_load_occurrences_cache_happy_and_mismatch(data):
+    ids = ["a1", "b2", "c3", "d4"]
+    train_occurrences(ids, data=data)
+    import shutil
+    shutil.rmtree(data / "mpd"); shutil.rmtree(data / "splits")   # no archive access
+    assert load_occurrences_cache(ids, data=data).tolist() == [7, 0, 2, 0]
+    with pytest.raises(ValueError):
+        load_occurrences_cache(ids[:2], data=data)

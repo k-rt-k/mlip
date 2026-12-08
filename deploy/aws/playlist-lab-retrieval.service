@@ -6,9 +6,12 @@ After=playlist-lab-encoder.service
 [Service]
 User=playlist-lab
 WorkingDirectory=/opt/playlist-lab/app
+# Thread settings are provisional; the bundle-arm gate-4 measurement may retune them.
 Environment=OMP_NUM_THREADS=4
 Environment=OPENBLAS_NUM_THREADS=1
-ExecStart=/opt/playlist-lab/app/.venv/bin/python -m evaluation_app.retrieval_service --index /opt/playlist-lab/artifacts/index --lookup /opt/playlist-lab/artifacts/evaluation-app-lookup.sqlite --seed-embeddings /opt/playlist-lab/artifacts/clap.npz --seed-embeddings /opt/playlist-lab/artifacts/seed-youtube-clap.npz
+# Bundle arm (clap_plus; stack bundles also load); loading it also sets MLIP_DATA for the process.
+Environment=MLIP_DATA=/opt/playlist-lab/artifacts/clap_plus
+ExecStart=/opt/playlist-lab/app/.venv/bin/python -m evaluation_app.retrieval_service --index /opt/playlist-lab/artifacts/index --lookup /opt/playlist-lab/artifacts/evaluation-app-lookup.sqlite --seed-embeddings /opt/playlist-lab/artifacts/clap.npz --seed-embeddings /opt/playlist-lab/artifacts/seed-youtube-clap.npz --arm-data /opt/playlist-lab/artifacts/clap_plus
 Restart=on-failure
 RestartSec=5
 

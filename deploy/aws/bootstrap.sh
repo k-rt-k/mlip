@@ -21,6 +21,15 @@ for file in index/index.faiss index/catalog.json index/metadata.json \
     fi
 done
 (cd "$artifacts" && sha256sum --check SHA256SUMS)
+# The retrieval unit always passes --arm-data (the bundle below), so that bundle is required.
+arm_bundle=$(sed -n 's/.*--arm-data \([^ ]*\).*/\1/p' "$app/deploy/aws/playlist-lab-retrieval.service")
+if [[ -z "$arm_bundle" || ! -r "$arm_bundle/SHA256SUMS" ]]; then
+    printf 'Missing arm bundle: %s (export it with evaluation_app.stack_service and upload it)\n' \
+        "${arm_bundle:-?}/SHA256SUMS" >&2
+    exit 1
+fi
+(cd "$arm_bundle" && sha256sum --check SHA256SUMS)
+chmod -R a+rX "$arm_bundle"   # rsync -rt keeps the uploader's umask; the service user must read it
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -35,6 +44,9 @@ export UV_PYTHON_DOWNLOADS=never
 cd "$app"
 "$uv" sync --frozen --no-dev --python /usr/bin/python3.12
 "$uv" pip install --python "$app/.venv/bin/python" 'waitress==3.0.2'
+# Bundle-arm serving (stack, clap_plus) imports scipy and scikit-learn; kept out of the lockfile.
+"$uv" pip install --python "$app/.venv/bin/python" \
+    'scipy==1.18.1' 'scikit-learn==1.9.1' 'joblib==1.6.0' 'threadpoolctl==3.8.0'
 
 "$uv" venv --allow-existing --python /usr/bin/python3.12 "$encoder"
 "$uv" pip install --python "$encoder/bin/python" \

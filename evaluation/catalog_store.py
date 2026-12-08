@@ -96,6 +96,17 @@ def train_occurrences(ids: list[str], *, data=None, archive=None, splits_dir=Non
     return counts
 
 
+def load_occurrences_cache(ids: list[str], *, data=None) -> np.ndarray:
+    """Cached occurrence counts (cache/occurrences-train.npy) with no archive or splits access.
+
+    Verifies only the stamp's ids_sha256 against `ids`; for serving."""
+    root = data_path() if data is None else data
+    stamp = json.loads((root / "cache" / "occurrences-train.json").read_text())
+    if stamp.get("ids_sha256") != hashlib.sha256("\n".join(ids).encode()).hexdigest():
+        raise ValueError("occurrences-train.json ids_sha256 does not match the catalog ids")
+    return np.load(root / "cache" / "occurrences-train.npy")
+
+
 def catalog_file(kind: str, data=None):
     """File whose hash identifies a catalog: mpd-sub.json for "sub", serving/index/catalog.json for "full"."""
     root = data_path() if data is None else data
@@ -133,13 +144,18 @@ def _lookup_meta(path):
         con.close()
 
 
+def store_from_parts(ids, vectors, lookup_path, occurrences) -> CatalogStore:
+    """Full-catalog store from given ids, vectors, occurrences and the lookup sqlite (keys, artists)."""
+    meta = _lookup_meta(lookup_path)
+    keys = [recording_key({"isrc": meta[i][0]}, "mpd:" + i) for i in ids]
+    return CatalogStore(ids, vectors, keys, occurrences,
+                        [meta[i][1] or "" for i in ids], {i: n for n, i in enumerate(ids)})
+
+
 def _full(root, expect_total):
     ids, vectors = _full_vectors(root, root / "serving" / "index", expect_total)
-    meta = _lookup_meta(root / "serving" / "evaluation-app-lookup.sqlite")
     occ = train_occurrences(ids, data=root)
-    keys = [recording_key({"isrc": meta[i][0]}, "mpd:" + i) for i in ids]
-    return CatalogStore(ids, vectors, keys, occ,
-                        [meta[i][1] or "" for i in ids], {i: n for n, i in enumerate(ids)})
+    return store_from_parts(ids, vectors, root / "serving" / "evaluation-app-lookup.sqlite", occ)
 
 
 def _pool(root):

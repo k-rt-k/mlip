@@ -10,6 +10,9 @@ const previewButton = element("preview-button");
 const previewStatus = element("preview-status");
 const feedbackDialog = element("feedback-dialog");
 const paired = document.body.dataset.setup === "paired";
+// Single screen: one list per round, recommender drawn per round (never shown).
+const single = document.body.dataset.setup === "single";
+const requestFirst = paired || single;
 
 let state = { started: false, finished: false, playlist: [], round: null };
 let searchResults = [];
@@ -145,7 +148,7 @@ function renderPlaylist() {
   const unknown = songs.some((track) => track.seed_eligible == null);
   element("track-count").textContent = size + (size === 1 ? " song" : " songs");
   element("empty-playlist").hidden = size > 0;
-  element("empty-playlist-copy").textContent = paired && !state.round
+  element("empty-playlist-copy").textContent = requestFirst && !state.round
     ? "Keep a suggestion to start your playlist."
     : "Keep a suggestion or add a song to start your playlist.";
   const coverage = element("coverage");
@@ -185,7 +188,11 @@ function renderPanels() {
     playlist_only: "Playlist only",
   };
   label.textContent = "Round " + state.round.number + " · " + modes[state.round.mode];
-  container.replaceChildren(...state.round.panels.map((panel, index) => {
+  // Single screen: show the one panel with suggestions (a fallback sits at position 1), else the first.
+  const shown = single
+    ? [state.round.panels.find((panel) => panel.offers.length) || state.round.panels[0]]
+    : state.round.panels;
+  container.replaceChildren(...shown.map((panel, index) => {
     const section = node("section", "panel");
     if (paired) {
       const heading = node("h3", "", index === 0 ? "Panel A" : "Panel B");
@@ -197,7 +204,8 @@ function renderPanels() {
         unavailable: "Suggestions are temporarily unavailable.",
         ok: "No suggestions for this round. Try another request or add a song that can guide recommendations.",
       };
-      section.append(node("p", "small", messages[panel.status]));
+      // Single screen: one neutral message, so the text does not reveal which recommender was drawn.
+      section.append(node("p", "small", single ? messages.ok : messages[panel.status]));
       return section;
     }
     const list = node("ul", "track-list");
@@ -242,7 +250,7 @@ function sync() {
   element("request-help").textContent = requestHelp();
   element("playlist-help").hidden = !state.playlist.length;
   element("next-step").hidden = !state.round;
-  element("search-form").hidden = paired && !state.round;
+  element("search-form").hidden = requestFirst && !state.round;
   const checkpoint = state.round?.number === 5;
   element("checkpoint-form").hidden = !checkpoint || state.round_five_rating != null;
   element("checkpoint-status").hidden = !checkpoint || state.round_five_rating == null;

@@ -30,3 +30,22 @@ def test_clap_uses_the_pinned_revision_for_model_and_processor(monkeypatch):
     Clap(device="cpu", revision="pinned-revision")
 
     assert calls == [(Clap.repo, {"revision": "pinned-revision"})] * 2
+
+
+def test_encoder_health_reports_its_revision():
+    import json
+    import threading
+    import urllib.request
+    from http.server import HTTPServer
+
+    from evaluation_app.encoder_service import make_handler
+
+    server = HTTPServer(("127.0.0.1", 0), make_handler(None, "pinned-revision"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/health", timeout=5) as response:
+            body = json.loads(response.read())
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert body == {"ready": True, "device": "cpu", "revision": "pinned-revision"}

@@ -33,8 +33,8 @@ def _write(tmp_path, stamp, revision=CLAP_REVISION):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    import experiments.autoresearch.train_ltr as tl
-    for mod in (adapter, tl, ltr):
+    import evaluation.train_matrix as tm
+    for mod in (adapter, tm, ltr):
         monkeypatch.setattr(mod, "data_path", lambda *p: tmp_path.joinpath(*p))
     cache = tmp_path / "cache"
     cache.mkdir()

@@ -67,8 +67,8 @@ def _select(rows, store, ex, cfg, need):
     return keep + distinct_rows([r for r in skipped if store.keys[r] not in seen], store, ex, need - len(keep))
 
 
-def _candidates(examples, store, cfg, ctx):
-    qs = _queries(examples, cfg, ctx)
+def _search(qs, examples, store, cfg, ctx):
+    """(examples with a query, scores, rows): top `candidate_k` per query, seed rows excluded."""
     todo = [e for e in examples if e.example_id in qs]
     if not todo:
         return todo, [], []
@@ -78,14 +78,24 @@ def _candidates(examples, store, cfg, ctx):
     return todo, sc, rows
 
 
-def pop_rerank(examples, store, cfg, ctx):
+def _candidates(examples, store, cfg, ctx):
+    return _search(_queries(examples, cfg, ctx), examples, store, cfg, ctx)
+
+
+def rerank_queries(qs: dict[str, np.ndarray], examples, store, cfg, ctx) -> dict[str, list[int]]:
+    """pop_rerank for given query vectors (top `candidate_k`, z-sim + beta*log1p(occ), `_select`).
+    Examples without a query get an empty list."""
     out = {e.example_id: [] for e in examples}
-    todo, sc, rows = _candidates(examples, store, cfg, ctx)
+    todo, sc, rows = _search(qs, examples, store, cfg, ctx)
     for e, s, r in zip(todo, sc, rows):
         m = r >= 0
         rr, _ = _rerank(s[m].astype("float64"), r[m], store, cfg["beta"])
         out[e.example_id] = _select(rr, store, e, cfg, out_len(e, cfg.get("k_out", K_OUT)))
     return out
+
+
+def pop_rerank(examples, store, cfg, ctx):
+    return rerank_queries(_queries(examples, cfg, ctx), examples, store, cfg, ctx)
 
 
 def pop_sample(examples, store, cfg, ctx):

@@ -7,6 +7,9 @@ After=playlist-lab-retrieval.service
 User=playlist-lab
 WorkingDirectory=/opt/playlist-lab/app
 Environment=MLIP_STUDY_DB=/var/lib/playlist-lab/preview.sqlite
+# Study design; app.env may override. Rollback: treatment=retrieval, controls=any control (preview serves the treatment only).
+Environment=MLIP_STUDY_TREATMENT=clap_plus
+Environment=MLIP_STUDY_CONTROLS=llm
 UMask=0077
 TimeoutStartSec=180
 ExecStartPre=/usr/bin/curl -fsS --output /dev/null --retry 60 --retry-delay 2 --retry-max-time 150 --retry-all-errors --max-time 4 http://127.0.0.1:8061/health
